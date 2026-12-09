@@ -1,0 +1,295 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f766e">
+<title>Shared Expenses – Sign in</title>
+<style>
+  :root {
+    --brand: #0f766e;
+    --brand-dark: #115e59;
+    --bg: #f1f5f4;
+    --card: #ffffff;
+    --text: #0f172a;
+    --muted: #64748b;
+    --border: #d5dedc;
+    --danger: #b91c1c;
+    --danger-bg: #fee2e2;
+    --ok: #166534;
+    --ok-bg: #dcfce7;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0b1211; --card: #131c1b; --text: #e7efed; --muted: #94a3a0;
+      --border: #263533; --danger: #fca5a5; --danger-bg: #3b1515;
+      --ok: #86efac; --ok-bg: #12301c; --brand: #14b8a6; --brand-dark: #0f9d8e;
+    }
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; min-height: 100%; }
+  body {
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg); color: var(--text);
+    min-height: 100dvh; display: flex; align-items: center; justify-content: center;
+    padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom));
+  }
+  .wrap { width: 100%; max-width: 420px; }
+  .logo { text-align: center; margin-bottom: 20px; }
+  .logo .mark {
+    width: 56px; height: 56px; border-radius: 16px; background: var(--brand);
+    display: inline-flex; align-items: center; justify-content: center;
+    color: #fff; font-size: 28px; margin-bottom: 10px;
+  }
+  .logo h1 { margin: 0; font-size: 22px; }
+  .logo p { margin: 4px 0 0; color: var(--muted); font-size: 14px; }
+  .card {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 18px; padding: 20px;
+  }
+  .tabs {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 4px;
+    background: var(--bg); padding: 4px; border-radius: 12px; margin-bottom: 18px;
+  }
+  .tabs button {
+    border: 0; background: transparent; color: var(--muted);
+    font: inherit; font-weight: 600; padding: 11px; border-radius: 9px; cursor: pointer;
+  }
+  .tabs button[aria-selected="true"] {
+    background: var(--card); color: var(--text); box-shadow: 0 1px 3px rgba(0,0,0,.12);
+  }
+  label { display: block; font-size: 13px; font-weight: 600; margin: 14px 0 6px; }
+  .field { position: relative; }
+  input {
+    width: 100%; font: inherit; font-size: 16px; /* 16px stops zoom-on-focus */
+    padding: 13px 14px; border: 1px solid var(--border); border-radius: 12px;
+    background: var(--card); color: var(--text); min-height: 48px;
+  }
+  input:focus { outline: 2px solid var(--brand); outline-offset: 1px; border-color: transparent; }
+  .field input { padding-right: 64px; }
+  .toggle {
+    position: absolute; right: 6px; top: 50%; transform: translateY(-50%);
+    border: 0; background: transparent; color: var(--brand); font: inherit;
+    font-size: 13px; font-weight: 600; padding: 10px; cursor: pointer;
+  }
+  .hint { font-size: 12px; color: var(--muted); margin-top: 6px; }
+  .google {
+    width: 100%; min-height: 50px; display: flex; align-items: center; justify-content: center; gap: 10px;
+    border: 1px solid var(--border); border-radius: 12px; background: var(--card); color: var(--text);
+    font: inherit; font-size: 16px; font-weight: 600; cursor: pointer;
+  }
+  .google:active { background: var(--bg); }
+  .google:disabled { opacity: .6; cursor: default; }
+  .divider {
+    display: flex; align-items: center; gap: 12px; margin: 16px 0 2px;
+    color: var(--muted); font-size: 13px;
+  }
+  .divider::before, .divider::after { content: ""; flex: 1; height: 1px; background: var(--border); }
+  .primary {
+    width: 100%; margin-top: 20px; min-height: 50px; border: 0; border-radius: 12px;
+    background: var(--brand); color: #fff; font: inherit; font-size: 16px; font-weight: 700; cursor: pointer;
+  }
+  .primary:active { background: var(--brand-dark); }
+  .primary:disabled { opacity: .6; cursor: default; }
+  .link {
+    display: block; margin: 14px auto 0; border: 0; background: none; color: var(--brand);
+    font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; padding: 8px;
+  }
+  .msg { margin-top: 14px; padding: 11px 13px; border-radius: 10px; font-size: 14px; display: none; }
+  .msg.show { display: block; }
+  .msg.error { background: var(--danger-bg); color: var(--danger); }
+  .msg.ok { background: var(--ok-bg); color: var(--ok); }
+  .hidden { display: none !important; }
+  .setup {
+    background: #fef3c7; color: #78350f; border-radius: 12px; padding: 12px 14px;
+    font-size: 13px; margin-bottom: 14px; display: none;
+  }
+  .setup.show { display: block; }
+</style>
+</head>
+<body>
+<main class="wrap">
+  <div class="logo">
+    <div class="mark" aria-hidden="true">₹</div>
+    <h1>Shared Expenses</h1>
+    <p>Track spending together</p>
+  </div>
+
+  <div class="card">
+    <div id="setup" class="setup">Add your Supabase URL and anon key in the CONFIG section of this file.</div>
+
+    <div class="tabs" role="tablist">
+      <button id="tab-in" role="tab" aria-selected="true" type="button">Sign in</button>
+      <button id="tab-up" role="tab" aria-selected="false" type="button">Sign up</button>
+    </div>
+
+    <button class="google" id="google" type="button">
+      <svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true">
+        <path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.9 6.1C12.4 13.6 17.7 9.5 24 9.5z"/>
+        <path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.5 5.8c4.4-4.1 7.1-10.1 7.1-17.5z"/>
+        <path fill="#FBBC05" d="M10.5 28.7c-.5-1.5-.8-3-.8-4.7s.3-3.2.8-4.7l-7.9-6.1C.9 16.4 0 20.1 0 24s.9 7.6 2.6 10.8l7.9-6.1z"/>
+        <path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.5-5.8c-2.1 1.4-4.8 2.3-8.4 2.3-6.3 0-11.6-4.1-13.5-9.8l-7.9 6.1C6.5 42.6 14.6 48 24 48z"/>
+      </svg>
+      Continue with Google
+    </button>
+    <div class="divider">or use email</div>
+
+    <form id="form" novalidate>
+      <div id="name-row" class="hidden">
+        <label for="name">Your name</label>
+        <input id="name" type="text" autocomplete="name" placeholder="e.g. Deepak" maxlength="40">
+      </div>
+
+      <label for="email">Email</label>
+      <input id="email" type="email" inputmode="email" autocomplete="email"
+             autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="you@example.com" required>
+
+      <label for="password">Password</label>
+      <div class="field">
+        <input id="password" type="password" autocomplete="current-password" placeholder="At least 8 characters" required>
+        <button class="toggle" id="toggle" type="button" aria-label="Show password">Show</button>
+      </div>
+      <div id="pw-hint" class="hint hidden">Use 8+ characters.</div>
+
+      <div id="confirm-row" class="hidden">
+        <label for="confirm">Confirm password</label>
+        <input id="confirm" type="password" autocomplete="new-password" placeholder="Repeat password">
+      </div>
+
+      <button class="primary" id="submit" type="submit">Sign in</button>
+      <button class="link" id="forgot" type="button">Forgot password?</button>
+      <div id="msg" class="msg" role="alert" aria-live="polite"></div>
+    </form>
+  </div>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+/* ============ CONFIG ============ */
+const SUPABASE_URL      = "https://vgiagguruiaycymxvnib.supabase.co";
+const SUPABASE_ANON_KEY = "sb_publishable_5aFPf_t-A-D1fRSONco1eg_oVH5zjQb";   // the public "anon" key, never the service_role key
+const AFTER_LOGIN_PAGE  = "dashboard.html";          // where to go once signed in
+/* ================================= */
+
+const $ = (id) => document.getElementById(id);
+const configured = !SUPABASE_URL.includes("YOUR-PROJECT") && !SUPABASE_ANON_KEY.includes("YOUR-ANON");
+if (!configured) $("setup").classList.add("show");
+
+const sb = configured ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
+let mode = "in"; // "in" | "up"
+
+function show(text, type) {
+  const m = $("msg");
+  m.textContent = text;
+  m.className = "msg show " + type;
+}
+function clearMsg() { $("msg").className = "msg"; }
+
+function setMode(next) {
+  mode = next;
+  const up = mode === "up";
+  $("tab-in").setAttribute("aria-selected", String(!up));
+  $("tab-up").setAttribute("aria-selected", String(up));
+  $("name-row").classList.toggle("hidden", !up);
+  $("confirm-row").classList.toggle("hidden", !up);
+  $("pw-hint").classList.toggle("hidden", !up);
+  $("forgot").classList.toggle("hidden", up);
+  $("submit").textContent = up ? "Create account" : "Sign in";
+  $("password").autocomplete = up ? "new-password" : "current-password";
+  clearMsg();
+}
+$("tab-in").onclick = () => setMode("in");
+$("tab-up").onclick = () => setMode("up");
+
+$("toggle").onclick = () => {
+  const p = $("password");
+  const hidden = p.type === "password";
+  p.type = hidden ? "text" : "password";
+  $("toggle").textContent = hidden ? "Hide" : "Show";
+  $("toggle").setAttribute("aria-label", hidden ? "Hide password" : "Show password");
+};
+
+function friendly(err) {
+  const t = (err.message || "").toLowerCase();
+  if (t.includes("invalid login")) return "Wrong email or password.";
+  if (t.includes("already registered")) return "This email is already registered. Try signing in.";
+  if (t.includes("email not confirmed")) return "Please confirm your email first. Check your inbox.";
+  if (t.includes("rate limit")) return "Too many attempts. Wait a minute and try again.";
+  if (t.includes("password")) return err.message;
+  return err.message || "Something went wrong. Try again.";
+}
+
+async function busy(fn) {
+  const btn = $("submit");
+  const label = btn.textContent;
+  btn.disabled = true; btn.textContent = "Please wait…";
+  try { await fn(); } finally { btn.disabled = false; btn.textContent = label; }
+}
+
+$("form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  clearMsg();
+  if (!configured) return show("Supabase isn't configured yet. See CONFIG in the file.", "error");
+
+  const email = $("email").value.trim();
+  const password = $("password").value;
+  if (!/^\S+@\S+\.\S+$/.test(email)) return show("Enter a valid email address.", "error");
+  if (password.length < 8) return show("Password must be at least 8 characters.", "error");
+
+  if (mode === "up") {
+    const name = $("name").value.trim();
+    if (!name) return show("Enter your name so your partner sees who paid.", "error");
+    if (password !== $("confirm").value) return show("Passwords don't match.", "error");
+
+    busy(async () => {
+      const { data, error } = await sb.auth.signUp({
+        email, password,
+        options: { data: { display_name: name }, emailRedirectTo: location.href }
+      });
+      if (error) return show(friendly(error), "error");
+      if (data.session) return location.replace(AFTER_LOGIN_PAGE);
+      show("Account created. Check your email to confirm, then sign in.", "ok");
+      setMode("in");
+      $("email").value = email;
+    });
+  } else {
+    busy(async () => {
+      const { error } = await sb.auth.signInWithPassword({ email, password });
+      if (error) return show(friendly(error), "error");
+      location.replace(AFTER_LOGIN_PAGE);
+    });
+  }
+});
+
+$("google").onclick = async () => {
+  clearMsg();
+  if (!configured) return show("Supabase isn't configured yet. See CONFIG in the file.", "error");
+  const btn = $("google");
+  btn.disabled = true;
+  const { error } = await sb.auth.signInWithOAuth({
+    provider: "google",
+    options: { redirectTo: new URL(AFTER_LOGIN_PAGE, location.href).href }
+  });
+  if (error) { btn.disabled = false; show(friendly(error), "error"); }
+  // on success the browser navigates to Google, so nothing more to do here
+};
+
+$("forgot").onclick = async () => {
+  clearMsg();
+  if (!configured) return show("Supabase isn't configured yet.", "error");
+  const email = $("email").value.trim();
+  if (!/^\S+@\S+\.\S+$/.test(email)) return show("Type your email above first, then tap Forgot password.", "error");
+  const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.href });
+  if (error) return show(friendly(error), "error");
+  show("Password reset link sent. Check your email.", "ok");
+};
+
+// Already signed in? Skip the form.
+if (sb) {
+  sb.auth.getSession().then(({ data }) => {
+    if (data.session) location.replace(AFTER_LOGIN_PAGE);
+  });
+}
+</script>
+</body>
+</html>
