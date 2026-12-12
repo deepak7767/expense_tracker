@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { addExpense, addLookup, updateExpense } from './db.js'
 
-const CATEGORY_COLORS = ['#0f766e', '#7c3aed', '#ea580c', '#2563eb', '#db2777', '#65a30d', '#0891b2', '#ca8a04', '#dc2626', '#4f46e5']
+const CATEGORY_COLORS = ['#0d9488', '#7c3aed', '#ea580c', '#2563eb', '#db2777', '#65a30d', '#0891b2', '#b45309']
+const OTHER_COLOR = '#94a3b8'
 const LAST_BANK_KEY = 'spendly:lastBank'
 
 const isoDate = (d) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10)
@@ -63,7 +64,7 @@ function ChipSelect({ label, table, items, value, onChange, onAdded, colored }) 
               aria-pressed={value === item.id}
               onClick={() => onChange(item.id)}
             >
-              {colored && <i className="cat-dot" style={{ backgroundColor: CATEGORY_COLORS[index % CATEGORY_COLORS.length] }} />}
+              {colored && <i className="cat-dot" style={{ backgroundColor: (index < CATEGORY_COLORS.length ? CATEGORY_COLORS[index] : OTHER_COLOR) }} />}
               {item.name}
             </button>
           ))}

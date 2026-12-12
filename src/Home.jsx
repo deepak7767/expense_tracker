@@ -23,10 +23,40 @@ const dateLabel = (date) => {
   return new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short' }).format(new Date(year, month - 1, day))
 }
 
-const CATEGORY_COLORS = ['#0f766e', '#7c3aed', '#ea580c', '#2563eb', '#db2777', '#65a30d', '#0891b2', '#ca8a04', '#dc2626', '#4f46e5']
+// Validated categorical palette (8 slots, passes lightness/chroma/CVD/contrast checks in light and dark).
+// A 9th+ category is never given a new hue: it falls back to a neutral "Other" gray.
+const CATEGORY_COLORS = ['#0d9488', '#7c3aed', '#ea580c', '#2563eb', '#db2777', '#65a30d', '#0891b2', '#b45309']
+const OTHER_COLOR = '#94a3b8'
 const categoryColor = (categoryId, categories) => {
   const index = categories.findIndex((category) => category.id === categoryId)
-  return CATEGORY_COLORS[index >= 0 ? index % CATEGORY_COLORS.length : 0]
+  return index >= 0 && index < CATEGORY_COLORS.length ? CATEGORY_COLORS[index] : OTHER_COLOR
+}
+const compactMoney = (n) => {
+  const trim = (v) => String(Math.round(v * 10) / 10)
+  if (n >= 100000) return `₹${trim(n / 100000)}L`
+  if (n >= 1000) return `₹${trim(n / 1000)}k`
+  return `₹${Math.round(n)}`
+}
+const niceMax = (value) => {
+  if (!(value > 0)) return 1
+  const exp = 10 ** Math.floor(Math.log10(value))
+  const f = value / exp
+  return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * exp
+}
+const SHADES = ['var(--brand)', 'color-mix(in srgb, var(--brand) 55%, var(--card))', 'color-mix(in srgb, var(--brand) 30%, var(--card))']
+
+function BreakdownRow({ label, amount, share, color }) {
+  return (
+    <li>
+      <div className="category-bar-row static">
+        <span className="category-bar-label"><span className="category-name">{label}</span></span>
+        <span className="category-bar-track">
+          <span className="category-bar-fill" style={{ width: `${Math.max(2, share)}%`, backgroundColor: color }} />
+        </span>
+        <strong><span>{fmt(amount)}</span><small>{Math.round(share)}%</small></strong>
+      </div>
+    </li>
+  )
 }
 
 function periodStart(period, today, customStart) {
@@ -50,7 +80,7 @@ function EmptyState({ text, onAction }) {
   )
 }
 
-function Progress({ spent, target, label }) {
+function Progress({ spent, target, label, pace }) {
   const percent = Math.round((spent / target) * 100)
   return (
     <div className="dashboard-goal">
@@ -58,9 +88,17 @@ function Progress({ spent, target, label }) {
         <span>{label}</span>
         <strong className={spent > target ? 'goal-over' : ''}>{fmt(spent)} / {fmt(target)} · {percent}%</strong>
       </div>
-      <div className={`goal-bar${spent > target ? ' over' : percent >= 80 ? ' warn' : ''}`} role="progressbar" aria-valuemin="0" aria-valuemax={target} aria-valuenow={Math.min(spent, target)} aria-label={`${label}: ${fmt(spent)} of ${fmt(target)}`}>
-        <span style={{ width: `${Math.min(100, percent)}%` }} />
+      <div className="goal-bar-wrap">
+        <div className={`goal-bar${spent > target ? ' over' : percent >= 80 ? ' warn' : ''}`} role="progressbar" aria-valuemin="0" aria-valuemax={target} aria-valuenow={Math.min(spent, target)} aria-label={`${label}: ${fmt(spent)} of ${fmt(target)}`}>
+          <span style={{ width: `${Math.min(100, percent)}%` }} />
+        </div>
+        {pace != null && <span className="goal-pace" style={{ left: `${Math.min(100, pace * 100)}%` }} aria-hidden="true" />}
       </div>
+      {pace != null && (
+        <span className="goal-pace-note">
+          {spent <= target * pace ? 'On pace' : `${fmt(Math.round(spent - target * pace))} above pace`} · {fmt(Math.round(target * pace))} expected by today
+        </span>
+      )}
     </div>
   )
 }
@@ -178,23 +216,86 @@ export default function Home({ user, inviteNotice }) {
   const firstName = me?.name?.split(' ')[0] || user.email?.split('@')[0] || 'there'
   const monthLabel = new Intl.DateTimeFormat('en-IN', { month: 'long', year: 'numeric' }).format(new Date(`${today}T00:00:00`))
   const initials = (value) => (value || '?').split(' ').map((part) => part[0]).slice(0, 2).join('').toUpperCase()
-  let monthDelta = null
+  const addDaysISO = (date, amount) => {
+    const d = new Date(`${date}T00:00:00`)
+    d.setDate(d.getDate() + amount)
+    return localISODate(d)
+  }
+  let prevStart
+  let prevEnd
   if (period === 'month') {
     const prev = new Date(`${monthStart(today)}T00:00:00`)
     prev.setMonth(prev.getMonth() - 1)
-    const prevStart = localISODate(prev)
+    prevStart = localISODate(prev)
     const prevDays = new Date(prev.getFullYear(), prev.getMonth() + 1, 0).getDate()
-    const prevEnd = `${prevStart.slice(0, 8)}${String(Math.min(Number(today.slice(8, 10)), prevDays)).padStart(2, '0')}`
-    const prevTotal = expenses
-      .filter((expense) =>
-        expense.spent_on >= prevStart &&
-        expense.spent_on <= prevEnd &&
-        (!categoryFilter || expense.category_id === categoryFilter) &&
-        (!paidByFilter.length || paidByFilter.includes(expense.paid_by))
-      )
-      .reduce((total, expense) => total + Number(expense.amount), 0)
-    if (prevTotal > 0) monthDelta = Math.round(((periodTotal - prevTotal) / prevTotal) * 100)
+    prevEnd = `${prevStart.slice(0, 8)}${String(Math.min(Number(today.slice(8, 10)), prevDays)).padStart(2, '0')}`
+  } else {
+    prevEnd = addDaysISO(startDate, -1)
+    prevStart = addDaysISO(prevEnd, -(chartDays.length - 1))
   }
+  const prevCategoryTotals = new Map()
+  let prevTotal = 0
+  for (const expense of expenses) {
+    if (expense.spent_on < prevStart || expense.spent_on > prevEnd) continue
+    if (categoryFilter && expense.category_id !== categoryFilter) continue
+    if (paidByFilter.length && !paidByFilter.includes(expense.paid_by)) continue
+    prevTotal += Number(expense.amount)
+    prevCategoryTotals.set(expense.category_id, (prevCategoryTotals.get(expense.category_id) || 0) + Number(expense.amount))
+  }
+  const monthDelta = prevTotal > 0 ? Math.round(((periodTotal - prevTotal) / prevTotal) * 100) : null
+  const compareLabel = period === 'month' ? 'vs last month' : 'vs previous period'
+  const trendFor = (categoryId, total) => {
+    const before = prevCategoryTotals.get(categoryId) || 0
+    if (!before) return total > 0 ? { dir: 'new', text: 'New' } : null
+    const pct = Math.round(((total - before) / before) * 100)
+    return { dir: pct > 0 ? 'up' : pct < 0 ? 'down' : 'flat', text: `${pct > 0 ? '▲' : pct < 0 ? '▼' : '•'} ${Math.abs(pct)}%` }
+  }
+
+  const gridMax = niceMax(maxDailyTotal)
+  const dailyAverage = chartDays.length ? periodTotal / chartDays.length : 0
+  const daysInMonth = new Date(Number(today.slice(0, 4)), Number(today.slice(5, 7)), 0).getDate()
+  const paceFraction = Number(today.slice(8, 10)) / daysInMonth
+
+  // Who paid (period + category filters, ignoring the person filter so the split stays meaningful)
+  const memberTotals = new Map()
+  for (const expense of expenses) {
+    if (expense.spent_on < startDate || expense.spent_on > endDate) continue
+    if (categoryFilter && expense.category_id !== categoryFilter) continue
+    memberTotals.set(expense.paid_by, (memberTotals.get(expense.paid_by) || 0) + Number(expense.amount))
+  }
+  const paidRows = lookups.members
+    .map((member) => ({ id: member.id, name: member.name, total: memberTotals.get(member.id) || 0 }))
+    .filter((row) => row.total > 0)
+    .sort((a, b) => b.total - a.total)
+  const paidTotal = paidRows.reduce((sum, row) => sum + row.total, 0)
+
+  // Spending by bank (all filters)
+  const bankTotals = new Map()
+  for (const expense of filteredExpenses) {
+    bankTotals.set(expense.bank_id, (bankTotals.get(expense.bank_id) || 0) + Number(expense.amount))
+  }
+  const bankSorted = [...bankTotals.entries()].map(([id, total]) => ({ id, name: name(lookups.banks, id), total })).sort((a, b) => b.total - a.total)
+  const bankRows = bankSorted.length > 6
+    ? [...bankSorted.slice(0, 5), { id: '__others', name: 'Others', total: bankSorted.slice(5).reduce((sum, row) => sum + row.total, 0) }]
+    : bankSorted
+
+  // Last six months (category + person filters)
+  const monthTotals = new Map()
+  for (const expense of expenses) {
+    if (categoryFilter && expense.category_id !== categoryFilter) continue
+    if (paidByFilter.length && !paidByFilter.includes(expense.paid_by)) continue
+    const key = expense.spent_on.slice(0, 7)
+    monthTotals.set(key, (monthTotals.get(key) || 0) + Number(expense.amount))
+  }
+  const trendMonths = []
+  const cursor = new Date(`${monthStart(today)}T00:00:00`)
+  for (let i = 0; i < 6; i += 1) {
+    const key = localISODate(cursor).slice(0, 7)
+    trendMonths.unshift({ key, label: new Intl.DateTimeFormat('en-IN', { month: 'short' }).format(cursor), total: monthTotals.get(key) || 0, current: i === 0 })
+    cursor.setMonth(cursor.getMonth() - 1)
+  }
+  const trendMax = Math.max(0, ...trendMonths.map((month) => month.total))
+  const showTrend = trendMonths.filter((month) => month.total > 0).length >= 2
   const dayLabel = (date) => {
     if (date === today) return 'Today'
     const yesterday = new Date(`${today}T00:00:00`)
@@ -430,13 +531,13 @@ export default function Home({ user, inviteNotice }) {
             <div className="hero-meta">
               {monthDelta !== null && (
                 <span className={`delta ${monthDelta > 0 ? 'up' : 'down'}`}>
-                  {monthDelta > 0 ? '▲' : monthDelta < 0 ? '▼' : '•'} {Math.abs(monthDelta)}% vs last month
+                  {monthDelta > 0 ? '▲' : monthDelta < 0 ? '▼' : '•'} {Math.abs(monthDelta)}% {compareLabel}
                 </span>
               )}
               <span className="muted">{filteredExpenses.length} {filteredExpenses.length === 1 ? 'transaction' : 'transactions'}</span>
             </div>
             {heroGoal && (
-              <Progress spent={goalSpent(heroGoal)} target={Number(heroGoal.amount)} label={`Monthly goal · ${goalLabel(heroGoal)}`} />
+              <Progress spent={goalSpent(heroGoal)} target={Number(heroGoal.amount)} label={`Monthly goal · ${goalLabel(heroGoal)}`} pace={paceFraction} />
             )}
           </section>
           <div className="skeleton sk-lg" aria-hidden="true" />
@@ -578,14 +679,20 @@ export default function Home({ user, inviteNotice }) {
                         aria-pressed={categoryFilter === category.id}
                       >
                         <span className="category-bar-label">
-                          <i className="cat-dot" style={{ backgroundColor: categoryColor(category.id, lookups.categories) }} />
-                          {category.name}
+                          <span className="category-name">
+                            <i className="cat-dot" style={{ backgroundColor: categoryColor(category.id, lookups.categories) }} />
+                            {category.name}
+                          </span>
+                          {(() => {
+                            const trend = trendFor(category.id, category.total)
+                            return trend ? <small className={`trend ${trend.dir}`}>{trend.text}</small> : null
+                          })()}
                         </span>
                         <span className="category-bar-track">
                           <span
                             className="category-bar-fill"
                             style={{
-                              width: `${maxCategoryTotal ? Math.max(2, (category.total / maxCategoryTotal) * 100) : 0}%`,
+                              width: `${periodTotal ? Math.max(2, (category.total / periodTotal) * 100) : 0}%`,
                               backgroundColor: categoryColor(category.id, lookups.categories),
                             }}
                           />
@@ -644,9 +751,19 @@ export default function Home({ user, inviteNotice }) {
                 <>
                   <div className="daily-chart-scroll" ref={chartScrollRef} role="region" aria-label="Daily expense chart" tabIndex="0" onScroll={() => setSelectedDay(null)}>
                     <div className="daily-chart" style={{ minWidth: `${chartDays.length * 10}px` }}>
+                      {[0.5, 1].map((fraction) => (
+                        <div className="daily-grid" key={fraction} style={{ bottom: `${17 + fraction * 126}px` }} aria-hidden="true">
+                          <span>{compactMoney(gridMax * fraction)}</span>
+                        </div>
+                      ))}
+                      {chartDays.length >= 3 && dailyAverage > 0 && (
+                        <div className={`daily-avg${Math.abs(dailyAverage / gridMax - 0.5) < 0.12 || Math.abs(dailyAverage / gridMax - 1) < 0.12 ? ' right' : ''}`} style={{ bottom: `${17 + Math.min(1, dailyAverage / gridMax) * 126}px` }} aria-hidden="true">
+                          <span>avg {compactMoney(dailyAverage)}</span>
+                        </div>
+                      )}
                       {chartDays.map((date, index) => {
                         const total = dailyTotals.get(date) || 0
-                        const height = maxDailyTotal ? Math.max(total ? 5 : 2, (total / maxDailyTotal) * 126) : 2
+                        const height = maxDailyTotal ? Math.max(total ? 5 : 2, (total / gridMax) * 126) : 2
                         const categoryTotalsForDay = dailyCategoryTotals.get(date) || new Map()
                         const selected = selectedDay?.date === date
                         return (
@@ -735,6 +852,64 @@ export default function Home({ user, inviteNotice }) {
               )}
             </div>
           </section>
+
+          {paidRows.length > 0 && lookups.members.length > 1 && (
+            <section className="card dashboard-card">
+              <div className="dashboard-card-heading">
+                <h2>Who paid</h2>
+                <p className="muted">{paidRows[0].name} paid {Math.round((paidRows[0].total / paidTotal) * 100)}% of {fmt(paidTotal)}</p>
+              </div>
+              <div className="split-bar" role="img" aria-label={`Who paid: ${paidRows.map((row) => `${row.name} ${fmt(row.total)}`).join(', ')}`}>
+                {paidRows.map((row, index) => (
+                  <span key={row.id} style={{ flex: `${row.total} 1 0`, backgroundColor: SHADES[index % SHADES.length] }} />
+                ))}
+              </div>
+              <ul className="split-legend">
+                {paidRows.map((row, index) => (
+                  <li key={row.id}>
+                    <i style={{ backgroundColor: SHADES[index % SHADES.length] }} />
+                    <span>{row.name}</span>
+                    <strong>{fmt(row.total)}</strong>
+                    <small>{Math.round((row.total / paidTotal) * 100)}%</small>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+
+          {bankRows.length > 1 && (
+            <section className="card dashboard-card">
+              <div className="dashboard-card-heading">
+                <h2>Spending by bank</h2>
+                <p className="muted">Where the money left from</p>
+              </div>
+              <ul className="category-chart">
+                {bankRows.map((row) => (
+                  <BreakdownRow key={row.id} label={row.name} amount={row.total} share={periodTotal ? (row.total / periodTotal) * 100 : 0} color="var(--brand)" />
+                ))}
+              </ul>
+            </section>
+          )}
+
+          {showTrend && (
+            <section className="card dashboard-card">
+              <div className="dashboard-card-heading">
+                <h2>Last 6 months</h2>
+                <p className="muted">Monthly totals · this month is month-to-date</p>
+              </div>
+              <div className="trend-chart" role="group" aria-label="Monthly totals">
+                {trendMonths.map((month) => (
+                  <div className="trend-col" key={month.key} title={`${month.label}: ${fmt(month.total)}`} aria-label={`${month.label}: ${fmt(month.total)}`}>
+                    <span className="trend-value">{month.current || month.total === trendMax ? compactMoney(month.total) : ''}</span>
+                    <span className="trend-track">
+                      <span className={`trend-bar${month.current ? ' current' : ''}`} style={{ height: `${trendMax ? Math.max(month.total ? 4 : 2, (month.total / trendMax) * 100) : 2}%` }} />
+                    </span>
+                    <span className={`trend-label${month.current ? ' current' : ''}`}>{month.label}</span>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
         </section>
       </main>
 

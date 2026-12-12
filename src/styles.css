@@ -195,7 +195,8 @@ input.big { font-size:1.6rem; font-weight:600 }
 .category-bar-row strong { display:grid; justify-items:end; font-size:.85rem; font-variant-numeric:tabular-nums }
 .category-bar-row strong small { color:var(--muted); font-size:.7rem; font-weight:500 }
 .cat-dot { display:inline-block; width:8px; height:8px; margin-right:7px; border-radius:50%; vertical-align:middle }
-.category-bar-label { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:.9rem }
+.category-bar-label { display:grid; min-width:0; font-size:.9rem }
+.category-name { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
 .category-bar-track { display:block; height:12px; overflow:hidden; border-radius:99px; background:var(--line) }
 .category-bar-fill { display:block; height:100%; border-radius:inherit; background:var(--brand); transform-origin:left; animation:category-bar-enter .55s cubic-bezier(.2,.8,.2,1) both; transition:width .2s ease }
 @keyframes category-bar-enter { from { transform:scaleX(0); opacity:.55 } to { transform:scaleX(1); opacity:1 } }
@@ -208,7 +209,7 @@ input.big { font-size:1.6rem; font-weight:600 }
 .dashboard-goals { display:grid; gap:12px; padding-bottom:12px; border-bottom:1px solid var(--line) }
 .dashboard-goals .dashboard-goal { margin:0 }
 .daily-chart-scroll { width:100%; overflow-x:auto; padding:4px 6px 8px; scrollbar-color:var(--line) transparent }
-.daily-chart { display:flex; align-items:flex-end; gap:2px; width:100%; height:158px }
+.daily-chart { position:relative; display:flex; align-items:flex-end; gap:2px; width:100%; height:158px }
 .daily-column { display:flex; flex:1 1 0; min-width:0; flex-direction:column; align-items:center; justify-content:flex-end; gap:5px; height:100%; padding:0; border:0; background:none; color:inherit; font:inherit; cursor:pointer }
 .daily-column:focus-visible { outline:2px solid var(--brand); outline-offset:3px; border-radius:4px }
 .daily-column.selected .daily-bar { outline:2px solid var(--brand); outline-offset:2px }
@@ -216,9 +217,10 @@ input.big { font-size:1.6rem; font-weight:600 }
 .daily-bar-track { display:flex; align-items:flex-end; justify-content:center; width:100%; height:126px }
 .daily-bar { display:flex; flex-direction:column-reverse; overflow:hidden; width:100%; max-width:16px; max-height:126px; border-radius:5px 5px 2px 2px; background:var(--brand); transform-origin:bottom; animation:daily-bar-enter .45s cubic-bezier(.2,.8,.2,1) both; transition:height .2s ease }
 @keyframes daily-bar-enter { from { transform:scaleY(0); opacity:.5 } to { transform:scaleY(1); opacity:1 } }
-.daily-bar-segment { display:block; width:100%; flex:none; border-top:1px solid rgba(255,255,255,.35) }
+.daily-bar-segment { display:block; width:100%; flex:none; border-top:2px solid var(--card) }
+.daily-bar-segment:last-child { border-top:0 }
 .daily-bar.empty { background:var(--line) }
-.daily-label { height:1em; color:var(--muted); font-size:.7rem; line-height:1; white-space:nowrap; font-variant-numeric:tabular-nums }
+.daily-label { height:12px; color:var(--muted); font-size:.7rem; line-height:1; white-space:nowrap; font-variant-numeric:tabular-nums }
 .daily-label.today { color:var(--brand); font-weight:700 }
 .daily-day-popover { position:fixed; z-index:20; max-height:min(220px, calc(100vh - 16px)); overflow:auto; padding:10px 12px; border:1px solid var(--line); border-radius:12px; background:var(--card); color:var(--ink); box-shadow:0 8px 24px rgba(0,0,0,.2); display:grid; gap:6px; font-size:.8rem }
 .daily-day-popover-heading { display:flex; align-items:center; justify-content:space-between; gap:8px }
@@ -274,3 +276,35 @@ input.big { font-size:1.6rem; font-weight:600 }
 .save-bar { position:sticky; bottom:0; margin:0 -16px; padding:10px 16px 2px; background:linear-gradient(to top,var(--card) 72%,transparent) }
 .save-bar .save { width:100% }
 .save:disabled { opacity:.5 }
+
+.daily-grid, .daily-avg { position:absolute; left:0; right:0; height:0; border-top:1px dashed var(--line); pointer-events:none }
+.daily-grid span, .daily-avg span { position:absolute; top:-14px; font-size:.65rem; line-height:1; color:var(--muted); font-variant-numeric:tabular-nums }
+.daily-grid span { left:0 }
+.daily-avg { border-top-color:var(--brand) }
+.daily-avg { z-index:2 }
+.daily-avg span { left:0; padding:2px 4px; border-radius:4px; background:var(--card); color:var(--brand); font-weight:600 }
+.daily-avg.right span { left:auto; right:0 }
+.trend { font-size:.7rem; font-weight:600; font-variant-numeric:tabular-nums }
+.trend.up { color:var(--up) }
+.trend.down { color:var(--down) }
+.trend.new, .trend.flat { color:var(--muted) }
+.category-bar-row.static { cursor:default }
+.category-bar-row.static:active { transform:none }
+.goal-bar-wrap { position:relative }
+.goal-pace { position:absolute; top:-3px; bottom:-3px; width:2px; margin-left:-1px; border-radius:2px; background:var(--ink); opacity:.7 }
+.goal-pace-note { color:var(--muted); font-size:.75rem }
+.split-bar { display:flex; gap:2px; height:14px }
+.split-bar span { min-width:4px; border-radius:99px }
+.split-legend { list-style:none; margin:0; padding:0; display:grid; gap:10px }
+.split-legend li { display:grid; grid-template-columns:10px minmax(0,1fr) auto 40px; align-items:center; gap:8px; font-size:.9rem }
+.split-legend i { width:10px; height:10px; border-radius:3px }
+.split-legend strong { font-variant-numeric:tabular-nums }
+.split-legend small { color:var(--muted); text-align:right }
+.trend-chart { display:flex; align-items:flex-end; gap:10px; height:150px }
+.trend-col { display:grid; grid-template-rows:14px 1fr 14px; flex:1; min-width:0; height:100%; gap:4px; justify-items:center }
+.trend-value { font-size:.68rem; color:var(--ink); font-weight:600; font-variant-numeric:tabular-nums; white-space:nowrap }
+.trend-track { display:flex; align-items:flex-end; width:100%; max-width:34px }
+.trend-bar { width:100%; border-radius:5px 5px 2px 2px; background:color-mix(in srgb, var(--brand) 38%, var(--card)); animation:daily-bar-enter .45s cubic-bezier(.2,.8,.2,1) both; transform-origin:bottom }
+.trend-bar.current { background:var(--brand) }
+.trend-label { color:var(--muted); font-size:.72rem }
+.trend-label.current { color:var(--brand); font-weight:700 }
