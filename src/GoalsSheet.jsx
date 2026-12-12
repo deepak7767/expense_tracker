@@ -6,9 +6,13 @@ const monthStart = () => {
   const now = new Date()
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`
 }
-const money = (amount) => new Intl.NumberFormat('en-IN', {
-  style: 'currency', currency: 'INR', maximumFractionDigits: 2,
-}).format(amount)
+const money = (amount) => {
+  const value = Number(amount)
+  return new Intl.NumberFormat('en-IN', {
+    style: 'currency', currency: 'INR',
+    minimumFractionDigits: Number.isInteger(value) ? 0 : 2, maximumFractionDigits: 2,
+  }).format(value)
+}
 
 export default function GoalsSheet({ user, lookups, onClose }) {
   const [goals, setGoals] = useState([])
@@ -121,6 +125,7 @@ export default function GoalsSheet({ user, lookups, onClose }) {
   return (
     <div className="backdrop" onClick={onClose}>
       <section className="goals-dialog" role="dialog" aria-modal="true" aria-labelledby="goals-title" onClick={(e) => e.stopPropagation()}>
+        <div className="grab" aria-hidden="true" />
         <div className="sheet-head">
           <h2 id="goals-title">Monthly goals</h2>
           <button type="button" className="x" onClick={onClose} aria-label="Close">×</button>
@@ -128,14 +133,23 @@ export default function GoalsSheet({ user, lookups, onClose }) {
         <p className="muted">Track spending against a monthly limit. Progress resets each month.</p>
 
         {error && <p className="error" role="alert">{error}</p>}
-        {loading ? <p className="muted">Loading goals…</p> : goals.length === 0 ? (
-          <p className="muted">No goals yet. Set a monthly or category spending limit below.</p>
+        {loading ? (
+          <div className="skeleton show sk-md" aria-label="Loading goals" />
+        ) : goals.length === 0 ? (
+          <div className="empty-state">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="8.5" /><circle cx="12" cy="12" r="4.5" /><circle cx="12" cy="12" r="1" />
+            </svg>
+            <p className="muted">No goals yet. Set a monthly or category spending limit below.</p>
+          </div>
         ) : (
           <ul className="goal-list">
             {goals.map((goal) => {
               const spent = spentFor(goal)
               const target = Number(goal.amount)
-              const percent = Math.min(100, Math.round((spent / target) * 100))
+              const percent = Math.round((spent / target) * 100)
+              const tone = spent > target ? 'over' : percent >= 80 ? 'warn' : ''
+              const remaining = target - spent
               const owner = lookups.members.find((member) => member.id === goal.created_by)?.name || currentUserName
               const isOwner = goal.created_by === user.id
               const canEdit = isOwner || goal.visibility === 'shared'
@@ -144,10 +158,10 @@ export default function GoalsSheet({ user, lookups, onClose }) {
                   <div className="goal-heading">
                     <div>
                       <strong>{goalTitle(goal)}</strong>
-                      <small>{goal.visibility === 'shared' ? `Shared · ${owner}` : 'Personal'} · {money(spent)} of {money(target)}</small>
+                      <small>{goal.visibility === 'shared' ? `Shared · ${owner}` : 'Personal'}</small>
                     </div>
                     <div className="goal-item-actions">
-                      <strong className={spent > target ? 'goal-over' : ''}>{percent}%</strong>
+                      <span className={`goal-percent ${tone}`}>{percent}%</span>
                       {canEdit && (
                         <div className="history-actions">
                           <button type="button" className="icon-action" onClick={() => edit(goal)} aria-label="Edit goal" title="Edit goal">
@@ -170,7 +184,13 @@ export default function GoalsSheet({ user, lookups, onClose }) {
                       )}
                     </div>
                   </div>
-                  <progress value={Math.min(spent, target)} max={target} aria-label={`${goalTitle(goal)} spending progress`} />
+                  <div className={`goal-bar ${tone}`} role="progressbar" aria-valuemin="0" aria-valuemax={target} aria-valuenow={Math.min(spent, target)} aria-label={`${goalTitle(goal)} spending progress`}>
+                    <span style={{ width: `${Math.min(100, percent)}%` }} />
+                  </div>
+                  <div className="goal-foot">
+                    <span>{money(spent)} of {money(target)}</span>
+                    <span className={spent > target ? 'goal-over' : ''}>{spent > target ? `${money(spent - target)} over` : `${money(remaining)} left`}</span>
+                  </div>
                 </li>
               )
             })}
@@ -210,9 +230,9 @@ export default function GoalsSheet({ user, lookups, onClose }) {
           </label>
           <div className="field">
             <span>Who is this for?</span>
-            <div className="chips">
-              <button type="button" className={`chip${visibility === 'personal' ? ' on' : ''}`} onClick={() => setVisibility('personal')}>Personal</button>
-              <button type="button" className={`chip${visibility === 'shared' ? ' on' : ''}`} onClick={() => setVisibility('shared')}>Shared</button>
+            <div className="segmented" role="group" aria-label="Goal visibility">
+              <button type="button" className={visibility === 'personal' ? 'on' : ''} aria-pressed={visibility === 'personal'} onClick={() => setVisibility('personal')}>Personal</button>
+              <button type="button" className={visibility === 'shared' ? 'on' : ''} aria-pressed={visibility === 'shared'} onClick={() => setVisibility('shared')}>Shared</button>
             </div>
             {visibility === 'shared' && <small className="muted">Shared goals are visible to your connected members.</small>}
           </div>

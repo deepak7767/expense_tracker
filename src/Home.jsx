@@ -58,7 +58,9 @@ function Progress({ spent, target, label }) {
         <span>{label}</span>
         <strong className={spent > target ? 'goal-over' : ''}>{fmt(spent)} / {fmt(target)} · {percent}%</strong>
       </div>
-      <progress value={Math.min(spent, target)} max={target} aria-label={`${label}: ${fmt(spent)} of ${fmt(target)}`} />
+      <div className={`goal-bar${spent > target ? ' over' : percent >= 80 ? ' warn' : ''}`} role="progressbar" aria-valuemin="0" aria-valuemax={target} aria-valuenow={Math.min(spent, target)} aria-label={`${label}: ${fmt(spent)} of ${fmt(target)}`}>
+        <span style={{ width: `${Math.min(100, percent)}%` }} />
+      </div>
     </div>
   )
 }
@@ -192,6 +194,20 @@ export default function Home({ user, inviteNotice }) {
       )
       .reduce((total, expense) => total + Number(expense.amount), 0)
     if (prevTotal > 0) monthDelta = Math.round(((periodTotal - prevTotal) / prevTotal) * 100)
+  }
+  const dayLabel = (date) => {
+    if (date === today) return 'Today'
+    const yesterday = new Date(`${today}T00:00:00`)
+    yesterday.setDate(yesterday.getDate() - 1)
+    if (date === localISODate(yesterday)) return 'Yesterday'
+    const [year, month, day] = date.split('-').map(Number)
+    return new Intl.DateTimeFormat('en-IN', { weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(year, month - 1, day))
+  }
+  const historyGroups = []
+  for (const item of [...history].sort((a, b) => b.spent_on.localeCompare(a.spent_on) || String(b.created_at || '').localeCompare(String(a.created_at || '')))) {
+    const last = historyGroups[historyGroups.length - 1]
+    if (last && last.date === item.spent_on) { last.items.push(item); last.total += Number(item.amount) }
+    else historyGroups.push({ date: item.spent_on, items: [item], total: Number(item.amount) })
   }
   const heroGoal = period === 'month' ? monthlyGoals[0] : null
   const showEveryLabel = chartDays.length <= 16
@@ -745,44 +761,65 @@ export default function Home({ user, inviteNotice }) {
       {historyOpen && (
         <div className="backdrop" onClick={() => setHistoryOpen(false)}>
           <section className="history-dialog" role="dialog" aria-modal="true" aria-labelledby="history-title" onClick={(e) => e.stopPropagation()}>
+            <div className="grab" aria-hidden="true" />
             <div className="sheet-head">
               <h2 id="history-title">Transaction history</h2>
               <button type="button" className="x" onClick={() => setHistoryOpen(false)} aria-label="Close">×</button>
             </div>
             {historyError && <p className="error">{historyError}</p>}
-            {historyLoading ? <p className="muted">Loading transactions…</p> : history.length === 0 ? (
-              <p className="muted">No transactions yet.</p>
+            {historyLoading ? (
+              <div className="skeleton show sk-md" aria-label="Loading transactions" />
+            ) : history.length === 0 ? (
+              <EmptyState text="No transactions yet." />
             ) : (
-              <ul className="history-list">
-                {history.map((e) => (
-                  <li key={e.id} className="history-item">
-                    <div className="history-details">
-                      <strong>{name(lookups.categories, e.category_id)} · {fmt(e.amount)}</strong>
-                      <small>{e.spent_on} · {name(lookups.banks, e.bank_id)} · Paid by {name(lookups.members, e.paid_by)}</small>
-                      {e.note && <small>{e.note}</small>}
-                      {e.created_by !== user.id && <small className="muted">Added by another member</small>}
+              <div className="history-groups">
+                {historyGroups.map((group) => (
+                  <section key={group.date} className="history-group" aria-label={dayLabel(group.date)}>
+                    <div className="history-group-head">
+                      <span>{dayLabel(group.date)}</span>
+                      <span>{fmt(group.total)}</span>
                     </div>
-                    {e.created_by === user.id && (
-                      <div className="history-actions">
-                        <button type="button" className="icon-action" onClick={() => setEditingExpense(e)} aria-label="Edit expense" title="Edit expense">
-                          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                            <path d="m16 4 4 4" />
-                            <path d="M4 20l4.25-.85L19 8.4a2.12 2.12 0 0 0-3-3L5.25 16.15 4 20Z" />
-                          </svg>
-                        </button>
-                        <button type="button" className="icon-action danger" disabled={deletingId === e.id} onClick={() => removeExpense(e)} aria-label={deletingId === e.id ? 'Deleting expense' : 'Delete expense'} title="Delete expense">
-                          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                            <path d="M3 6h18" />
-                            <path d="M8 6V4h8v2" />
-                            <path d="m19 6-1 14H6L5 6" />
-                            <path d="M10 11v5M14 11v5" />
-                          </svg>
-                        </button>
-                      </div>
-                    )}
-                  </li>
+                    <ul className="history-list">
+                      {group.items.map((e) => {
+                        const color = categoryColor(e.category_id, lookups.categories)
+                        const categoryName = name(lookups.categories, e.category_id)
+                        return (
+                          <li key={e.id} className="history-item">
+                            <span className="history-badge" style={{ backgroundColor: `${color}26`, color }} aria-hidden="true">{categoryName.slice(0, 1).toUpperCase()}</span>
+                            <div className="history-details">
+                              <strong>{categoryName}</strong>
+                              <small>{name(lookups.banks, e.bank_id)} · Paid by {name(lookups.members, e.paid_by)}</small>
+                              {e.note && <small>{e.note}</small>}
+                              {e.created_by !== user.id && <small>Added by another member</small>}
+                            </div>
+                            <div className="history-right">
+                              <span className="amt">{fmt(e.amount)}</span>
+                              {e.created_by === user.id && (
+                                <div className="history-actions">
+                                  <button type="button" className="icon-action" onClick={() => setEditingExpense(e)} aria-label="Edit expense" title="Edit expense">
+                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                      <path d="m16 4 4 4" />
+                                      <path d="M4 20l4.25-.85L19 8.4a2.12 2.12 0 0 0-3-3L5.25 16.15 4 20Z" />
+                                    </svg>
+                                  </button>
+                                  <button type="button" className="icon-action danger" disabled={deletingId === e.id} onClick={() => removeExpense(e)} aria-label={deletingId === e.id ? 'Deleting expense' : 'Delete expense'} title="Delete expense">
+                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                      <path d="M3 6h18" />
+                                      <path d="M8 6V4h8v2" />
+                                      <path d="m19 6-1 14H6L5 6" />
+                                      <path d="M10 11v5M14 11v5" />
+                                    </svg>
+                                  </button>
+                                </div>
+                              )}
+                            </div>
+                          </li>
+                        )
+                      })}
+                    </ul>
+                  </section>
                 ))}
-              </ul>
+              </div>
             )}
           </section>
         </div>
