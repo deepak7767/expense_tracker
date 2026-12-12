@@ -51,6 +51,24 @@ export async function addExpense(e) {
   return data
 }
 
+export async function updateExpense(id, e) {
+  const { data, error } = await supabase.from('expenses').update(e).eq('id', id).select().single()
+  if (error) throw error
+  return data
+}
+
+export async function deleteExpense(id) {
+  const { error } = await supabase.from('expenses').delete().eq('id', id)
+  if (error) throw error
+}
+
+export async function getExpenses() {
+  const { data, error } = await supabase.from('expenses').select('*')
+    .order('spent_on', { ascending: false }).order('created_at', { ascending: false })
+  if (error) throw error
+  return data
+}
+
 export async function getRecentExpenses(limit = 5) {
   const { data, error } = await supabase.from('expenses').select('*')
     .order('spent_on', { ascending: false }).order('created_at', { ascending: false }).limit(limit)

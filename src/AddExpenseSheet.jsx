@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { addExpense, addLookup } from './db.js'
+import { addExpense, addLookup, updateExpense } from './db.js'
 
 const today = () => {
   const d = new Date()
@@ -45,13 +45,13 @@ function LookupSelect({ label, table, items, value, onChange, onAdded }) {
   )
 }
 
-export default function AddExpenseSheet({ lookups, currentUserId, onLookupAdded, onRefreshLookups, onClose, onSaved }) {
-  const [amount, setAmount] = useState('')
-  const [category, setCategory] = useState('')
-  const [bank, setBank] = useState('')
-  const [date, setDate] = useState(today())
-  const [paidBy, setPaidBy] = useState(currentUserId)
-  const [note, setNote] = useState('')
+export default function AddExpenseSheet({ expense, lookups, currentUserId, onLookupAdded, onRefreshLookups, onClose, onSaved }) {
+  const [amount, setAmount] = useState(expense ? String(expense.amount) : '')
+  const [category, setCategory] = useState(expense?.category_id ?? '')
+  const [bank, setBank] = useState(expense?.bank_id ?? '')
+  const [date, setDate] = useState(expense?.spent_on ?? today())
+  const [paidBy, setPaidBy] = useState(expense?.paid_by ?? currentUserId)
+  const [note, setNote] = useState(expense?.note ?? '')
   const [saving, setSaving] = useState(false)
   const [err, setErr] = useState('')
 
@@ -62,17 +62,19 @@ export default function AddExpenseSheet({ lookups, currentUserId, onLookupAdded,
     if (!category || !bank || !paidBy) return setErr('Please fill all fields')
     setSaving(true); setErr('')
     try {
-      await addExpense({ amount: amt, category_id: category, bank_id: bank, paid_by: paidBy, spent_on: date, note: note.trim() || null })
+      const values = { amount: amt, category_id: category, bank_id: bank, paid_by: paidBy, spent_on: date, note: note.trim() || null }
+      if (expense) await updateExpense(expense.id, values)
+      else await addExpense(values)
       onSaved()
     } catch (e2) { setErr(e2.message || 'Could not save'); setSaving(false) }
   }
 
   return (
-    <div className="backdrop" onClick={onClose}>
+    <div className="backdrop edit-backdrop" onClick={onClose}>
       <form className="sheet" onClick={(e) => e.stopPropagation()} onSubmit={submit}>
         <div className="grab" />
         <div className="sheet-head">
-          <h2>Add expense</h2>
+          <h2>{expense ? 'Edit expense' : 'Add expense'}</h2>
           <button type="button" className="x" onClick={onClose} aria-label="Close">×</button>
         </div>
 
@@ -108,7 +110,7 @@ export default function AddExpenseSheet({ lookups, currentUserId, onLookupAdded,
         </label>
 
         {err && <p className="error">{err}</p>}
-        <button className="save" disabled={saving}>{saving ? 'Saving…' : 'Save expense'}</button>
+        <button className="save" disabled={saving}>{saving ? 'Saving…' : expense ? 'Save changes' : 'Save expense'}</button>
       </form>
     </div>
   )

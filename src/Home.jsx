@@ -1,11 +1,17 @@
 import { useCallback, useEffect, useState } from 'react'
 import AddExpenseSheet from './AddExpenseSheet.jsx'
-import { createMemberInvite, getLookups, getRecentExpenses } from './db.js'
+import { createMemberInvite, deleteExpense, getExpenses, getLookups, getRecentExpenses } from './db.js'
 
 const fmt = (n) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 }).format(n)
 
 export default function Home({ user, inviteNotice, onSignOut }) {
   const [open, setOpen] = useState(false)
+  const [editingExpense, setEditingExpense] = useState(null)
+  const [historyOpen, setHistoryOpen] = useState(false)
+  const [history, setHistory] = useState([])
+  const [historyLoading, setHistoryLoading] = useState(false)
+  const [historyError, setHistoryError] = useState('')
+  const [deletingId, setDeletingId] = useState('')
   const [inviteOpen, setInviteOpen] = useState(false)
   const [inviteLoading, setInviteLoading] = useState(false)
   const [inviteLink, setInviteLink] = useState('')
@@ -25,6 +31,36 @@ export default function Home({ user, inviteNotice, onSignOut }) {
   useEffect(() => { refresh() }, [refresh])
 
   const name = (list, id) => list.find((x) => x.id === id)?.name ?? '—'
+
+  async function showHistory() {
+    setHistoryOpen(true)
+    setHistoryLoading(true)
+    setHistoryError('')
+    try {
+      setHistory(await getExpenses())
+    } catch (e) {
+      setHistoryError(e.message || 'Could not load transaction history')
+    } finally {
+      setHistoryLoading(false)
+    }
+  }
+
+  async function removeExpense(expense) {
+    if (!window.confirm('Delete this expense? This action cannot be undone.')) return
+    setDeletingId(expense.id)
+    setHistoryError('')
+    try {
+      await deleteExpense(expense.id)
+      setHistory((items) => items.filter((item) => item.id !== expense.id))
+      await refresh()
+      setToast('Expense deleted')
+      setTimeout(() => setToast(''), 2200)
+    } catch (e) {
+      setHistoryError(e.message || 'Could not delete expense')
+    } finally {
+      setDeletingId('')
+    }
+  }
 
   async function showInvite() {
     setInviteOpen(true)
@@ -75,9 +111,12 @@ export default function Home({ user, inviteNotice, onSignOut }) {
       </header>
 
       <main className="content">
-        <button className="add-btn" aria-label="Add expense" title="Add expense" onClick={() => setOpen(true)}>
-          <span className="plus" aria-hidden="true">+</span>
-        </button>
+        <div className="bottom-actions">
+          <button className="add-btn" aria-label="Add expense" title="Add expense" onClick={() => setOpen(true)}>
+            <span className="plus" aria-hidden="true">+</span>
+          </button>
+          <button className="history-btn" onClick={showHistory}>History</button>
+        </div>
 
         {inviteNotice && <p className={inviteNotice.startsWith('Invite accepted') ? 'invite-message' : 'error'} role="status">{inviteNotice}</p>}
         {error && <p className="error">{error}</p>}
@@ -104,15 +143,58 @@ export default function Home({ user, inviteNotice, onSignOut }) {
         {/* Dashboard visualizations will go here */}
       </main>
 
-      {open && (
+      {(open || editingExpense) && (
         <AddExpenseSheet
+          key={editingExpense?.id ?? 'new'}
+          expense={editingExpense}
           lookups={lookups}
           currentUserId={user.id}
           onLookupAdded={refresh}
           onRefreshLookups={refresh}
-          onClose={() => setOpen(false)}
-          onSaved={() => { setOpen(false); setToast('Expense added'); refresh(); setTimeout(() => setToast(''), 2200) }}
+          onClose={() => { setOpen(false); setEditingExpense(null) }}
+          onSaved={() => {
+            const wasEditing = Boolean(editingExpense)
+            setOpen(false); setEditingExpense(null)
+            setToast(wasEditing ? 'Expense updated' : 'Expense added')
+            refresh()
+            setTimeout(() => setToast(''), 2200)
+            if (historyOpen) showHistory()
+          }}
         />
+      )}
+      {historyOpen && (
+        <div className="backdrop" onClick={() => setHistoryOpen(false)}>
+          <section className="history-dialog" role="dialog" aria-modal="true" aria-labelledby="history-title" onClick={(e) => e.stopPropagation()}>
+            <div className="sheet-head">
+              <h2 id="history-title">Transaction history</h2>
+              <button type="button" className="x" onClick={() => setHistoryOpen(false)} aria-label="Close">×</button>
+            </div>
+            {historyError && <p className="error">{historyError}</p>}
+            {historyLoading ? <p className="muted">Loading transactions…</p> : history.length === 0 ? (
+              <p className="muted">No transactions yet.</p>
+            ) : (
+              <ul className="history-list">
+                {history.map((e) => (
+                  <li key={e.id} className="history-item">
+                    <div className="history-details">
+                      <strong>{name(lookups.categories, e.category_id)} · {fmt(e.amount)}</strong>
+                      <small>{e.spent_on} · {name(lookups.banks, e.bank_id)} · Paid by {name(lookups.members, e.paid_by)}</small>
+                      {e.note && <small>{e.note}</small>}
+                      {e.created_by === user.id ? (
+                        <div className="history-actions">
+                          <button type="button" className="mini ghost" onClick={() => setEditingExpense(e)}>Edit</button>
+                          <button type="button" className="mini danger-btn" disabled={deletingId === e.id} onClick={() => removeExpense(e)}>
+                            {deletingId === e.id ? 'Deleting…' : 'Delete'}
+                          </button>
+                        </div>
+                      ) : <small className="muted">Added by another member</small>}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        </div>
       )}
       {inviteOpen && (
         <div className="backdrop" onClick={() => setInviteOpen(false)}>
