@@ -21,8 +21,9 @@ const categoryColor = (categoryId, categories) => {
   return CATEGORY_COLORS[index >= 0 ? index % CATEGORY_COLORS.length : 0]
 }
 
-function periodStart(period, today) {
+function periodStart(period, today, customStart) {
   if (period === 'month') return monthStart(today)
+  if (period === 'custom') return customStart || today
   const start = new Date(`${today}T00:00:00`)
   start.setDate(start.getDate() - Number(period) + 1)
   return localISODate(start)
@@ -65,6 +66,8 @@ export default function Home({ user, inviteNotice }) {
   const [categoryFilter, setCategoryFilter] = useState('')
   const [paidByFilter, setPaidByFilter] = useState('')
   const [period, setPeriod] = useState('month')
+  const [customStart, setCustomStart] = useState('')
+  const [customEnd, setCustomEnd] = useState('')
   const [toast, setToast] = useState('')
   const [error, setError] = useState('')
 
@@ -92,10 +95,11 @@ export default function Home({ user, inviteNotice }) {
     streakDays += 1
     streakStart.setDate(streakStart.getDate() - 1)
   }
-  const startDate = periodStart(period, today)
+  const startDate = periodStart(period, today, customStart)
+  const endDate = period === 'custom' ? (customEnd || today) : today
   const filteredExpenses = expenses.filter((expense) =>
     expense.spent_on >= startDate &&
-    expense.spent_on <= today &&
+    expense.spent_on <= endDate &&
     (!categoryFilter || expense.category_id === categoryFilter) &&
     (!paidByFilter || expense.paid_by === paidByFilter)
   )
@@ -130,7 +134,7 @@ export default function Home({ user, inviteNotice }) {
   const maxCategoryTotal = Math.max(0, ...categoryRows.map((category) => category.total))
 
   const chartDays = []
-  for (let date = new Date(`${startDate}T00:00:00`); localISODate(date) <= today; date.setDate(date.getDate() + 1)) {
+  for (let date = new Date(`${startDate}T00:00:00`); localISODate(date) <= endDate; date.setDate(date.getDate() + 1)) {
     chartDays.push(localISODate(date))
   }
   const dailyTotals = new Map(chartDays.map((date) => [date, 0]))
@@ -302,9 +306,9 @@ export default function Home({ user, inviteNotice }) {
   return (
     <div className="app">
       <header className="topbar">
-        <h1>Expenses</h1>
+        <h1>Spendly</h1>
         <div className="top-actions">
-          <button className="invite-btn" onClick={showInvite}>Invite member</button>
+          <button className="invite-btn" aria-label="Invite member" onClick={showInvite}>+Add</button>
           <span className="streak-indicator" aria-label={`${streakDays} day expense logging streak`}>
             🔥 {streakDays}
           </span>
@@ -347,18 +351,55 @@ export default function Home({ user, inviteNotice }) {
             </label>
             <label className="field">
               <span>Days</span>
-              <select value={period} onChange={(e) => setPeriod(e.target.value)}>
+              <select value={period} onChange={(e) => {
+                const nextPeriod = e.target.value
+                if (nextPeriod === 'custom') {
+                  setCustomStart((start) => start || todayISO())
+                  setCustomEnd((end) => end || todayISO())
+                }
+                setPeriod(nextPeriod)
+              }}>
                 <option value="month">This month</option>
                 <option value="7">Last 7 days</option>
                 <option value="30">Last 30 days</option>
                 <option value="90">Last 90 days</option>
+                <option value="custom">Custom dates</option>
               </select>
             </label>
+            {period === 'custom' && (
+              <div className="custom-date-range">
+                <label className="field">
+                  <span>From</span>
+                  <input
+                    type="date"
+                    value={customStart}
+                    max={customEnd || todayISO()}
+                    onChange={(e) => {
+                      const start = e.target.value
+                      setCustomStart(start)
+                      if (customEnd && start > customEnd) setCustomEnd(start)
+                    }}
+                  />
+                </label>
+                <label className="field">
+                  <span>To</span>
+                  <input
+                    type="date"
+                    value={customEnd}
+                    min={customStart}
+                    max={todayISO()}
+                    onChange={(e) => setCustomEnd(e.target.value)}
+                  />
+                </label>
+              </div>
+            )}
             {(categoryFilter || paidByFilter || period !== 'month') && (
               <button type="button" className="clear-filters" onClick={() => {
                 setCategoryFilter('')
                 setPaidByFilter('')
                 setPeriod('month')
+                setCustomStart('')
+                setCustomEnd('')
               }}>Clear filters</button>
             )}
           </div>
@@ -384,54 +425,56 @@ export default function Home({ user, inviteNotice }) {
                 </button>
               )}
             </div>
-            {showCategoryGoals ? (
-              categoryGoalRows.length === 0 ? (
-                <p className="muted">No category goals for this selection.</p>
+            <div key={showCategoryGoals ? 'category-goals' : 'category-expenses'} className="dashboard-view-content">
+              {showCategoryGoals ? (
+                categoryGoalRows.length === 0 ? (
+                  <p className="muted">No category goals for this selection.</p>
+                ) : (
+                  <ul className="category-chart category-goal-chart">
+                    {categoryGoalRows.map((category) => (
+                      <li key={category.id}>
+                        <strong className="category-goal-name">{category.name}</strong>
+                        {category.goals.map((goal) => (
+                          <Progress
+                            key={goal.id}
+                            spent={goalSpent(goal)}
+                            target={Number(goal.amount)}
+                            label={goalLabel(goal)}
+                          />
+                        ))}
+                      </li>
+                    ))}
+                  </ul>
+                )
+              ) : categoryRows.length === 0 ? (
+                <p className="muted">No expenses or category goals for this selection.</p>
               ) : (
-                <ul className="category-chart category-goal-chart">
-                  {categoryGoalRows.map((category) => (
+                <ul className="category-chart">
+                  {categoryRows.map((category) => (
                     <li key={category.id}>
-                      <strong className="category-goal-name">{category.name}</strong>
-                      {category.goals.map((goal) => (
-                        <Progress
-                          key={goal.id}
-                          spent={goalSpent(goal)}
-                          target={Number(goal.amount)}
-                          label={goalLabel(goal)}
-                        />
-                      ))}
+                      <button
+                        type="button"
+                        className={`category-bar-row${categoryFilter === category.id ? ' selected' : ''}`}
+                        onClick={() => setCategoryFilter(categoryFilter === category.id ? '' : category.id)}
+                        aria-pressed={categoryFilter === category.id}
+                      >
+                        <span className="category-bar-label">{category.name}</span>
+                        <span className="category-bar-track">
+                          <span
+                            className="category-bar-fill"
+                            style={{
+                              width: `${maxCategoryTotal ? Math.max(2, (category.total / maxCategoryTotal) * 100) : 0}%`,
+                              backgroundColor: categoryColor(category.id, lookups.categories),
+                            }}
+                          />
+                        </span>
+                        <strong>{fmt(category.total)}</strong>
+                      </button>
                     </li>
                   ))}
                 </ul>
-              )
-            ) : categoryRows.length === 0 ? (
-              <p className="muted">No expenses or category goals for this selection.</p>
-            ) : (
-              <ul className="category-chart">
-                {categoryRows.map((category) => (
-                  <li key={category.id}>
-                    <button
-                      type="button"
-                      className={`category-bar-row${categoryFilter === category.id ? ' selected' : ''}`}
-                      onClick={() => setCategoryFilter(categoryFilter === category.id ? '' : category.id)}
-                      aria-pressed={categoryFilter === category.id}
-                    >
-                      <span className="category-bar-label">{category.name}</span>
-                      <span className="category-bar-track">
-                        <span
-                          className="category-bar-fill"
-                          style={{
-                            width: `${maxCategoryTotal ? Math.max(2, (category.total / maxCategoryTotal) * 100) : 0}%`,
-                            backgroundColor: categoryColor(category.id, lookups.categories),
-                          }}
-                        />
-                      </span>
-                      <strong>{fmt(category.total)}</strong>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
+              )}
+            </div>
           </section>
 
           <section className="card dashboard-card">
@@ -458,112 +501,114 @@ export default function Home({ user, inviteNotice }) {
                 </button>
               )}
             </div>
-            {showMonthlyGoals ? (
-              <div className="dashboard-goals">
-                {monthlyGoals.map((goal) => (
-                  <Progress
-                    key={goal.id}
-                    spent={goalSpent(goal)}
-                    target={Number(goal.amount)}
-                    label={`Monthly goal · ${goalLabel(goal)}`}
-                  />
-                ))}
-              </div>
-            ) : filteredExpenses.length === 0 ? (
-              <p className="muted">No expenses for this selection.</p>
-            ) : (
-              <>
-                <div className="daily-chart-scroll" role="region" aria-label="Daily expense chart" tabIndex="0" onScroll={() => setSelectedDay(null)}>
-                  <div className="daily-chart">
-                    {chartDays.map((date) => {
-                      const total = dailyTotals.get(date) || 0
-                      const height = maxDailyTotal ? Math.max(total ? 5 : 2, (total / maxDailyTotal) * 126) : 2
-                      const categoryTotalsForDay = dailyCategoryTotals.get(date) || new Map()
-                      const selected = selectedDay?.date === date
-                      return (
-                        <button
-                          type="button"
-                          className={`daily-column${selected ? ' selected' : ''}`}
-                          key={date}
-                          aria-label={`${dateLabel(date)}, ${fmt(total)} total. Click to view category breakdown`}
-                          aria-pressed={selected}
-                          aria-controls={selected ? 'daily-day-popover' : undefined}
-                          onClick={(event) => showDailyBreakdown(event, date)}
-                        >
-                          <span className="daily-value">{total > 0 ? fmt(total) : ''}</span>
-                          <span className="daily-bar-track">
-                            <span className={`daily-bar${total ? '' : ' empty'}`} style={{ height: `${height}px` }}>
-                              {[...categoryTotalsForDay.entries()].map(([categoryId, amount]) => (
-                                <span
-                                  key={categoryId}
-                                  className="daily-bar-segment"
-                                  style={{
-                                    height: `${total ? (amount / total) * height : 0}px`,
-                                    backgroundColor: categoryColor(categoryId, lookups.categories),
-                                  }}
-                                  title={`${name(lookups.categories, categoryId)}: ${fmt(amount)}`}
-                                />
-                              ))}
+            <div key={showMonthlyGoals ? 'monthly-goals' : 'monthly-expenses'} className="dashboard-view-content">
+              {showMonthlyGoals ? (
+                <div className="dashboard-goals">
+                  {monthlyGoals.map((goal) => (
+                    <Progress
+                      key={goal.id}
+                      spent={goalSpent(goal)}
+                      target={Number(goal.amount)}
+                      label={`Monthly goal · ${goalLabel(goal)}`}
+                    />
+                  ))}
+                </div>
+              ) : filteredExpenses.length === 0 ? (
+                <p className="muted">No expenses for this selection.</p>
+              ) : (
+                <>
+                  <div className="daily-chart-scroll" role="region" aria-label="Daily expense chart" tabIndex="0" onScroll={() => setSelectedDay(null)}>
+                    <div className="daily-chart">
+                      {chartDays.map((date) => {
+                        const total = dailyTotals.get(date) || 0
+                        const height = maxDailyTotal ? Math.max(total ? 5 : 2, (total / maxDailyTotal) * 126) : 2
+                        const categoryTotalsForDay = dailyCategoryTotals.get(date) || new Map()
+                        const selected = selectedDay?.date === date
+                        return (
+                          <button
+                            type="button"
+                            className={`daily-column${selected ? ' selected' : ''}`}
+                            key={date}
+                            aria-label={`${dateLabel(date)}, ${fmt(total)} total. Click to view category breakdown`}
+                            aria-pressed={selected}
+                            aria-controls={selected ? 'daily-day-popover' : undefined}
+                            onClick={(event) => showDailyBreakdown(event, date)}
+                          >
+                            <span className="daily-value">{total > 0 ? fmt(total) : ''}</span>
+                            <span className="daily-bar-track">
+                              <span className={`daily-bar${total ? '' : ' empty'}`} style={{ height: `${height}px` }}>
+                                {[...categoryTotalsForDay.entries()].map(([categoryId, amount]) => (
+                                  <span
+                                    key={categoryId}
+                                    className="daily-bar-segment"
+                                    style={{
+                                      height: `${total ? (amount / total) * height : 0}px`,
+                                      backgroundColor: categoryColor(categoryId, lookups.categories),
+                                    }}
+                                    title={`${name(lookups.categories, categoryId)}: ${fmt(amount)}`}
+                                  />
+                                ))}
+                              </span>
                             </span>
-                          </span>
-                          <span className="daily-label">{date.slice(8, 10)}</span>
-                        </button>
-                      )
-                    })}
-                  </div>
-                </div>
-                {selectedDay && (() => {
-                  const breakdown = [...(dailyCategoryTotals.get(selectedDay.date) || new Map()).entries()]
-                    .sort((a, b) => b[1] - a[1])
-                  return (
-                    <div
-                      className="daily-day-popover"
-                      id="daily-day-popover"
-                      role="dialog"
-                      aria-label={`Category breakdown for ${dateLabel(selectedDay.date)}`}
-                      style={{ left: `${selectedDay.left}px`, top: `${selectedDay.top}px`, width: `${selectedDay.width}px` }}
-                    >
-                      <div className="daily-day-popover-heading">
-                        <strong>{dateLabel(selectedDay.date)}</strong>
-                        <button type="button" className="daily-day-popover-close" onClick={() => setSelectedDay(null)} aria-label="Close breakdown">×</button>
-                      </div>
-                      <strong className="daily-day-total">{fmt(dailyTotals.get(selectedDay.date) || 0)} total</strong>
-                      {breakdown.length ? (
-                        <ul>
-                          {breakdown.map(([categoryId, amount]) => (
-                            <li key={categoryId}>
-                              <i style={{ backgroundColor: categoryColor(categoryId, lookups.categories) }} />
-                              <span>{name(lookups.categories, categoryId)}</span>
-                              <strong>{fmt(amount)}</strong>
-                            </li>
-                          ))}
-                        </ul>
-                      ) : <p className="muted">No spending recorded.</p>}
+                            <span className="daily-label">{date.slice(8, 10)}</span>
+                          </button>
+                        )
+                      })}
                     </div>
-                  )
-                })()}
-                {categoryFilter ? (
-                  <div className="daily-chart-legend">
-                    <span><i style={{ backgroundColor: categoryColor(categoryFilter, lookups.categories) }} />{name(lookups.categories, categoryFilter)}</span>
                   </div>
-                ) : (
-                  <div className="daily-chart-legend" aria-label="Chart category colors">
-                    {lookups.categories
-                      .filter((category) => [...dailyCategoryTotals.values()].some((totals) => totals.has(category.id)))
-                      .map((category) => (
-                        <span key={category.id}>
-                          <i style={{ backgroundColor: categoryColor(category.id, lookups.categories) }} />
-                          {category.name}
-                        </span>
-                      ))}
+                  {selectedDay && (() => {
+                    const breakdown = [...(dailyCategoryTotals.get(selectedDay.date) || new Map()).entries()]
+                      .sort((a, b) => b[1] - a[1])
+                    return (
+                      <div
+                        className="daily-day-popover"
+                        id="daily-day-popover"
+                        role="dialog"
+                        aria-label={`Category breakdown for ${dateLabel(selectedDay.date)}`}
+                        style={{ left: `${selectedDay.left}px`, top: `${selectedDay.top}px`, width: `${selectedDay.width}px` }}
+                      >
+                        <div className="daily-day-popover-heading">
+                          <strong>{dateLabel(selectedDay.date)}</strong>
+                          <button type="button" className="daily-day-popover-close" onClick={() => setSelectedDay(null)} aria-label="Close breakdown">×</button>
+                        </div>
+                        <strong className="daily-day-total">{fmt(dailyTotals.get(selectedDay.date) || 0)} total</strong>
+                        {breakdown.length ? (
+                          <ul>
+                            {breakdown.map(([categoryId, amount]) => (
+                              <li key={categoryId}>
+                                <i style={{ backgroundColor: categoryColor(categoryId, lookups.categories) }} />
+                                <span>{name(lookups.categories, categoryId)}</span>
+                                <strong>{fmt(amount)}</strong>
+                              </li>
+                            ))}
+                          </ul>
+                        ) : <p className="muted">No spending recorded.</p>}
+                      </div>
+                    )
+                  })()}
+                  {categoryFilter ? (
+                    <div className="daily-chart-legend">
+                      <span><i style={{ backgroundColor: categoryColor(categoryFilter, lookups.categories) }} />{name(lookups.categories, categoryFilter)}</span>
+                    </div>
+                  ) : (
+                    <div className="daily-chart-legend" aria-label="Chart category colors">
+                      {lookups.categories
+                        .filter((category) => [...dailyCategoryTotals.values()].some((totals) => totals.has(category.id)))
+                        .map((category) => (
+                          <span key={category.id}>
+                            <i style={{ backgroundColor: categoryColor(category.id, lookups.categories) }} />
+                            {category.name}
+                          </span>
+                        ))}
+                    </div>
+                  )}
+                  <div className="daily-chart-caption">
+                    <span>{dateLabel(startDate)}</span>
+                    <span>{dateLabel(today)}</span>
                   </div>
-                )}
-                <div className="daily-chart-caption">
-                  <span>{dateLabel(startDate)}</span>
-                  <span>{dateLabel(today)}</span>
-                </div>
-              </>
-            )}
+                </>
+              )}
+            </div>
           </section>
         </section>
       </main>
