@@ -17,6 +17,23 @@ export async function createMemberInvite(inviterId) {
   return data.token
 }
 
+export async function getMemberInvites(inviterId) {
+  const { data, error } = await supabase.from('member_invites')
+    .select('token,created_at,expires_at')
+    .eq('inviter_id', inviterId)
+    .is('accepted_by', null)
+    .is('revoked_at', null)
+    .gt('expires_at', new Date().toISOString())
+    .order('created_at', { ascending: false })
+  if (error) throw error
+  return data
+}
+
+export async function revokeMemberInvite(token) {
+  const { error } = await supabase.rpc('revoke_member_invite', { invite_token: token })
+  if (error) throw error
+}
+
 export async function acceptMemberInvite(token) {
   const { error } = await supabase.rpc('accept_member_invite', { invite_token: token })
   if (error) throw error

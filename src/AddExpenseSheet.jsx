@@ -29,7 +29,7 @@ function LookupSelect({ label, table, items, value, onChange, onAdded }) {
       <span>{label}</span>
       {adding ? (
         <div className="inline">
-          <input autoFocus value={draft} placeholder={`New ${label.toLowerCase()}`} onChange={(e) => setDraft(e.target.value)}
+          <input autoFocus value={draft} maxLength={80} placeholder={`New ${label.toLowerCase()}`} onChange={(e) => setDraft(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), commit())} />
           <button type="button" className="mini" disabled={busy} onClick={commit}>Save</button>
           <button type="button" className="mini ghost" onClick={() => setAdding(false)}>Cancel</button>

@@ -83,6 +83,9 @@ input.big { font-size:1.6rem; font-weight:600 }
 .invite-dialog p { margin:0 }
 .invite-actions { display:flex; gap:8px }
 .invite-actions button { flex:1 }
+.invite-list { list-style:none; margin:0; padding:0; display:grid; gap:8px }
+.invite-row { display:grid; gap:6px; padding:10px 0; border-top:1px solid var(--line) }
+.invite-row small { color:var(--muted) }
 .invite-warning, .invite-message { font-size:.8rem; color:var(--muted) }
 .invite-message { color:var(--brand) }
 .dashboard { display:grid; gap:16px }

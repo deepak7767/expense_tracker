@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import AddExpenseSheet from './AddExpenseSheet.jsx'
 import GoalsSheet from './GoalsSheet.jsx'
-import { createMemberInvite, deleteExpense, getExpenses, getGoals, getLookups } from './db.js'
+import { createMemberInvite, deleteExpense, getExpenses, getGoals, getLookups, getMemberInvites, revokeMemberInvite } from './db.js'
 
 const fmt = (n) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 }).format(n)
 const localISODate = (date) => {
@@ -56,6 +56,8 @@ export default function Home({ user, inviteNotice }) {
   const [inviteOpen, setInviteOpen] = useState(false)
   const [inviteLoading, setInviteLoading] = useState(false)
   const [inviteLink, setInviteLink] = useState('')
+  const [inviteToken, setInviteToken] = useState('')
+  const [inviteRows, setInviteRows] = useState([])
   const [inviteMessage, setInviteMessage] = useState('')
   const [lookups, setLookups] = useState({ categories: [], banks: [], members: [] })
   const [expenses, setExpenses] = useState([])
@@ -197,15 +199,80 @@ export default function Home({ user, inviteNotice }) {
   async function showInvite() {
     setInviteOpen(true)
     setInviteLoading(true)
+    setInviteRows([])
+    setInviteToken('')
     setInviteLink('')
     setInviteMessage('')
     try {
+      let invites = await getMemberInvites(user.id)
+      if (invites.length === 0) {
+        const token = await createMemberInvite(user.id)
+        invites = await getMemberInvites(user.id)
+        setInviteToken(token)
+      } else {
+        setInviteToken(invites[0].token)
+      }
+      setInviteRows(invites)
+      const selectedToken = invites[0]?.token
+      const selected = invites.find((invite) => invite.token === selectedToken)
+      if (selected) {
+        setInviteToken(selected.token)
+        const inviteUrl = new URL('./index.html', window.location.href)
+        inviteUrl.searchParams.set('invite', selected.token)
+        setInviteLink(inviteUrl.href)
+      } else {
+        setInviteToken('')
+        setInviteLink('')
+      }
+    } catch (e) {
+      setInviteMessage(e.message || 'Could not create invite')
+    } finally {
+      setInviteLoading(false)
+    }
+  }
+
+  async function createInvite() {
+    setInviteLoading(true)
+    setInviteMessage('')
+    try {
       const token = await createMemberInvite(user.id)
+      const invites = await getMemberInvites(user.id)
+      setInviteRows(invites)
+      setInviteToken(token)
       const inviteUrl = new URL('./index.html', window.location.href)
       inviteUrl.searchParams.set('invite', token)
       setInviteLink(inviteUrl.href)
     } catch (e) {
       setInviteMessage(e.message || 'Could not create invite')
+    } finally {
+      setInviteLoading(false)
+    }
+  }
+
+  function selectInvite(token) {
+    setInviteToken(token)
+    const inviteUrl = new URL('./index.html', window.location.href)
+    inviteUrl.searchParams.set('invite', token)
+    setInviteLink(inviteUrl.href)
+  }
+
+  async function revokeInvite(token) {
+    if (!window.confirm('Revoke this invite link? Anyone who has it will no longer be able to accept it.')) return
+    setInviteLoading(true)
+    setInviteMessage('')
+    try {
+      await revokeMemberInvite(token)
+      const invites = await getMemberInvites(user.id)
+      setInviteRows(invites)
+      if (inviteToken === token) {
+        const nextToken = invites[0]?.token ?? ''
+        setInviteToken(nextToken)
+        if (nextToken) selectInvite(nextToken)
+        else setInviteLink('')
+      }
+      setInviteMessage('Invite revoked')
+    } catch (e) {
+      setInviteMessage(e.message || 'Could not revoke invite')
     } finally {
       setInviteLoading(false)
     }
@@ -573,13 +640,27 @@ export default function Home({ user, inviteNotice }) {
               <h2 id="invite-title">Invite a member</h2>
               <button type="button" className="x" onClick={() => setInviteOpen(false)} aria-label="Close">×</button>
             </div>
-            <p className="muted">Share this link with one person. Once they accept it, you’ll both see each other’s expenses and can add expenses for one another.</p>
+            <p className="muted">Share a link with one person. Once accepted, you’ll both see each other’s expenses and can add expenses for one another.</p>
             <input aria-label="Signup invite link" value={inviteLoading ? 'Creating invite…' : inviteLink} readOnly onFocus={(e) => e.target.select()} />
             <div className="invite-actions">
               {typeof navigator.share === 'function' && <button type="button" className="mini" disabled={!inviteLink} onClick={shareInvite}>Share invite</button>}
               <button type="button" className="mini ghost" disabled={!inviteLink} onClick={copyInvite}>Copy link</button>
             </div>
-            <p className="invite-warning">The first signed-in person to accept this link will be connected to your expenses. They won’t see anyone else’s expenses. Sign-ups must be enabled for new members.</p>
+            <button type="button" className="mini ghost" disabled={inviteLoading} onClick={createInvite}>Create another invite link</button>
+            {inviteRows.length > 0 && (
+              <ul className="invite-list" aria-label="Active invite links">
+                {inviteRows.map((invite) => (
+                  <li className="invite-row" key={invite.token}>
+                    <small>Expires {new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium' }).format(new Date(invite.expires_at))}</small>
+                    <div className="invite-actions">
+                      <button type="button" className="mini ghost" disabled={inviteLoading || invite.token === inviteToken} onClick={() => selectInvite(invite.token)}>Use link</button>
+                      <button type="button" className="mini danger-btn" disabled={inviteLoading} onClick={() => revokeInvite(invite.token)}>Revoke</button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <p className="invite-warning">Links expire after 7 days and can be revoked until accepted. You can create up to 5 links per 24 hours. Sign-ups must be enabled for new members.</p>
             {inviteMessage && <p className="invite-message" role="status">{inviteMessage}</p>}
           </section>
         </div>

@@ -35,8 +35,18 @@ create table if not exists member_invites (
   accepted_by uuid references members(id) on delete cascade,
   created_at timestamptz not null default now(),
   accepted_at timestamptz,
+  expires_at timestamptz not null default (now() + interval '7 days'),
+  revoked_at timestamptz,
   check (accepted_by is null or inviter_id <> accepted_by)
 );
+alter table member_invites add column if not exists expires_at timestamptz;
+alter table member_invites add column if not exists revoked_at timestamptz;
+update member_invites
+set expires_at = created_at + interval '7 days'
+where expires_at is null;
+alter table member_invites
+  alter column expires_at set default (now() + interval '7 days'),
+  alter column expires_at set not null;
 
 -- 2) Expenses ---------------------------------------------------------------
 create table if not exists expenses (
@@ -167,6 +177,12 @@ begin
   if v_invite.accepted_by is not null and v_invite.accepted_by <> v_user then
     raise exception 'This invite has already been accepted';
   end if;
+  if v_invite.accepted_by is null and v_invite.revoked_at is not null then
+    raise exception 'This invite has been revoked';
+  end if;
+  if v_invite.accepted_by is null and v_invite.expires_at <= now() then
+    raise exception 'This invite has expired';
+  end if;
 
   insert into public.member_connections (member_one, member_two)
   values (least(v_invite.inviter_id, v_user), greatest(v_invite.inviter_id, v_user))
@@ -181,6 +197,64 @@ end $$;
 revoke all on function public.accept_member_invite(uuid) from public, anon;
 grant execute on function public.accept_member_invite(uuid) to authenticated;
 
+create or replace function public.prepare_member_invite() returns trigger
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  recent_invites integer;
+begin
+  if auth.uid() is null or new.inviter_id is distinct from auth.uid() then
+    raise exception 'You can only create your own invite';
+  end if;
+
+  perform pg_advisory_xact_lock(hashtextextended(new.inviter_id::text, 0));
+  select count(*) into recent_invites
+  from public.member_invites
+  where inviter_id = new.inviter_id
+    and created_at > now() - interval '24 hours';
+  if recent_invites >= 5 then
+    raise exception 'Invite limit reached. Try again tomorrow.';
+  end if;
+
+  new.created_at := now();
+  new.expires_at := new.created_at + interval '7 days';
+  new.accepted_by := null;
+  new.accepted_at := null;
+  new.revoked_at := null;
+  return new;
+end $$;
+revoke all on function public.prepare_member_invite() from public, anon;
+drop trigger if exists prepare_member_invite on member_invites;
+create trigger prepare_member_invite before insert on member_invites
+  for each row execute function public.prepare_member_invite();
+
+create or replace function public.revoke_member_invite(invite_token uuid) returns void
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  v_invite public.member_invites%rowtype;
+begin
+  if auth.uid() is null then
+    raise exception 'Sign in before revoking an invite';
+  end if;
+
+  select * into v_invite
+  from public.member_invites
+  where token = invite_token
+  for update;
+
+  if not found or v_invite.inviter_id <> auth.uid() then
+    raise exception 'Invite not found';
+  end if;
+  if v_invite.accepted_by is not null then
+    raise exception 'This invite has already been accepted';
+  end if;
+
+  update public.member_invites
+  set revoked_at = coalesce(revoked_at, now())
+  where token = invite_token;
+end $$;
+revoke all on function public.revoke_member_invite(uuid) from public, anon;
+grant execute on function public.revoke_member_invite(uuid) to authenticated;
+
 -- 4) Row Level Security: signed-in users see only themselves and direct invite connections.
 alter table categories enable row level security;
 alter table banks      enable row level security;
@@ -191,9 +265,17 @@ alter table member_connections enable row level security;
 alter table member_invites enable row level security;
 
 drop policy if exists "auth all" on categories;
-create policy "auth all" on categories for all to authenticated using (true) with check (true);
+drop policy if exists "categories read" on categories;
+create policy "categories read" on categories for select to authenticated using (true);
+drop policy if exists "categories insert" on categories;
+create policy "categories insert" on categories for insert to authenticated
+  with check (name = btrim(name) and char_length(name) between 1 and 80);
 drop policy if exists "auth all" on banks;
-create policy "auth all" on banks for all to authenticated using (true) with check (true);
+drop policy if exists "banks read" on banks;
+create policy "banks read" on banks for select to authenticated using (true);
+drop policy if exists "banks insert" on banks;
+create policy "banks insert" on banks for insert to authenticated
+  with check (name = btrim(name) and char_length(name) between 1 and 80);
 drop policy if exists "auth all" on expenses;
 drop policy if exists "expenses read connected" on expenses;
 create policy "expenses read connected" on expenses for select to authenticated
@@ -224,7 +306,9 @@ create policy "invites read own" on member_invites for select to authenticated
   using (inviter_id = auth.uid() or accepted_by = auth.uid());
 drop policy if exists "invites create own" on member_invites;
 create policy "invites create own" on member_invites for insert to authenticated
-  with check (inviter_id = auth.uid() and accepted_by is null and accepted_at is null);
+  with check (
+    inviter_id = auth.uid() and accepted_by is null and accepted_at is null and revoked_at is null
+  );
 
 -- 5) Starter data (edit freely) ---------------------------------------------
 insert into categories (name) values ('Groceries'),('Rent'),('Salaries'),('Food'),('Transport'),('Shopping') on conflict do nothing;

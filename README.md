@@ -29,7 +29,9 @@
 8. To invite someone, select "Invite member" in the dashboard and share the link. The first
    signed-in person to accept it becomes connected to you. You can each see your own expenses and
    those of people directly connected by an accepted invite, and add expenses for one another.
-   Connections are not transitive: your invitee's invitees are not visible to you.
+   Connections are not transitive: your invitee's invitees are not visible to you. Unaccepted
+   invite links expire after 7 days, can be revoked from the invite dialog, and are limited to
+   5 creations per user every 24 hours.
 9. Invited users must sign up while Supabase allows new users. After they accept the invite, refresh
    the Paid by list to select them. The link can be used by only one account.
 10. Test: sign in > Add expense > Save > check Table Editor > expenses.
