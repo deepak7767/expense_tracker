@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { deleteGoal, getExpenses, getGoals, saveGoal } from './db.js'
+import Dropdown from './Dropdown.jsx'
 
 const monthStart = () => {
   const now = new Date()
@@ -178,21 +179,30 @@ export default function GoalsSheet({ user, lookups, onClose }) {
 
         <form className="goal-form" onSubmit={submit}>
           <h3>{editingId ? 'Edit goal' : 'Set a goal'}</h3>
-          <label className="field">
+          <div className="field">
             <span>Goal level</span>
-            <select value={goalType} onChange={(e) => setGoalType(e.target.value)}>
-              <option value="monthly">Monthly expenses</option>
-              <option value="category">Category</option>
-            </select>
-          </label>
+            <Dropdown
+              label="Goal level"
+              value={goalType}
+              onChange={setGoalType}
+              options={[
+                { value: 'monthly', label: 'Monthly expenses' },
+                { value: 'category', label: 'Category' },
+              ]}
+            />
+          </div>
           {goalType === 'category' && (
-            <label className="field">
+            <div className="field">
               <span>Category</span>
-              <select value={categoryId} onChange={(e) => setCategoryId(e.target.value)} required>
-                <option value="" disabled>Select category</option>
-                {lookups.categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
-              </select>
-            </label>
+              <Dropdown
+                label="Category"
+                value={categoryId}
+                onChange={setCategoryId}
+                placeholder="Select category"
+                required
+                options={lookups.categories.map((category) => ({ value: category.id, label: category.name }))}
+              />
+            </div>
           )}
           <label className="field">
             <span>Monthly spending limit (₹)</span>

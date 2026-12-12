@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { addExpense, addLookup, updateExpense } from './db.js'
+import Dropdown from './Dropdown.jsx'
 
 const today = () => {
   const d = new Date()
@@ -25,7 +26,7 @@ function LookupSelect({ label, table, items, value, onChange, onAdded }) {
   }
 
   return (
-    <label className="field">
+    <div className="field">
       <span>{label}</span>
       {adding ? (
         <div className="inline">
@@ -35,13 +36,19 @@ function LookupSelect({ label, table, items, value, onChange, onAdded }) {
           <button type="button" className="mini ghost" onClick={() => setAdding(false)}>Cancel</button>
         </div>
       ) : (
-        <select value={value} onChange={(e) => (e.target.value === '__new' ? setAdding(true) : onChange(e.target.value))} required>
-          <option value="" disabled>Select {label.toLowerCase()}</option>
-          {items.map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}
-          <option value="__new">+ Add new…</option>
-        </select>
+        <Dropdown
+          label={label}
+          value={value}
+          onChange={(nextValue) => (nextValue === '__new' ? setAdding(true) : onChange(nextValue))}
+          placeholder={`Select ${label.toLowerCase()}`}
+          required
+          options={[
+            ...items.map((item) => ({ value: item.id, label: item.name })),
+            { value: '__new', label: '+ Add new…' },
+          ]}
+        />
       )}
-    </label>
+    </div>
   )
 }
 

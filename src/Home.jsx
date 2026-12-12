@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import AddExpenseSheet from './AddExpenseSheet.jsx'
+import Dropdown from './Dropdown.jsx'
 import GoalsSheet from './GoalsSheet.jsx'
 import { createMemberInvite, deleteExpense, getExpenses, getGoals, getLookups, getMemberInvites, revokeMemberInvite } from './db.js'
 
@@ -342,30 +343,39 @@ export default function Home({ user, inviteNotice }) {
 
         <section className="dashboard">
           <div className="dashboard-filters" aria-label="Filter dashboard expenses">
-            <label className="field">
+            <div className="field">
               <span>Paid by</span>
-              <select value={paidByFilter} onChange={(e) => setPaidByFilter(e.target.value)}>
-                <option value="">Everyone</option>
-                {lookups.members.map((member) => <option key={member.id} value={member.id}>{member.name}</option>)}
-              </select>
-            </label>
-            <label className="field">
+              <Dropdown
+                label="Paid by"
+                value={paidByFilter}
+                onChange={setPaidByFilter}
+                options={[
+                  { value: '', label: 'Everyone' },
+                  ...lookups.members.map((member) => ({ value: member.id, label: member.name })),
+                ]}
+              />
+            </div>
+            <div className="field">
               <span>Days</span>
-              <select value={period} onChange={(e) => {
-                const nextPeriod = e.target.value
-                if (nextPeriod === 'custom') {
-                  setCustomStart((start) => start || todayISO())
-                  setCustomEnd((end) => end || todayISO())
-                }
-                setPeriod(nextPeriod)
-              }}>
-                <option value="month">This month</option>
-                <option value="7">Last 7 days</option>
-                <option value="30">Last 30 days</option>
-                <option value="90">Last 90 days</option>
-                <option value="custom">Custom dates</option>
-              </select>
-            </label>
+              <Dropdown
+                label="Days"
+                value={period}
+                onChange={(nextPeriod) => {
+                  if (nextPeriod === 'custom') {
+                    setCustomStart((start) => start || todayISO())
+                    setCustomEnd((end) => end || todayISO())
+                  }
+                  setPeriod(nextPeriod)
+                }}
+                options={[
+                  { value: 'month', label: 'This month' },
+                  { value: '7', label: 'Last 7 days' },
+                  { value: '30', label: 'Last 30 days' },
+                  { value: '90', label: 'Last 90 days' },
+                  { value: 'custom', label: 'Custom dates' },
+                ]}
+              />
+            </div>
             {period === 'custom' && (
               <div className="custom-date-range">
                 <label className="field">
