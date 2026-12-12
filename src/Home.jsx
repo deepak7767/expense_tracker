@@ -75,8 +75,8 @@ export default function Home({ user, inviteNotice, onSignOut }) {
       </header>
 
       <main className="content">
-        <button className="add-btn" onClick={() => setOpen(true)}>
-          <span className="plus">+</span> Add expense
+        <button className="add-btn" aria-label="Add expense" title="Add expense" onClick={() => setOpen(true)}>
+          <span className="plus" aria-hidden="true">+</span>
         </button>
 
         {inviteNotice && <p className={inviteNotice.startsWith('Invite accepted') ? 'invite-message' : 'error'} role="status">{inviteNotice}</p>}
