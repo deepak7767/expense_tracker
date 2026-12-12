@@ -261,3 +261,16 @@ input.big { font-size:1.6rem; font-weight:600 }
 @media (prefers-reduced-motion:reduce) { .skeleton { animation:none } }
 .skeleton.show { display:block }
 .sk-sm { height:64px }
+.amount-field { display:flex; align-items:center; gap:8px; padding:14px 16px; border:1px solid var(--line); border-radius:16px; background:var(--bg); cursor:text }
+.amount-field:focus-within { border-color:var(--brand); box-shadow:0 0 0 4px var(--select-focus) }
+.amount-field .currency { color:var(--muted); font-size:1.8rem; font-weight:600 }
+.amount-field .amount-input { flex:1; min-width:0; min-height:0; padding:0; border:0; border-radius:0; background:transparent; font-size:2.4rem; font-weight:700; letter-spacing:-.02em; font-variant-numeric:tabular-nums }
+.amount-field .amount-input:focus { outline:0 }
+.chip.pick { display:inline-flex; align-items:center; min-height:40px; padding:0 14px }
+.chip.pick .avatar { margin:0 8px 0 -6px; width:24px; height:24px }
+.chip.pick .cat-dot { margin-right:8px }
+.chip.on .cat-dot { box-shadow:0 0 0 2px var(--brand-ink) }
+.add-chip { border-style:dashed; background:transparent; color:var(--brand) }
+.save-bar { position:sticky; bottom:0; margin:0 -16px; padding:10px 16px 2px; background:linear-gradient(to top,var(--card) 72%,transparent) }
+.save-bar .save { width:100% }
+.save:disabled { opacity:.5 }
