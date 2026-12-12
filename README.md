@@ -44,3 +44,8 @@
 After deploying over HTTPS, open the site in Chrome and choose **Install app** in the Chrome
 menu (or the install icon in the address bar). The app opens without browser navigation controls
 and updates automatically. On mobile Chrome, use **Add to Home screen** if no install prompt appears.
+
+### iPhone and iPad
+Chrome and Safari on iOS use Apple's **Add to Home Screen** flow. Open the site in Safari or
+Chrome, choose **Share** → **Add to Home Screen**, then open it from the home screen. iOS does
+not provide Chrome Desktop's install button or native Play-style app packaging.

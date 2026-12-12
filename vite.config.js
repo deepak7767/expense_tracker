@@ -13,14 +13,16 @@ export default defineConfig({
       injectRegister: 'auto',
       includeAssets: ['icons/icon.svg'],
       manifest: {
+        id: './',
         name: 'Shared Expenses',
         short_name: 'Expenses',
         description: 'Track and share household expenses',
         theme_color: '#0f766e',
         background_color: '#f1f5f4',
         display: 'standalone',
-        start_url: './dashboard.html',
+        start_url: './',
         scope: './',
+        orientation: 'portrait-primary',
         icons: [
           {
             src: './icons/icon-192.png',

@@ -6,7 +6,8 @@
   :root { --bg:#0c1211; --card:#141c1a; --ink:#e8f0ee; --muted:#8fa19c; --line:#25312e; --brand:#2dd4bf; --brand-ink:#04211d; --danger:#f97066; }
 }
 * { box-sizing:border-box }
-body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif; -webkit-tap-highlight-color:transparent }
+html, body { min-height:100%; overscroll-behavior-y:none }
+body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif; -webkit-tap-highlight-color:transparent; -webkit-text-size-adjust:100% }
 .app { max-width:520px; margin:0 auto; min-height:100dvh; padding-bottom:env(safe-area-inset-bottom) }
 .topbar { display:flex; align-items:center; justify-content:space-between; padding:20px 16px 8px }
 .topbar h1 { margin:0; font-size:1.5rem }
