@@ -309,7 +309,14 @@ export default function Home({ user, inviteNotice }) {
       <header className="topbar">
         <h1>Spendly</h1>
         <div className="top-actions">
-          <button className="invite-btn" aria-label="Invite member" onClick={showInvite}>+Add</button>
+          <button className="invite-btn" aria-label="Invite member" onClick={showInvite}>
+            <span aria-hidden="true">+</span>
+            <svg className="invite-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+              <circle cx="10" cy="7" r="4" />
+              <path d="M20 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" />
+            </svg>
+          </button>
           <span className="streak-indicator" aria-label={`${streakDays} day expense logging streak`}>
             🔥 {streakDays}
           </span>
