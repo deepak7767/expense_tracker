@@ -41,11 +41,12 @@ function Progress({ spent, target, label }) {
   )
 }
 
-export default function Home({ user, inviteNotice, onSignOut }) {
+export default function Home({ user, inviteNotice }) {
   const [open, setOpen] = useState(false)
   const [editingExpense, setEditingExpense] = useState(null)
   const [historyOpen, setHistoryOpen] = useState(false)
   const [goalsOpen, setGoalsOpen] = useState(false)
+  const [selectedDay, setSelectedDay] = useState(null)
   const [history, setHistory] = useState([])
   const [historyLoading, setHistoryLoading] = useState(false)
   const [historyError, setHistoryError] = useState('')
@@ -76,6 +77,17 @@ export default function Home({ user, inviteNotice, onSignOut }) {
 
   const name = (list, id) => list.find((x) => x.id === id)?.name ?? '—'
   const today = todayISO()
+  const loggedDays = new Set(expenses
+    .filter((expense) => expense.created_by === user.id && expense.created_at)
+    .map((expense) => localISODate(new Date(expense.created_at)))
+    .filter((date) => date <= today))
+  const streakStart = new Date(`${today}T00:00:00`)
+  if (!loggedDays.has(today)) streakStart.setDate(streakStart.getDate() - 1)
+  let streakDays = 0
+  while (loggedDays.has(localISODate(streakStart))) {
+    streakDays += 1
+    streakStart.setDate(streakStart.getDate() - 1)
+  }
   const startDate = periodStart(period, today)
   const filteredExpenses = expenses.filter((expense) =>
     expense.spent_on >= startDate &&
@@ -125,6 +137,28 @@ export default function Home({ user, inviteNotice, onSignOut }) {
     }
   }
   const maxDailyTotal = Math.max(0, ...dailyTotals.values())
+
+  function showDailyBreakdown(event, date) {
+    if (selectedDay?.date === date) {
+      setSelectedDay(null)
+      return
+    }
+
+    const bounds = event.currentTarget.getBoundingClientRect()
+    const x = bounds.left + bounds.width / 2
+    const y = bounds.top + bounds.height / 2
+    const width = Math.min(190, window.innerWidth - 24)
+    const rightSpace = window.innerWidth - x - 8
+    const leftSpace = x - 8
+    let left
+    if (rightSpace >= width) left = x + 8
+    else if (leftSpace >= width) left = x - width - 8
+    else left = Math.max(12, Math.min(x - width / 2, window.innerWidth - width - 12))
+
+    const height = Math.min(220, window.innerHeight - 16)
+    const top = Math.max(8, Math.min(y - height / 2, window.innerHeight - height - 8))
+    setSelectedDay({ date, left, top, width })
+  }
 
   async function showHistory() {
     setHistoryOpen(true)
@@ -200,7 +234,9 @@ export default function Home({ user, inviteNotice, onSignOut }) {
         <h1>Expenses</h1>
         <div className="top-actions">
           <button className="invite-btn" onClick={showInvite}>Invite member</button>
-          <button className="signout" onClick={onSignOut}>Sign out</button>
+          <span className="streak-indicator" aria-label={`${streakDays} day expense logging streak`}>
+            🔥 {streakDays}
+          </span>
         </div>
       </header>
 
@@ -233,7 +269,6 @@ export default function Home({ user, inviteNotice, onSignOut }) {
           <div className="dashboard-heading">
             <div>
               <h2>Spending dashboard</h2>
-              <p className="muted">Explore expenses and track your monthly goals.</p>
             </div>
           </div>
 
@@ -340,14 +375,23 @@ export default function Home({ user, inviteNotice, onSignOut }) {
               <p className="muted">No expenses for this selection.</p>
             ) : (
               <>
-                <div className="daily-chart-scroll" role="region" aria-label="Daily expense chart" tabIndex="0">
+                <div className="daily-chart-scroll" role="region" aria-label="Daily expense chart" tabIndex="0" onScroll={() => setSelectedDay(null)}>
                   <div className="daily-chart">
                     {chartDays.map((date) => {
                       const total = dailyTotals.get(date) || 0
                       const height = maxDailyTotal ? Math.max(total ? 5 : 2, (total / maxDailyTotal) * 126) : 2
                       const categoryTotalsForDay = dailyCategoryTotals.get(date) || new Map()
+                      const selected = selectedDay?.date === date
                       return (
-                        <div className="daily-column" key={date} title={`${dateLabel(date)}: ${fmt(total)}`}>
+                        <button
+                          type="button"
+                          className={`daily-column${selected ? ' selected' : ''}`}
+                          key={date}
+                          aria-label={`${dateLabel(date)}, ${fmt(total)} total. Click to view category breakdown`}
+                          aria-pressed={selected}
+                          aria-controls={selected ? 'daily-day-popover' : undefined}
+                          onClick={(event) => showDailyBreakdown(event, date)}
+                        >
                           <span className="daily-value">{total > 0 ? fmt(total) : ''}</span>
                           <span className="daily-bar-track">
                             <span className={`daily-bar${total ? '' : ' empty'}`} style={{ height: `${height}px` }}>
@@ -365,11 +409,41 @@ export default function Home({ user, inviteNotice, onSignOut }) {
                             </span>
                           </span>
                           <span className="daily-label">{date.slice(8, 10)}</span>
-                        </div>
+                        </button>
                       )
                     })}
                   </div>
                 </div>
+                {selectedDay && (() => {
+                  const breakdown = [...(dailyCategoryTotals.get(selectedDay.date) || new Map()).entries()]
+                    .sort((a, b) => b[1] - a[1])
+                  return (
+                    <div
+                      className="daily-day-popover"
+                      id="daily-day-popover"
+                      role="dialog"
+                      aria-label={`Category breakdown for ${dateLabel(selectedDay.date)}`}
+                      style={{ left: `${selectedDay.left}px`, top: `${selectedDay.top}px`, width: `${selectedDay.width}px` }}
+                    >
+                      <div className="daily-day-popover-heading">
+                        <strong>{dateLabel(selectedDay.date)}</strong>
+                        <button type="button" className="daily-day-popover-close" onClick={() => setSelectedDay(null)} aria-label="Close breakdown">×</button>
+                      </div>
+                      <strong className="daily-day-total">{fmt(dailyTotals.get(selectedDay.date) || 0)} total</strong>
+                      {breakdown.length ? (
+                        <ul>
+                          {breakdown.map(([categoryId, amount]) => (
+                            <li key={categoryId}>
+                              <i style={{ backgroundColor: categoryColor(categoryId, lookups.categories) }} />
+                              <span>{name(lookups.categories, categoryId)}</span>
+                              <strong>{fmt(amount)}</strong>
+                            </li>
+                          ))}
+                        </ul>
+                      ) : <p className="muted">No spending recorded.</p>}
+                    </div>
+                  )
+                })()}
                 {categoryFilter ? (
                   <div className="daily-chart-legend">
                     <span><i style={{ backgroundColor: categoryColor(categoryFilter, lookups.categories) }} />{name(lookups.categories, categoryFilter)}</span>

@@ -13,6 +13,7 @@ body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.4 system-ui
 .topbar h1 { margin:0; font-size:1.5rem }
 .top-actions { display:flex; align-items:center; gap:4px }
 .invite-btn { min-height:40px; padding:0 12px; border:1px solid var(--line); border-radius:99px; background:var(--card); color:var(--ink); font:inherit; font-size:.85rem; cursor:pointer }
+.streak-indicator { display:flex; align-items:center; min-height:40px; padding:0 10px; border:1px solid var(--line); border-radius:99px; background:var(--card); color:var(--ink); font-size:.8rem; white-space:nowrap }
 .pill { font-size:.75rem; padding:3px 10px; border-radius:99px; background:var(--line); color:var(--muted) }
 .content { padding:8px 16px calc(112px + env(safe-area-inset-bottom)); display:grid; gap:16px }
 .bottom-actions { position:fixed; z-index:5; left:50%; bottom:calc(20px + env(safe-area-inset-bottom)); transform:translateX(-50%); display:flex; align-items:center; gap:12px }
@@ -107,13 +108,24 @@ input.big { font-size:1.6rem; font-weight:600 }
 .dashboard-goals .dashboard-goal { margin:0 }
 .daily-chart-scroll { width:100%; overflow-x:auto; padding:4px 0 8px; scrollbar-color:var(--line) transparent }
 .daily-chart { display:flex; align-items:flex-end; gap:8px; width:max-content; min-width:100%; height:158px }
-.daily-column { display:flex; flex:0 0 25px; flex-direction:column; align-items:center; justify-content:flex-end; gap:5px; height:100% }
+.daily-column { display:flex; flex:0 0 25px; flex-direction:column; align-items:center; justify-content:flex-end; gap:5px; height:100%; padding:0; border:0; background:none; color:inherit; font:inherit; cursor:pointer }
+.daily-column:focus-visible { outline:2px solid var(--brand); outline-offset:3px; border-radius:4px }
+.daily-column.selected .daily-bar { outline:2px solid var(--brand); outline-offset:2px }
 .daily-value { display:none }
 .daily-bar-track { display:flex; align-items:flex-end; justify-content:center; width:100%; height:126px }
 .daily-bar { display:flex; flex-direction:column-reverse; overflow:hidden; width:16px; max-height:126px; border-radius:5px 5px 2px 2px; background:var(--brand); transition:height .2s ease }
 .daily-bar-segment { display:block; width:100%; flex:none; border-top:1px solid rgba(255,255,255,.35) }
 .daily-bar.empty { background:var(--line) }
 .daily-label { color:var(--muted); font-size:.7rem; font-variant-numeric:tabular-nums }
+.daily-day-popover { position:fixed; z-index:20; max-height:min(220px, calc(100vh - 16px)); overflow:auto; padding:10px 12px; border:1px solid var(--line); border-radius:12px; background:var(--card); color:var(--ink); box-shadow:0 8px 24px rgba(0,0,0,.2); display:grid; gap:6px; font-size:.8rem }
+.daily-day-popover-heading { display:flex; align-items:center; justify-content:space-between; gap:8px }
+.daily-day-popover-close { width:28px; height:28px; padding:0; border:0; border-radius:50%; background:var(--line); color:var(--ink); font-size:1.2rem; line-height:1; cursor:pointer }
+.daily-day-total { font-variant-numeric:tabular-nums }
+.daily-day-popover ul { list-style:none; margin:0; padding:0; display:grid; gap:5px }
+.daily-day-popover li { display:grid; grid-template-columns:9px minmax(0,1fr) auto; align-items:center; gap:6px }
+.daily-day-popover li i { width:9px; height:9px; border-radius:2px }
+.daily-day-popover li span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--muted) }
+.daily-day-popover li strong { font-variant-numeric:tabular-nums }
 .daily-chart-caption { display:flex; justify-content:space-between; color:var(--muted); font-size:.75rem }
 .daily-chart-legend { display:flex; flex-wrap:wrap; gap:6px 12px; margin-top:8px }
 .daily-chart-legend span { display:inline-flex; align-items:center; gap:5px; color:var(--muted); font-size:.72rem }
@@ -123,4 +135,3 @@ input.big { font-size:1.6rem; font-weight:600 }
   .dashboard-filters { grid-template-columns:1fr 1fr }
   .dashboard-filters .field:last-of-type { grid-column:1/-1 }
 }
-.signout { border:0; background:none; color:var(--muted); font:inherit; font-size:.9rem; padding:10px; min-height:44px; cursor:pointer }
