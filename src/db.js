@@ -75,3 +75,22 @@ export async function getRecentExpenses(limit = 5) {
   if (error) throw error
   return data
 }
+
+export async function getGoals() {
+  const { data, error } = await supabase.from('goals').select('*').order('created_at', { ascending: true })
+  if (error) throw error
+  return data
+}
+
+export async function saveGoal(goal, id) {
+  const query = id
+    ? supabase.from('goals').update(goal).eq('id', id)
+    : supabase.from('goals').insert(goal)
+  const { error } = await query
+  if (error) throw error
+}
+
+export async function deleteGoal(id) {
+  const { error } = await supabase.from('goals').delete().eq('id', id)
+  if (error) throw error
+}

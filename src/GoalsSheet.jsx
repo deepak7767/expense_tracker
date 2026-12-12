@@ -1,0 +1,202 @@
+import { useEffect, useState } from 'react'
+import { deleteGoal, getExpenses, getGoals, saveGoal } from './db.js'
+
+const monthStart = () => {
+  const now = new Date()
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`
+}
+const money = (amount) => new Intl.NumberFormat('en-IN', {
+  style: 'currency', currency: 'INR', maximumFractionDigits: 2,
+}).format(amount)
+
+export default function GoalsSheet({ user, lookups, onClose }) {
+  const [goals, setGoals] = useState([])
+  const [expenses, setExpenses] = useState([])
+  const [goalType, setGoalType] = useState('monthly')
+  const [categoryId, setCategoryId] = useState('')
+  const [amount, setAmount] = useState('')
+  const [visibility, setVisibility] = useState('personal')
+  const [editingId, setEditingId] = useState('')
+  const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState(false)
+  const [deletingId, setDeletingId] = useState('')
+  const [error, setError] = useState('')
+
+  async function refresh() {
+    setLoading(true)
+    setError('')
+    try {
+      const [goalRows, expenseRows] = await Promise.all([getGoals(), getExpenses()])
+      setGoals(goalRows)
+      setExpenses(expenseRows)
+    } catch (e) {
+      setError(e.message || 'Could not load goals')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  useEffect(() => { refresh() }, [])
+
+  function resetForm() {
+    setGoalType('monthly')
+    setCategoryId('')
+    setAmount('')
+    setVisibility('personal')
+    setEditingId('')
+  }
+
+  function edit(goal) {
+    setGoalType(goal.goal_type)
+    setCategoryId(goal.category_id ?? '')
+    setAmount(String(goal.amount))
+    setVisibility(goal.visibility)
+    setEditingId(goal.id)
+    setError('')
+  }
+
+  async function submit(e) {
+    e.preventDefault()
+    const target = Number(amount)
+    if (!(target > 0) || !Number.isFinite(target)) {
+      setError('Enter a goal amount greater than 0')
+      return
+    }
+    if (goalType === 'category' && !categoryId) {
+      setError('Choose a category for this goal')
+      return
+    }
+
+    setSaving(true)
+    setError('')
+    try {
+      await saveGoal({
+        goal_type: goalType,
+        category_id: goalType === 'category' ? categoryId : null,
+        amount: target,
+        visibility,
+      }, editingId)
+      resetForm()
+      await refresh()
+    } catch (e2) {
+      setError(e2.message || 'Could not save goal')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function remove(goal) {
+    if (!window.confirm('Delete this goal?')) return
+    setDeletingId(goal.id)
+    setError('')
+    try {
+      await deleteGoal(goal.id)
+      setGoals((items) => items.filter((item) => item.id !== goal.id))
+      if (editingId === goal.id) resetForm()
+    } catch (e) {
+      setError(e.message || 'Could not delete goal')
+    } finally {
+      setDeletingId('')
+    }
+  }
+
+  const start = monthStart()
+  const thisMonthExpenses = expenses.filter((expense) => expense.spent_on >= start)
+  const currentUserName = lookups.members.find((member) => member.id === user.id)?.name || 'You'
+
+  function spentFor(goal) {
+    return thisMonthExpenses.reduce((total, expense) => {
+      if (goal.goal_type === 'category' && expense.category_id !== goal.category_id) return total
+      if (goal.visibility === 'personal' && expense.paid_by !== goal.created_by) return total
+      return total + Number(expense.amount)
+    }, 0)
+  }
+
+  function goalTitle(goal) {
+    if (goal.goal_type === 'monthly') return 'Monthly expenses'
+    return lookups.categories.find((category) => category.id === goal.category_id)?.name ?? 'Category goal'
+  }
+
+  return (
+    <div className="backdrop" onClick={onClose}>
+      <section className="goals-dialog" role="dialog" aria-modal="true" aria-labelledby="goals-title" onClick={(e) => e.stopPropagation()}>
+        <div className="sheet-head">
+          <h2 id="goals-title">Monthly goals</h2>
+          <button type="button" className="x" onClick={onClose} aria-label="Close">×</button>
+        </div>
+        <p className="muted">Track spending against a monthly limit. Progress resets each month.</p>
+
+        {error && <p className="error" role="alert">{error}</p>}
+        {loading ? <p className="muted">Loading goals…</p> : goals.length === 0 ? (
+          <p className="muted">No goals yet. Set a monthly or category spending limit below.</p>
+        ) : (
+          <ul className="goal-list">
+            {goals.map((goal) => {
+              const spent = spentFor(goal)
+              const target = Number(goal.amount)
+              const percent = Math.min(100, Math.round((spent / target) * 100))
+              const owner = lookups.members.find((member) => member.id === goal.created_by)?.name || currentUserName
+              const isOwner = goal.created_by === user.id
+              return (
+                <li className="goal-item" key={goal.id}>
+                  <div className="goal-heading">
+                    <div>
+                      <strong>{goalTitle(goal)}</strong>
+                      <small>{goal.visibility === 'shared' ? `Shared · ${owner}` : 'Personal'} · {money(spent)} of {money(target)}</small>
+                    </div>
+                    <strong className={spent > target ? 'goal-over' : ''}>{percent}%</strong>
+                  </div>
+                  <progress value={Math.min(spent, target)} max={target} aria-label={`${goalTitle(goal)} spending progress`} />
+                  {(isOwner || goal.visibility === 'shared') && (
+                    <div className="history-actions">
+                      <button type="button" className="mini ghost" onClick={() => edit(goal)}>Edit</button>
+                      {isOwner && (
+                        <button type="button" className="mini danger-btn" disabled={deletingId === goal.id} onClick={() => remove(goal)}>
+                          {deletingId === goal.id ? 'Deleting…' : 'Delete'}
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </li>
+              )
+            })}
+          </ul>
+        )}
+
+        <form className="goal-form" onSubmit={submit}>
+          <h3>{editingId ? 'Edit goal' : 'Set a goal'}</h3>
+          <label className="field">
+            <span>Goal level</span>
+            <select value={goalType} onChange={(e) => setGoalType(e.target.value)}>
+              <option value="monthly">Monthly expenses</option>
+              <option value="category">Category</option>
+            </select>
+          </label>
+          {goalType === 'category' && (
+            <label className="field">
+              <span>Category</span>
+              <select value={categoryId} onChange={(e) => setCategoryId(e.target.value)} required>
+                <option value="" disabled>Select category</option>
+                {lookups.categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
+              </select>
+            </label>
+          )}
+          <label className="field">
+            <span>Monthly spending limit (₹)</span>
+            <input type="number" inputMode="decimal" min="0.01" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="e.g. 10000" required />
+          </label>
+          <div className="field">
+            <span>Who is this for?</span>
+            <div className="chips">
+              <button type="button" className={`chip${visibility === 'personal' ? ' on' : ''}`} onClick={() => setVisibility('personal')}>Personal</button>
+              <button type="button" className={`chip${visibility === 'shared' ? ' on' : ''}`} onClick={() => setVisibility('shared')}>Shared</button>
+            </div>
+            {visibility === 'shared' && <small className="muted">Shared goals are visible to your connected members.</small>}
+          </div>
+          <button className="save" disabled={saving}>{saving ? 'Saving…' : editingId ? 'Save changes' : 'Save goal'}</button>
+          {editingId && <button type="button" className="mini ghost" onClick={resetForm}>Cancel editing</button>}
+        </form>
+      </section>
+    </div>
+  )
+}

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import AddExpenseSheet from './AddExpenseSheet.jsx'
+import GoalsSheet from './GoalsSheet.jsx'
 import { createMemberInvite, deleteExpense, getExpenses, getLookups, getRecentExpenses } from './db.js'
 
 const fmt = (n) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 }).format(n)
@@ -8,6 +9,7 @@ export default function Home({ user, inviteNotice, onSignOut }) {
   const [open, setOpen] = useState(false)
   const [editingExpense, setEditingExpense] = useState(null)
   const [historyOpen, setHistoryOpen] = useState(false)
+  const [goalsOpen, setGoalsOpen] = useState(false)
   const [history, setHistory] = useState([])
   const [historyLoading, setHistoryLoading] = useState(false)
   const [historyError, setHistoryError] = useState('')
@@ -112,6 +114,7 @@ export default function Home({ user, inviteNotice, onSignOut }) {
 
       <main className="content">
         <div className="bottom-actions">
+          <button className="history-btn" onClick={() => setGoalsOpen(true)}>Goals</button>
           <button className="add-btn" aria-label="Add expense" title="Add expense" onClick={() => setOpen(true)}>
             <span className="plus" aria-hidden="true">+</span>
           </button>
@@ -162,6 +165,7 @@ export default function Home({ user, inviteNotice, onSignOut }) {
           }}
         />
       )}
+      {goalsOpen && <GoalsSheet user={user} lookups={lookups} onClose={() => setGoalsOpen(false)} />}
       {historyOpen && (
         <div className="backdrop" onClick={() => setHistoryOpen(false)}>
           <section className="history-dialog" role="dialog" aria-modal="true" aria-labelledby="history-title" onClick={(e) => e.stopPropagation()}>

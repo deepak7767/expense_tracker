@@ -52,6 +52,24 @@ create table if not exists expenses (
 );
 create index if not exists expenses_spent_on_idx on expenses (spent_on desc);
 
+-- 2a) Monthly spending goals ------------------------------------------------
+create table if not exists goals (
+  id uuid primary key default gen_random_uuid(),
+  goal_type text not null check (goal_type in ('monthly', 'category')),
+  category_id uuid references categories(id) on delete cascade,
+  amount numeric(12,2) not null check (amount > 0),
+  visibility text not null default 'personal' check (visibility in ('personal', 'shared')),
+  created_by uuid not null default auth.uid() references members(id) on delete cascade,
+  created_at timestamptz not null default now(),
+  check (
+    (goal_type = 'monthly' and category_id is null)
+    or (goal_type = 'category' and category_id is not null)
+  )
+);
+create index if not exists goals_created_by_idx on goals (created_by);
+alter table goals enable row level security;
+grant select, insert, update, delete on public.goals to authenticated;
+
 -- 3) Auto-create a member row when someone signs up (email or Google) -------
 create or replace function public.handle_new_user() returns trigger
 language plpgsql security definer set search_path = public as $$
@@ -89,6 +107,41 @@ language sql stable security definer set search_path = public, pg_temp as $$
 $$;
 revoke all on function public.can_access_member(uuid) from public, anon;
 grant execute on function public.can_access_member(uuid) to authenticated;
+
+drop policy if exists "goals read own and shared" on goals;
+create policy "goals read own and shared" on goals for select to authenticated
+  using (
+    created_by = auth.uid()
+    or (visibility = 'shared' and public.can_access_member(created_by))
+  );
+drop policy if exists "goals create own" on goals;
+create policy "goals create own" on goals for insert to authenticated
+  with check (created_by = auth.uid());
+drop policy if exists "goals update own" on goals;
+create policy "goals update own" on goals for update to authenticated
+  using (
+    created_by = auth.uid()
+    or (visibility = 'shared' and public.can_access_member(created_by))
+  )
+  with check (
+    created_by = auth.uid()
+    or (visibility = 'shared' and public.can_access_member(created_by))
+  );
+drop policy if exists "goals delete own" on goals;
+create policy "goals delete own" on goals for delete to authenticated
+  using (created_by = auth.uid());
+
+create or replace function public.prevent_goal_owner_change() returns trigger
+language plpgsql set search_path = public, pg_temp as $$
+begin
+  if new.created_by is distinct from old.created_by then
+    raise exception 'Goal owner cannot be changed';
+  end if;
+  return new;
+end $$;
+drop trigger if exists prevent_goal_owner_change on goals;
+create trigger prevent_goal_owner_change before update of created_by on goals
+  for each row execute function public.prevent_goal_owner_change();
 
 create or replace function public.accept_member_invite(invite_token uuid) returns uuid
 language plpgsql security definer set search_path = public, pg_temp as $$
@@ -133,6 +186,7 @@ alter table categories enable row level security;
 alter table banks      enable row level security;
 alter table members    enable row level security;
 alter table expenses   enable row level security;
+alter table goals      enable row level security;
 alter table member_connections enable row level security;
 alter table member_invites enable row level security;
 

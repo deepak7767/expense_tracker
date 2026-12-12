@@ -55,6 +55,15 @@ input.big { font-size:1.6rem; font-weight:600 }
 .toast { position:fixed; left:50%; bottom:24px; transform:translateX(-50%); background:var(--ink); color:var(--bg); padding:10px 18px; border-radius:99px; z-index:20 }
 .invite-dialog { width:100%; max-width:520px; background:var(--card); border-radius:20px 20px 0 0; padding:16px; display:grid; gap:14px }
 .history-dialog { width:100%; max-width:520px; max-height:85dvh; overflow:auto; background:var(--card); border-radius:20px 20px 0 0; padding:16px 16px calc(16px + env(safe-area-inset-bottom)); display:grid; align-content:start; gap:14px }
+.goals-dialog { width:100%; max-width:520px; max-height:90dvh; overflow:auto; background:var(--card); border-radius:20px 20px 0 0; padding:16px 16px calc(16px + env(safe-area-inset-bottom)); display:grid; align-content:start; gap:14px }
+.goal-list { list-style:none; margin:0; padding:0 }
+.goal-item { display:grid; gap:8px; padding:12px 0; border-top:1px solid var(--line) }
+.goal-heading { display:flex; justify-content:space-between; align-items:start; gap:12px }
+.goal-heading small { display:block; color:var(--muted) }
+.goal-over { color:var(--danger) }
+.goal-item progress { width:100%; height:10px; accent-color:var(--brand) }
+.goal-form { display:grid; gap:12px; padding-top:14px; border-top:1px solid var(--line) }
+.goal-form h3 { margin:0; font-size:1rem }
 .history-list { list-style:none; margin:0; padding:0 }
 .history-item { padding:12px 0; border-top:1px solid var(--line) }
 .history-item:first-child { border-top:0 }

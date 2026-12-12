@@ -10,9 +10,9 @@
 
 ## Supabase next steps (project: vgiagguruiaycymxvnib)
 1. Run the schema: Dashboard > SQL Editor > New query > paste `supabase-schema.sql` > Run.
-   Creates categories, banks, members, expenses, invite connections, the sign-up trigger,
+   Creates categories, banks, members, expenses, goals, invite connections, the sign-up trigger,
    access rules and starter data.
-2. Check it worked: Table Editor shows the categories, banks, members, expenses,
+2. Check it worked: Table Editor shows the categories, banks, members, expenses, goals,
    member_connections and member_invites tables. `members` has a row per existing user.
 3. Authentication > URL Configuration:
    - Site URL: your deployed URL (or http://localhost:5173 while testing)
@@ -33,6 +33,9 @@
 9. Invited users must sign up while Supabase allows new users. After they accept the invite, refresh
    the Paid by list to select them. The link can be used by only one account.
 10. Test: sign in > Add expense > Save > check Table Editor > expenses.
-11. Deploy to GitHub Pages: push to `main`, then set Settings > Pages > Build and deployment >
+11. Set monthly spending limits with Goals beside Add expense. Goals can cover all monthly expenses
+   or a category, and can be personal or shared with directly connected members. Connected members
+   can edit shared goals; only the owner can edit personal goals or delete goals.
+12. Deploy to GitHub Pages: push to `main`, then set Settings > Pages > Build and deployment >
    Source to "GitHub Actions". The workflow builds the app and deploys `dist/` on every push.
    For Netlify, Vercel or Cloudflare Pages, run `npm run build` and deploy `dist/`.
