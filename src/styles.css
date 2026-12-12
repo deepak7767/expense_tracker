@@ -68,12 +68,17 @@ input.big { font-size:1.6rem; font-weight:600 }
 .goal-form { display:grid; gap:12px; padding-top:14px; border-top:1px solid var(--line) }
 .goal-form h3 { margin:0; font-size:1rem }
 .history-list { list-style:none; margin:0; padding:0 }
-.history-item { padding:12px 0; border-top:1px solid var(--line) }
+.history-item { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; padding:12px 0; border-top:1px solid var(--line) }
 .history-item:first-child { border-top:0 }
-.history-details { display:grid; gap:4px }
+.history-details { display:grid; flex:1; min-width:0; gap:4px }
 .history-details small { color:var(--muted) }
-.history-actions { display:flex; gap:8px; margin-top:6px }
-.history-actions .mini { min-height:40px }
+.history-actions { display:flex; flex:none; gap:6px }
+.goal-item-actions { display:flex; flex:none; align-items:center; gap:8px }
+.icon-action { display:inline-flex; width:36px; height:36px; flex:none; align-items:center; justify-content:center; padding:0; border:1px solid var(--line); border-radius:9px; background:var(--card); color:var(--muted); cursor:pointer }
+.icon-action svg { width:17px; height:17px }
+.icon-action.danger { color:var(--danger) }
+.icon-action:disabled { opacity:.5; cursor:wait }
+.icon-action:focus-visible { outline:2px solid var(--brand); outline-offset:2px }
 .danger-btn { background:var(--danger); color:#fff }
 .invite-dialog p { margin:0 }
 .invite-actions { display:flex; gap:8px }
@@ -81,15 +86,17 @@ input.big { font-size:1.6rem; font-weight:600 }
 .invite-warning, .invite-message { font-size:.8rem; color:var(--muted) }
 .invite-message { color:var(--brand) }
 .dashboard { display:grid; gap:16px }
-.dashboard-heading h2 { margin:0; font-size:1.2rem }
-.dashboard-heading p, .dashboard-card-heading p { margin:4px 0 0; font-size:.85rem }
-.dashboard-filters { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px }
+.dashboard-card-heading p { margin:4px 0 0; font-size:.85rem }
+.dashboard-filters { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px }
 .dashboard-filters .field { min-width:0 }
 .dashboard-filters .field > span { font-size:.8rem }
 .dashboard-filters select { min-height:44px; padding:8px; font-size:.9rem }
 .clear-filters { justify-self:start; grid-column:1/-1; min-height:36px; padding:0 10px; border:0; border-radius:9px; background:var(--line); color:var(--ink); font:inherit; font-size:.85rem; cursor:pointer }
 .dashboard-card { display:grid; gap:12px }
 .dashboard-card-heading h2 { margin:0; font-size:1rem }
+.dashboard-view-heading { display:flex; align-items:flex-start; justify-content:space-between; gap:12px }
+.dashboard-view-toggle { flex:none; min-height:36px; padding:0 12px; border:1px solid var(--line); border-radius:9px; background:var(--card); color:var(--brand); font:inherit; font-size:.8rem; font-weight:600; cursor:pointer }
+.category-goal-name { font-size:.9rem }
 .category-chart { list-style:none; margin:0; padding:0 }
 .category-chart > li { padding:12px 0; border-top:1px solid var(--line) }
 .category-chart > li:first-child { border-top:0; padding-top:0 }
@@ -130,8 +137,6 @@ input.big { font-size:1.6rem; font-weight:600 }
 .daily-chart-legend { display:flex; flex-wrap:wrap; gap:6px 12px; margin-top:8px }
 .daily-chart-legend span { display:inline-flex; align-items:center; gap:5px; color:var(--muted); font-size:.72rem }
 .daily-chart-legend i { width:9px; height:9px; flex:none; border-radius:2px }
-.dashboard-note { margin:0; color:var(--muted); font-size:.75rem }
 @media (max-width:380px) {
   .dashboard-filters { grid-template-columns:1fr 1fr }
-  .dashboard-filters .field:last-of-type { grid-column:1/-1 }
 }

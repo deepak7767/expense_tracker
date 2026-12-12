@@ -137,6 +137,7 @@ export default function GoalsSheet({ user, lookups, onClose }) {
               const percent = Math.min(100, Math.round((spent / target) * 100))
               const owner = lookups.members.find((member) => member.id === goal.created_by)?.name || currentUserName
               const isOwner = goal.created_by === user.id
+              const canEdit = isOwner || goal.visibility === 'shared'
               return (
                 <li className="goal-item" key={goal.id}>
                   <div className="goal-heading">
@@ -144,19 +145,31 @@ export default function GoalsSheet({ user, lookups, onClose }) {
                       <strong>{goalTitle(goal)}</strong>
                       <small>{goal.visibility === 'shared' ? `Shared · ${owner}` : 'Personal'} · {money(spent)} of {money(target)}</small>
                     </div>
-                    <strong className={spent > target ? 'goal-over' : ''}>{percent}%</strong>
-                  </div>
-                  <progress value={Math.min(spent, target)} max={target} aria-label={`${goalTitle(goal)} spending progress`} />
-                  {(isOwner || goal.visibility === 'shared') && (
-                    <div className="history-actions">
-                      <button type="button" className="mini ghost" onClick={() => edit(goal)}>Edit</button>
-                      {isOwner && (
-                        <button type="button" className="mini danger-btn" disabled={deletingId === goal.id} onClick={() => remove(goal)}>
-                          {deletingId === goal.id ? 'Deleting…' : 'Delete'}
-                        </button>
+                    <div className="goal-item-actions">
+                      <strong className={spent > target ? 'goal-over' : ''}>{percent}%</strong>
+                      {canEdit && (
+                        <div className="history-actions">
+                          <button type="button" className="icon-action" onClick={() => edit(goal)} aria-label="Edit goal" title="Edit goal">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                              <path d="m16 4 4 4" />
+                              <path d="M4 20l4.25-.85L19 8.4a2.12 2.12 0 0 0-3-3L5.25 16.15 4 20Z" />
+                            </svg>
+                          </button>
+                          {isOwner && (
+                            <button type="button" className="icon-action danger" disabled={deletingId === goal.id} onClick={() => remove(goal)} aria-label={deletingId === goal.id ? 'Deleting goal' : 'Delete goal'} title="Delete goal">
+                              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                <path d="M3 6h18" />
+                                <path d="M8 6V4h8v2" />
+                                <path d="m19 6-1 14H6L5 6" />
+                                <path d="M10 11v5M14 11v5" />
+                              </svg>
+                            </button>
+                          )}
+                        </div>
                       )}
                     </div>
-                  )}
+                  </div>
+                  <progress value={Math.min(spent, target)} max={target} aria-label={`${goalTitle(goal)} spending progress`} />
                 </li>
               )
             })}

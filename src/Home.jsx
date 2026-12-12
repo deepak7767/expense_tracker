@@ -46,6 +46,8 @@ export default function Home({ user, inviteNotice }) {
   const [editingExpense, setEditingExpense] = useState(null)
   const [historyOpen, setHistoryOpen] = useState(false)
   const [goalsOpen, setGoalsOpen] = useState(false)
+  const [showCategoryGoals, setShowCategoryGoals] = useState(false)
+  const [showMonthlyGoals, setShowMonthlyGoals] = useState(false)
   const [selectedDay, setSelectedDay] = useState(null)
   const [history, setHistory] = useState([])
   const [historyLoading, setHistoryLoading] = useState(false)
@@ -121,6 +123,8 @@ export default function Home({ user, inviteNotice }) {
       (category.total > 0 || category.goals.length > 0)
     )
     .sort((a, b) => b.total - a.total)
+  const categoryGoalRows = categoryRows.filter((category) => category.goals.length > 0)
+  const hasCategoryGoals = goals.some((goal) => goal.goal_type === 'category')
   const maxCategoryTotal = Math.max(0, ...categoryRows.map((category) => category.total))
 
   const chartDays = []
@@ -266,20 +270,7 @@ export default function Home({ user, inviteNotice }) {
         {error && <p className="error">{error}</p>}
 
         <section className="dashboard">
-          <div className="dashboard-heading">
-            <div>
-              <h2>Spending dashboard</h2>
-            </div>
-          </div>
-
           <div className="dashboard-filters" aria-label="Filter dashboard expenses">
-            <label className="field">
-              <span>Category</span>
-              <select value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)}>
-                <option value="">All categories</option>
-                {lookups.categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
-              </select>
-            </label>
             <label className="field">
               <span>Paid by</span>
               <select value={paidByFilter} onChange={(e) => setPaidByFilter(e.target.value)}>
@@ -306,13 +297,47 @@ export default function Home({ user, inviteNotice }) {
           </div>
 
           <section className="card dashboard-card">
-            <div className="dashboard-card-heading">
+            <div className="dashboard-card-heading dashboard-view-heading">
               <div>
-                <h2>Category-wise expenses</h2>
-                <p className="muted">Total by category · {fmt(periodTotal)} in selected period</p>
+                <h2>{showCategoryGoals ? 'Goals by category' : 'Category-wise expenses'}</h2>
+                <p className="muted">
+                  {showCategoryGoals
+                    ? 'Month-to-date progress'
+                    : `Total by category · ${fmt(periodTotal)} in selected period`}
+                </p>
               </div>
+              {hasCategoryGoals && (
+                <button
+                  type="button"
+                  className="dashboard-view-toggle"
+                  onClick={() => setShowCategoryGoals((show) => !show)}
+                  aria-pressed={showCategoryGoals}
+                >
+                  {showCategoryGoals ? 'Expenses' : 'Goals'}
+                </button>
+              )}
             </div>
-            {categoryRows.length === 0 ? (
+            {showCategoryGoals ? (
+              categoryGoalRows.length === 0 ? (
+                <p className="muted">No category goals for this selection.</p>
+              ) : (
+                <ul className="category-chart category-goal-chart">
+                  {categoryGoalRows.map((category) => (
+                    <li key={category.id}>
+                      <strong className="category-goal-name">{category.name}</strong>
+                      {category.goals.map((goal) => (
+                        <Progress
+                          key={goal.id}
+                          spent={goalSpent(goal)}
+                          target={Number(goal.amount)}
+                          label={goalLabel(goal)}
+                        />
+                      ))}
+                    </li>
+                  ))}
+                </ul>
+              )
+            ) : categoryRows.length === 0 ? (
               <p className="muted">No expenses or category goals for this selection.</p>
             ) : (
               <ul className="category-chart">
@@ -336,14 +361,6 @@ export default function Home({ user, inviteNotice }) {
                       </span>
                       <strong>{fmt(category.total)}</strong>
                     </button>
-                    {category.goals.map((goal) => (
-                      <Progress
-                        key={goal.id}
-                        spent={goalSpent(goal)}
-                        target={Number(goal.amount)}
-                        label={`Monthly goal · ${goalLabel(goal)}`}
-                      />
-                    ))}
                   </li>
                 ))}
               </ul>
@@ -351,15 +368,30 @@ export default function Home({ user, inviteNotice }) {
           </section>
 
           <section className="card dashboard-card">
-            <div className="dashboard-card-heading">
+            <div className="dashboard-card-heading dashboard-view-heading">
               <div>
-                <h2>Monthly expenses</h2>
+                <h2>{showMonthlyGoals ? 'Monthly goals' : 'Monthly expenses'}</h2>
                 <p className="muted">
-                  {fmt(periodTotal)} over {chartDays.length} {chartDays.length === 1 ? 'day' : 'days'} · {categoryFilter ? name(lookups.categories, categoryFilter) : 'all categories'}
+                  {showMonthlyGoals
+                    ? 'Month-to-date spending against your limits'
+                    : `${fmt(periodTotal)} over ${chartDays.length} ${chartDays.length === 1 ? 'day' : 'days'} · ${categoryFilter ? name(lookups.categories, categoryFilter) : 'all categories'}`}
                 </p>
               </div>
+              {monthlyGoals.length > 0 && (
+                <button
+                  type="button"
+                  className="dashboard-view-toggle"
+                  onClick={() => {
+                    setShowMonthlyGoals((show) => !show)
+                    setSelectedDay(null)
+                  }}
+                  aria-pressed={showMonthlyGoals}
+                >
+                  {showMonthlyGoals ? 'Expenses' : 'Goals'}
+                </button>
+              )}
             </div>
-            {monthlyGoals.length > 0 && (
+            {showMonthlyGoals ? (
               <div className="dashboard-goals">
                 {monthlyGoals.map((goal) => (
                   <Progress
@@ -370,8 +402,7 @@ export default function Home({ user, inviteNotice }) {
                   />
                 ))}
               </div>
-            )}
-            {filteredExpenses.length === 0 ? (
+            ) : filteredExpenses.length === 0 ? (
               <p className="muted">No expenses for this selection.</p>
             ) : (
               <>
@@ -466,7 +497,6 @@ export default function Home({ user, inviteNotice }) {
                 </div>
               </>
             )}
-            <p className="dashboard-note">Goal progress shows month-to-date spending and follows each goal’s personal or shared scope.</p>
           </section>
         </section>
       </main>
@@ -509,15 +539,26 @@ export default function Home({ user, inviteNotice }) {
                       <strong>{name(lookups.categories, e.category_id)} · {fmt(e.amount)}</strong>
                       <small>{e.spent_on} · {name(lookups.banks, e.bank_id)} · Paid by {name(lookups.members, e.paid_by)}</small>
                       {e.note && <small>{e.note}</small>}
-                      {e.created_by === user.id ? (
-                        <div className="history-actions">
-                          <button type="button" className="mini ghost" onClick={() => setEditingExpense(e)}>Edit</button>
-                          <button type="button" className="mini danger-btn" disabled={deletingId === e.id} onClick={() => removeExpense(e)}>
-                            {deletingId === e.id ? 'Deleting…' : 'Delete'}
-                          </button>
-                        </div>
-                      ) : <small className="muted">Added by another member</small>}
+                      {e.created_by !== user.id && <small className="muted">Added by another member</small>}
                     </div>
+                    {e.created_by === user.id && (
+                      <div className="history-actions">
+                        <button type="button" className="icon-action" onClick={() => setEditingExpense(e)} aria-label="Edit expense" title="Edit expense">
+                          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                            <path d="m16 4 4 4" />
+                            <path d="M4 20l4.25-.85L19 8.4a2.12 2.12 0 0 0-3-3L5.25 16.15 4 20Z" />
+                          </svg>
+                        </button>
+                        <button type="button" className="icon-action danger" disabled={deletingId === e.id} onClick={() => removeExpense(e)} aria-label={deletingId === e.id ? 'Deleting expense' : 'Delete expense'} title="Delete expense">
+                          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                            <path d="M3 6h18" />
+                            <path d="M8 6V4h8v2" />
+                            <path d="m19 6-1 14H6L5 6" />
+                            <path d="M10 11v5M14 11v5" />
+                          </svg>
+                        </button>
+                      </div>
+                    )}
                   </li>
                 ))}
               </ul>
