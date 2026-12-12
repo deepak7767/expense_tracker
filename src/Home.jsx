@@ -65,7 +65,7 @@ export default function Home({ user, inviteNotice }) {
   const [expenses, setExpenses] = useState([])
   const [goals, setGoals] = useState([])
   const [categoryFilter, setCategoryFilter] = useState('')
-  const [paidByFilter, setPaidByFilter] = useState('')
+  const [paidByFilter, setPaidByFilter] = useState([])
   const [period, setPeriod] = useState('month')
   const [customStart, setCustomStart] = useState('')
   const [customEnd, setCustomEnd] = useState('')
@@ -102,7 +102,7 @@ export default function Home({ user, inviteNotice }) {
     expense.spent_on >= startDate &&
     expense.spent_on <= endDate &&
     (!categoryFilter || expense.category_id === categoryFilter) &&
-    (!paidByFilter || expense.paid_by === paidByFilter)
+    (!paidByFilter.length || paidByFilter.includes(expense.paid_by))
   )
   const periodTotal = filteredExpenses.reduce((total, expense) => total + Number(expense.amount), 0)
   const currentMonthExpenses = expenses.filter((expense) =>
@@ -351,21 +351,28 @@ export default function Home({ user, inviteNotice }) {
         <section className="dashboard">
           <div className="dashboard-filters" aria-label="Filter dashboard expenses">
             <div className="field">
-              <span>Paid by</span>
-              <Dropdown
-                label="Paid by"
-                value={paidByFilter}
-                onChange={setPaidByFilter}
-                options={[
-                  { value: '', label: 'Everyone' },
-                  ...lookups.members.map((member) => ({ value: member.id, label: member.name })),
-                ]}
-              />
+              <span id="paid-by-filter-label">Paid by</span>
+              <div className="chips" role="group" aria-labelledby="paid-by-filter-label">
+                {lookups.members.map((member) => (
+                  <button
+                    type="button"
+                    key={member.id}
+                    className={`chip${paidByFilter.includes(member.id) ? ' on' : ''}`}
+                    aria-pressed={paidByFilter.includes(member.id)}
+                    onClick={() => setPaidByFilter((current) =>
+                      current.includes(member.id)
+                        ? current.filter((id) => id !== member.id)
+                        : [...current, member.id]
+                    )}
+                  >
+                    {member.name}
+                  </button>
+                ))}
+              </div>
             </div>
             <div className="field">
-              <span>Days</span>
               <Dropdown
-                label="Days"
+                label="Date range"
                 value={period}
                 onChange={(nextPeriod) => {
                   if (nextPeriod === 'custom') {
@@ -410,10 +417,10 @@ export default function Home({ user, inviteNotice }) {
                 </label>
               </div>
             )}
-            {(categoryFilter || paidByFilter || period !== 'month') && (
+            {(categoryFilter || paidByFilter.length > 0 || period !== 'month') && (
               <button type="button" className="clear-filters" onClick={() => {
                 setCategoryFilter('')
-                setPaidByFilter('')
+                setPaidByFilter([])
                 setPeriod('month')
                 setCustomStart('')
                 setCustomEnd('')
