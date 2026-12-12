@@ -8,12 +8,12 @@
 }
 * { box-sizing:border-box }
 html, body { min-height:100%; overscroll-behavior-y:none }
-body { margin:0; background:radial-gradient(ellipse at 50% 0, var(--page-glow), transparent 60%),var(--bg); color:var(--ink); font:16px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif; -webkit-tap-highlight-color:transparent; -webkit-text-size-adjust:100% }
-.app { max-width:520px; margin:0 auto; min-height:100dvh; padding-bottom:env(safe-area-inset-bottom); background:linear-gradient(180deg,var(--page-glow),transparent 300px),var(--bg) }
+body { min-height:100vh; min-height:100dvh; margin:0; background:radial-gradient(ellipse at 50% 0, var(--page-glow), transparent 60%),var(--bg); background-attachment:fixed; color:var(--ink); font:16px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif; -webkit-tap-highlight-color:transparent; -webkit-text-size-adjust:100% }
+.app { width:100%; max-width:520px; margin:0 auto; min-height:100vh; min-height:100dvh; padding-bottom:env(safe-area-inset-bottom); background:linear-gradient(180deg,var(--page-glow),transparent 300px),var(--bg) }
 @media (min-width:560px) {
   .app { min-height:calc(100dvh - 48px); margin:24px auto; border:1px solid var(--line); border-radius:24px; box-shadow:0 18px 56px rgba(20,32,29,.12) }
 }
-.topbar { display:flex; align-items:center; justify-content:space-between; padding:20px 16px 8px }
+.topbar { display:flex; align-items:center; justify-content:space-between; padding:calc(20px + env(safe-area-inset-top)) 16px 8px }
 .topbar h1 { margin:0; font-size:1.5rem }
 .top-actions { display:flex; align-items:center; gap:4px }
 .invite-btn { min-height:40px; padding:0 12px; border:1px solid var(--line); border-radius:99px; background:var(--card); color:var(--ink); font:inherit; font-size:.85rem; cursor:pointer }
