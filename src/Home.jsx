@@ -15,6 +15,12 @@ const dateLabel = (date) => {
   return new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short' }).format(new Date(year, month - 1, day))
 }
 
+const CATEGORY_COLORS = ['#0f766e', '#7c3aed', '#ea580c', '#2563eb', '#db2777', '#65a30d', '#0891b2', '#ca8a04', '#dc2626', '#4f46e5']
+const categoryColor = (categoryId, categories) => {
+  const index = categories.findIndex((category) => category.id === categoryId)
+  return CATEGORY_COLORS[index >= 0 ? index % CATEGORY_COLORS.length : 0]
+}
+
 function periodStart(period, today) {
   if (period === 'month') return monthStart(today)
   const start = new Date(`${today}T00:00:00`)
@@ -110,8 +116,13 @@ export default function Home({ user, inviteNotice, onSignOut }) {
     chartDays.push(localISODate(date))
   }
   const dailyTotals = new Map(chartDays.map((date) => [date, 0]))
+  const dailyCategoryTotals = new Map(chartDays.map((date) => [date, new Map()]))
   for (const expense of filteredExpenses) {
     dailyTotals.set(expense.spent_on, (dailyTotals.get(expense.spent_on) || 0) + Number(expense.amount))
+    const categoryTotalsForDay = dailyCategoryTotals.get(expense.spent_on)
+    if (categoryTotalsForDay) {
+      categoryTotalsForDay.set(expense.category_id, (categoryTotalsForDay.get(expense.category_id) || 0) + Number(expense.amount))
+    }
   }
   const maxDailyTotal = Math.max(0, ...dailyTotals.values())
 
@@ -280,7 +291,13 @@ export default function Home({ user, inviteNotice, onSignOut }) {
                     >
                       <span className="category-bar-label">{category.name}</span>
                       <span className="category-bar-track">
-                        <span className="category-bar-fill" style={{ width: `${maxCategoryTotal ? Math.max(2, (category.total / maxCategoryTotal) * 100) : 0}%` }} />
+                        <span
+                          className="category-bar-fill"
+                          style={{
+                            width: `${maxCategoryTotal ? Math.max(2, (category.total / maxCategoryTotal) * 100) : 0}%`,
+                            backgroundColor: categoryColor(category.id, lookups.categories),
+                          }}
+                        />
                       </span>
                       <strong>{fmt(category.total)}</strong>
                     </button>
@@ -328,11 +345,24 @@ export default function Home({ user, inviteNotice, onSignOut }) {
                     {chartDays.map((date) => {
                       const total = dailyTotals.get(date) || 0
                       const height = maxDailyTotal ? Math.max(total ? 5 : 2, (total / maxDailyTotal) * 126) : 2
+                      const categoryTotalsForDay = dailyCategoryTotals.get(date) || new Map()
                       return (
                         <div className="daily-column" key={date} title={`${dateLabel(date)}: ${fmt(total)}`}>
                           <span className="daily-value">{total > 0 ? fmt(total) : ''}</span>
                           <span className="daily-bar-track">
-                            <span className={`daily-bar${total ? '' : ' empty'}`} style={{ height: `${height}px` }} />
+                            <span className={`daily-bar${total ? '' : ' empty'}`} style={{ height: `${height}px` }}>
+                              {[...categoryTotalsForDay.entries()].map(([categoryId, amount]) => (
+                                <span
+                                  key={categoryId}
+                                  className="daily-bar-segment"
+                                  style={{
+                                    height: `${total ? (amount / total) * height : 0}px`,
+                                    backgroundColor: categoryColor(categoryId, lookups.categories),
+                                  }}
+                                  title={`${name(lookups.categories, categoryId)}: ${fmt(amount)}`}
+                                />
+                              ))}
+                            </span>
                           </span>
                           <span className="daily-label">{date.slice(8, 10)}</span>
                         </div>
@@ -340,6 +370,22 @@ export default function Home({ user, inviteNotice, onSignOut }) {
                     })}
                   </div>
                 </div>
+                {categoryFilter ? (
+                  <div className="daily-chart-legend">
+                    <span><i style={{ backgroundColor: categoryColor(categoryFilter, lookups.categories) }} />{name(lookups.categories, categoryFilter)}</span>
+                  </div>
+                ) : (
+                  <div className="daily-chart-legend" aria-label="Chart category colors">
+                    {lookups.categories
+                      .filter((category) => [...dailyCategoryTotals.values()].some((totals) => totals.has(category.id)))
+                      .map((category) => (
+                        <span key={category.id}>
+                          <i style={{ backgroundColor: categoryColor(category.id, lookups.categories) }} />
+                          {category.name}
+                        </span>
+                      ))}
+                  </div>
+                )}
                 <div className="daily-chart-caption">
                   <span>{dateLabel(startDate)}</span>
                   <span>{dateLabel(today)}</span>

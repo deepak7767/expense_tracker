@@ -110,10 +110,14 @@ input.big { font-size:1.6rem; font-weight:600 }
 .daily-column { display:flex; flex:0 0 25px; flex-direction:column; align-items:center; justify-content:flex-end; gap:5px; height:100% }
 .daily-value { display:none }
 .daily-bar-track { display:flex; align-items:flex-end; justify-content:center; width:100%; height:126px }
-.daily-bar { display:block; width:16px; max-height:126px; border-radius:5px 5px 2px 2px; background:var(--brand); transition:height .2s ease }
+.daily-bar { display:flex; flex-direction:column-reverse; overflow:hidden; width:16px; max-height:126px; border-radius:5px 5px 2px 2px; background:var(--brand); transition:height .2s ease }
+.daily-bar-segment { display:block; width:100%; flex:none; border-top:1px solid rgba(255,255,255,.35) }
 .daily-bar.empty { background:var(--line) }
 .daily-label { color:var(--muted); font-size:.7rem; font-variant-numeric:tabular-nums }
 .daily-chart-caption { display:flex; justify-content:space-between; color:var(--muted); font-size:.75rem }
+.daily-chart-legend { display:flex; flex-wrap:wrap; gap:6px 12px; margin-top:8px }
+.daily-chart-legend span { display:inline-flex; align-items:center; gap:5px; color:var(--muted); font-size:.72rem }
+.daily-chart-legend i { width:9px; height:9px; flex:none; border-radius:2px }
 .dashboard-note { margin:0; color:var(--muted); font-size:.75rem }
 @media (max-width:380px) {
   .dashboard-filters { grid-template-columns:1fr 1fr }
