@@ -1,7 +1,7 @@
 # Shared Expenses
 
 - `index.html`      your login page (unchanged)
-- `dashboard.html`  React app: home page + Add expense button
+- `dashboard.html`  React app: home, spending dashboards with category/member/date filters, goals + Add expense button
 - `supabase-schema.sql`  database setup (run once in Supabase)
 
 ## Run locally

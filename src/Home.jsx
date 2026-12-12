@@ -1,9 +1,39 @@
 import { useCallback, useEffect, useState } from 'react'
 import AddExpenseSheet from './AddExpenseSheet.jsx'
 import GoalsSheet from './GoalsSheet.jsx'
-import { createMemberInvite, deleteExpense, getExpenses, getLookups, getRecentExpenses } from './db.js'
+import { createMemberInvite, deleteExpense, getExpenses, getGoals, getLookups } from './db.js'
 
 const fmt = (n) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 }).format(n)
+const localISODate = (date) => {
+  const offset = date.getTimezoneOffset()
+  return new Date(date.getTime() - offset * 60000).toISOString().slice(0, 10)
+}
+const todayISO = () => localISODate(new Date())
+const monthStart = (date) => `${date.slice(0, 7)}-01`
+const dateLabel = (date) => {
+  const [year, month, day] = date.split('-').map(Number)
+  return new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short' }).format(new Date(year, month - 1, day))
+}
+
+function periodStart(period, today) {
+  if (period === 'month') return monthStart(today)
+  const start = new Date(`${today}T00:00:00`)
+  start.setDate(start.getDate() - Number(period) + 1)
+  return localISODate(start)
+}
+
+function Progress({ spent, target, label }) {
+  const percent = Math.round((spent / target) * 100)
+  return (
+    <div className="dashboard-goal">
+      <div className="dashboard-goal-copy">
+        <span>{label}</span>
+        <strong className={spent > target ? 'goal-over' : ''}>{fmt(spent)} / {fmt(target)} · {percent}%</strong>
+      </div>
+      <progress value={Math.min(spent, target)} max={target} aria-label={`${label}: ${fmt(spent)} of ${fmt(target)}`} />
+    </div>
+  )
+}
 
 export default function Home({ user, inviteNotice, onSignOut }) {
   const [open, setOpen] = useState(false)
@@ -20,19 +50,72 @@ export default function Home({ user, inviteNotice, onSignOut }) {
   const [inviteMessage, setInviteMessage] = useState('')
   const [lookups, setLookups] = useState({ categories: [], banks: [], members: [] })
   const [recent, setRecent] = useState([])
+  const [expenses, setExpenses] = useState([])
+  const [goals, setGoals] = useState([])
+  const [categoryFilter, setCategoryFilter] = useState('')
+  const [paidByFilter, setPaidByFilter] = useState('')
+  const [period, setPeriod] = useState('month')
   const [toast, setToast] = useState('')
   const [error, setError] = useState('')
 
   const refresh = useCallback(async () => {
     try {
       setError('')
-      const [l, r] = await Promise.all([getLookups(), getRecentExpenses()])
-      setLookups(l); setRecent(r)
+      const [l, e, g] = await Promise.all([getLookups(), getExpenses(), getGoals()])
+      setLookups(l)
+      setExpenses(e)
+      setRecent(e.slice(0, 5))
+      setGoals(g)
     } catch (e) { setError(e.message || 'Could not load data') }
   }, [])
   useEffect(() => { refresh() }, [refresh])
 
   const name = (list, id) => list.find((x) => x.id === id)?.name ?? '—'
+  const today = todayISO()
+  const startDate = periodStart(period, today)
+  const filteredExpenses = expenses.filter((expense) =>
+    expense.spent_on >= startDate &&
+    expense.spent_on <= today &&
+    (!categoryFilter || expense.category_id === categoryFilter) &&
+    (!paidByFilter || expense.paid_by === paidByFilter)
+  )
+  const periodTotal = filteredExpenses.reduce((total, expense) => total + Number(expense.amount), 0)
+  const currentMonthExpenses = expenses.filter((expense) =>
+    expense.spent_on >= monthStart(today) && expense.spent_on <= today
+  )
+  const goalSpent = (goal) => currentMonthExpenses.reduce((total, expense) => {
+    if (goal.goal_type === 'category' && expense.category_id !== goal.category_id) return total
+    if (goal.visibility === 'personal' && expense.paid_by !== goal.created_by) return total
+    return total + Number(expense.amount)
+  }, 0)
+  const goalLabel = (goal) => `${goal.visibility === 'shared' ? 'Shared' : 'Personal'} · ${name(lookups.members, goal.created_by)}`
+  const monthlyGoals = goals.filter((goal) => goal.goal_type === 'monthly')
+  const categoryTotals = new Map()
+  for (const expense of filteredExpenses) {
+    categoryTotals.set(expense.category_id, (categoryTotals.get(expense.category_id) || 0) + Number(expense.amount))
+  }
+  const categoryRows = lookups.categories
+    .map((category) => ({
+      ...category,
+      total: categoryTotals.get(category.id) || 0,
+      goals: goals.filter((goal) => goal.goal_type === 'category' && goal.category_id === category.id),
+    }))
+    .filter((category) =>
+      (!categoryFilter || category.id === categoryFilter) &&
+      (category.total > 0 || category.goals.length > 0)
+    )
+    .sort((a, b) => b.total - a.total)
+  const maxCategoryTotal = Math.max(0, ...categoryRows.map((category) => category.total))
+
+  const chartDays = []
+  for (let date = new Date(`${startDate}T00:00:00`); localISODate(date) <= today; date.setDate(date.getDate() + 1)) {
+    chartDays.push(localISODate(date))
+  }
+  const dailyTotals = new Map(chartDays.map((date) => [date, 0]))
+  for (const expense of filteredExpenses) {
+    dailyTotals.set(expense.spent_on, (dailyTotals.get(expense.spent_on) || 0) + Number(expense.amount))
+  }
+  const maxDailyTotal = Math.max(0, ...dailyTotals.values())
 
   async function showHistory() {
     setHistoryOpen(true)
@@ -143,7 +226,137 @@ export default function Home({ user, inviteNotice, onSignOut }) {
           )}
         </section>
 
-        {/* Dashboard visualizations will go here */}
+        <section className="dashboard">
+          <div className="dashboard-heading">
+            <div>
+              <h2>Spending dashboard</h2>
+              <p className="muted">Explore expenses and track your monthly goals.</p>
+            </div>
+          </div>
+
+          <div className="dashboard-filters" aria-label="Filter dashboard expenses">
+            <label className="field">
+              <span>Category</span>
+              <select value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)}>
+                <option value="">All categories</option>
+                {lookups.categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
+              </select>
+            </label>
+            <label className="field">
+              <span>Paid by</span>
+              <select value={paidByFilter} onChange={(e) => setPaidByFilter(e.target.value)}>
+                <option value="">Everyone</option>
+                {lookups.members.map((member) => <option key={member.id} value={member.id}>{member.name}</option>)}
+              </select>
+            </label>
+            <label className="field">
+              <span>Days</span>
+              <select value={period} onChange={(e) => setPeriod(e.target.value)}>
+                <option value="month">This month</option>
+                <option value="7">Last 7 days</option>
+                <option value="30">Last 30 days</option>
+                <option value="90">Last 90 days</option>
+              </select>
+            </label>
+            {(categoryFilter || paidByFilter || period !== 'month') && (
+              <button type="button" className="clear-filters" onClick={() => {
+                setCategoryFilter('')
+                setPaidByFilter('')
+                setPeriod('month')
+              }}>Clear filters</button>
+            )}
+          </div>
+
+          <section className="card dashboard-card">
+            <div className="dashboard-card-heading">
+              <div>
+                <h2>Category-wise expenses</h2>
+                <p className="muted">Total by category · {fmt(periodTotal)} in selected period</p>
+              </div>
+            </div>
+            {categoryRows.length === 0 ? (
+              <p className="muted">No expenses or category goals for this selection.</p>
+            ) : (
+              <ul className="category-chart">
+                {categoryRows.map((category) => (
+                  <li key={category.id}>
+                    <button
+                      type="button"
+                      className={`category-bar-row${categoryFilter === category.id ? ' selected' : ''}`}
+                      onClick={() => setCategoryFilter(categoryFilter === category.id ? '' : category.id)}
+                      aria-pressed={categoryFilter === category.id}
+                    >
+                      <span className="category-bar-label">{category.name}</span>
+                      <span className="category-bar-track">
+                        <span className="category-bar-fill" style={{ width: `${maxCategoryTotal ? Math.max(2, (category.total / maxCategoryTotal) * 100) : 0}%` }} />
+                      </span>
+                      <strong>{fmt(category.total)}</strong>
+                    </button>
+                    {category.goals.map((goal) => (
+                      <Progress
+                        key={goal.id}
+                        spent={goalSpent(goal)}
+                        target={Number(goal.amount)}
+                        label={`Monthly goal · ${goalLabel(goal)}`}
+                      />
+                    ))}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+
+          <section className="card dashboard-card">
+            <div className="dashboard-card-heading">
+              <div>
+                <h2>Monthly expenses</h2>
+                <p className="muted">
+                  {fmt(periodTotal)} over {chartDays.length} {chartDays.length === 1 ? 'day' : 'days'} · {categoryFilter ? name(lookups.categories, categoryFilter) : 'all categories'}
+                </p>
+              </div>
+            </div>
+            {monthlyGoals.length > 0 && (
+              <div className="dashboard-goals">
+                {monthlyGoals.map((goal) => (
+                  <Progress
+                    key={goal.id}
+                    spent={goalSpent(goal)}
+                    target={Number(goal.amount)}
+                    label={`Monthly goal · ${goalLabel(goal)}`}
+                  />
+                ))}
+              </div>
+            )}
+            {filteredExpenses.length === 0 ? (
+              <p className="muted">No expenses for this selection.</p>
+            ) : (
+              <>
+                <div className="daily-chart-scroll" role="region" aria-label="Daily expense chart" tabIndex="0">
+                  <div className="daily-chart">
+                    {chartDays.map((date) => {
+                      const total = dailyTotals.get(date) || 0
+                      const height = maxDailyTotal ? Math.max(total ? 5 : 2, (total / maxDailyTotal) * 126) : 2
+                      return (
+                        <div className="daily-column" key={date} title={`${dateLabel(date)}: ${fmt(total)}`}>
+                          <span className="daily-value">{total > 0 ? fmt(total) : ''}</span>
+                          <span className="daily-bar-track">
+                            <span className={`daily-bar${total ? '' : ' empty'}`} style={{ height: `${height}px` }} />
+                          </span>
+                          <span className="daily-label">{date.slice(8, 10)}</span>
+                        </div>
+                      )
+                    })}
+                  </div>
+                </div>
+                <div className="daily-chart-caption">
+                  <span>{dateLabel(startDate)}</span>
+                  <span>{dateLabel(today)}</span>
+                </div>
+              </>
+            )}
+            <p className="dashboard-note">Goal progress shows month-to-date spending and follows each goal’s personal or shared scope.</p>
+          </section>
+        </section>
       </main>
 
       {(open || editingExpense) && (
@@ -165,7 +378,7 @@ export default function Home({ user, inviteNotice, onSignOut }) {
           }}
         />
       )}
-      {goalsOpen && <GoalsSheet user={user} lookups={lookups} onClose={() => setGoalsOpen(false)} />}
+      {goalsOpen && <GoalsSheet user={user} lookups={lookups} onClose={() => { setGoalsOpen(false); refresh() }} />}
       {historyOpen && (
         <div className="backdrop" onClick={() => setHistoryOpen(false)}>
           <section className="history-dialog" role="dialog" aria-modal="true" aria-labelledby="history-title" onClick={(e) => e.stopPropagation()}>
