@@ -39,3 +39,8 @@
 12. Deploy to GitHub Pages: push to `main`, then set Settings > Pages > Build and deployment >
    Source to "GitHub Actions". The workflow builds the app and deploys `dist/` on every push.
    For Netlify, Vercel or Cloudflare Pages, run `npm run build` and deploy `dist/`.
+
+## Install as an app
+After deploying over HTTPS, open the site in Chrome and choose **Install app** in the Chrome
+menu (or the install icon in the address bar). The app opens without browser navigation controls
+and updates automatically. On mobile Chrome, use **Add to Home screen** if no install prompt appears.
