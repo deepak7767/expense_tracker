@@ -20,6 +20,24 @@ create table if not exists members (
   created_at timestamptz default now()
 );
 
+-- A connection is created only after the invitee accepts an invitation.
+create table if not exists member_connections (
+  member_one uuid not null references members(id) on delete cascade,
+  member_two uuid not null references members(id) on delete cascade,
+  created_at timestamptz not null default now(),
+  primary key (member_one, member_two),
+  check (member_one < member_two)
+);
+
+create table if not exists member_invites (
+  token uuid primary key default gen_random_uuid(),
+  inviter_id uuid not null references members(id) on delete cascade,
+  accepted_by uuid references members(id) on delete cascade,
+  created_at timestamptz not null default now(),
+  accepted_at timestamptz,
+  check (accepted_by is null or inviter_id <> accepted_by)
+);
+
 -- 2) Expenses ---------------------------------------------------------------
 create table if not exists expenses (
   id uuid primary key default gen_random_uuid(),
@@ -57,21 +75,103 @@ select id, coalesce(nullif(raw_user_meta_data->>'display_name',''), nullif(raw_u
                     nullif(raw_user_meta_data->>'name',''), split_part(email,'@',1))
 from auth.users on conflict (id) do nothing;
 
--- 4) Row Level Security: only signed-in users can touch data ---------------
+-- Keep older rows visible to their payer when no creator was recorded.
+update public.expenses set created_by = paid_by where created_by is null;
+
+-- Used by RLS to restrict access to the current user and directly connected members.
+create or replace function public.can_access_member(target_member uuid) returns boolean
+language sql stable security definer set search_path = public, pg_temp as $$
+  select coalesce(target_member = auth.uid(), false) or exists (
+    select 1 from public.member_connections
+    where (member_one = auth.uid() and member_two = target_member)
+       or (member_two = auth.uid() and member_one = target_member)
+  )
+$$;
+revoke all on function public.can_access_member(uuid) from public, anon;
+grant execute on function public.can_access_member(uuid) to authenticated;
+
+create or replace function public.accept_member_invite(invite_token uuid) returns uuid
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  v_user uuid := auth.uid();
+  v_invite public.member_invites%rowtype;
+begin
+  if v_user is null then
+    raise exception 'Sign in before accepting an invite';
+  end if;
+
+  select * into v_invite
+  from public.member_invites
+  where token = invite_token
+  for update;
+
+  if not found then
+    raise exception 'Invite link is invalid';
+  end if;
+  if v_invite.inviter_id = v_user then
+    raise exception 'You cannot accept your own invite';
+  end if;
+  if v_invite.accepted_by is not null and v_invite.accepted_by <> v_user then
+    raise exception 'This invite has already been accepted';
+  end if;
+
+  insert into public.member_connections (member_one, member_two)
+  values (least(v_invite.inviter_id, v_user), greatest(v_invite.inviter_id, v_user))
+  on conflict do nothing;
+
+  update public.member_invites
+  set accepted_by = v_user, accepted_at = coalesce(accepted_at, now())
+  where token = invite_token;
+
+  return v_invite.inviter_id;
+end $$;
+revoke all on function public.accept_member_invite(uuid) from public, anon;
+grant execute on function public.accept_member_invite(uuid) to authenticated;
+
+-- 4) Row Level Security: signed-in users see only themselves and direct invite connections.
 alter table categories enable row level security;
 alter table banks      enable row level security;
 alter table members    enable row level security;
 alter table expenses   enable row level security;
+alter table member_connections enable row level security;
+alter table member_invites enable row level security;
 
 drop policy if exists "auth all" on categories;
 create policy "auth all" on categories for all to authenticated using (true) with check (true);
 drop policy if exists "auth all" on banks;
 create policy "auth all" on banks for all to authenticated using (true) with check (true);
 drop policy if exists "auth all" on expenses;
-create policy "auth all" on expenses for all to authenticated using (true) with check (true);
+drop policy if exists "expenses read connected" on expenses;
+create policy "expenses read connected" on expenses for select to authenticated
+  using (
+    created_by = auth.uid()
+    or paid_by = auth.uid()
+    or (public.can_access_member(created_by) and public.can_access_member(paid_by))
+  );
+drop policy if exists "expenses insert connected" on expenses;
+create policy "expenses insert connected" on expenses for insert to authenticated
+  with check (created_by = auth.uid() and public.can_access_member(paid_by));
+drop policy if exists "expenses update own" on expenses;
+create policy "expenses update own" on expenses for update to authenticated
+  using (created_by = auth.uid() and public.can_access_member(paid_by))
+  with check (created_by = auth.uid() and public.can_access_member(paid_by));
+drop policy if exists "expenses delete own" on expenses;
+create policy "expenses delete own" on expenses for delete to authenticated
+  using (created_by = auth.uid() and public.can_access_member(paid_by));
 drop policy if exists "auth read" on members;
-create policy "auth read" on members for select to authenticated using (true);
+drop policy if exists "members read connected" on members;
+create policy "members read connected" on members for select to authenticated
+  using (public.can_access_member(id));
+drop policy if exists "connections read own" on member_connections;
+create policy "connections read own" on member_connections for select to authenticated
+  using (member_one = auth.uid() or member_two = auth.uid());
+drop policy if exists "invites read own" on member_invites;
+create policy "invites read own" on member_invites for select to authenticated
+  using (inviter_id = auth.uid() or accepted_by = auth.uid());
+drop policy if exists "invites create own" on member_invites;
+create policy "invites create own" on member_invites for insert to authenticated
+  with check (inviter_id = auth.uid() and accepted_by is null and accepted_at is null);
 
 -- 5) Starter data (edit freely) ---------------------------------------------
-insert into categories (name) values ('Groceries'),('Rent'),('Utilities'),('Dining out'),('Transport'),('Shopping'),('Health'),('Entertainment') on conflict do nothing;
-insert into banks (name) values ('HDFC'),('ICICI'),('SBI'),('Cash') on conflict do nothing;
+insert into categories (name) values ('Groceries'),('Rent'),('Salaries'),('Food'),('Transport'),('Shopping') on conflict do nothing;
+insert into banks (name) values ('HDFC Debit'),('SBI Debit'),('AXIS Debit'),('Cash'),('Kiwi Credit'),('Flipkart Axis'),('Scapia') on conflict do nothing;

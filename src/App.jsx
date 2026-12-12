@@ -1,23 +1,50 @@
 import { useEffect, useState } from 'react'
 import Home from './Home.jsx'
-import { supabase, LOGIN_PAGE } from './db.js'
+import { acceptMemberInvite, supabase, LOGIN_PAGE } from './db.js'
 
 // Auth guard: no session -> back to your login page (index.html).
 export default function App() {
   const [user, setUser] = useState(null)
   const [ready, setReady] = useState(false)
+  const [inviteNotice, setInviteNotice] = useState('')
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data }) => {
-      if (!data.session) return location.replace(LOGIN_PAGE)
-      setUser(data.session.user); setReady(true)
+    let active = true
+    const inviteToken = new URLSearchParams(location.search).get('invite')
+    const getLoginUrl = () => {
+      const url = new URL(LOGIN_PAGE, location.href)
+      const pendingInvite = new URLSearchParams(location.search).get('invite')
+      if (pendingInvite) url.searchParams.set('invite', pendingInvite)
+      return url.href
+    }
+
+    supabase.auth.getSession().then(async ({ data }) => {
+      if (!data.session) return location.replace(getLoginUrl())
+
+      let notice = ''
+      if (inviteToken) {
+        try {
+          await acceptMemberInvite(inviteToken)
+          notice = 'Invite accepted. You can now see each other’s expenses.'
+        } catch (e) {
+          notice = e.message || 'Could not accept invite'
+        }
+        const cleanUrl = new URL(location.href)
+        cleanUrl.searchParams.delete('invite')
+        history.replaceState(null, '', cleanUrl)
+      }
+
+      if (!active) return
+      setInviteNotice(notice)
+      setUser(data.session.user)
+      setReady(true)
     })
     const { data: sub } = supabase.auth.onAuthStateChange((evt, session) => {
-      if (evt === 'SIGNED_OUT' || !session) location.replace(LOGIN_PAGE)
+      if (evt === 'SIGNED_OUT' || !session) location.replace(getLoginUrl())
     })
-    return () => sub.subscription.unsubscribe()
+    return () => { active = false; sub.subscription.unsubscribe() }
   }, [])
 
   if (!ready) return null
-  return <Home user={user} onSignOut={() => supabase.auth.signOut()} />
+  return <Home user={user} inviteNotice={inviteNotice} onSignOut={() => supabase.auth.signOut()} />
 }

@@ -8,6 +8,20 @@ export const supabase = createClient(URL, KEY)
 
 export const LOGIN_PAGE = 'index.html'
 
+export async function createMemberInvite(inviterId) {
+  const { data, error } = await supabase.from('member_invites')
+    .insert({ inviter_id: inviterId })
+    .select('token')
+    .single()
+  if (error) throw error
+  return data.token
+}
+
+export async function acceptMemberInvite(token) {
+  const { error } = await supabase.rpc('accept_member_invite', { invite_token: token })
+  if (error) throw error
+}
+
 export async function getLookups() {
   const [c, b, m] = await Promise.all([
     supabase.from('categories').select('id,name').order('name'),

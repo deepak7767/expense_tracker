@@ -10,6 +10,8 @@ body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.4 system-ui
 .app { max-width:520px; margin:0 auto; min-height:100dvh; padding-bottom:env(safe-area-inset-bottom) }
 .topbar { display:flex; align-items:center; justify-content:space-between; padding:20px 16px 8px }
 .topbar h1 { margin:0; font-size:1.5rem }
+.top-actions { display:flex; align-items:center; gap:4px }
+.invite-btn { min-height:40px; padding:0 12px; border:1px solid var(--line); border-radius:99px; background:var(--card); color:var(--ink); font:inherit; font-size:.85rem; cursor:pointer }
 .pill { font-size:.75rem; padding:3px 10px; border-radius:99px; background:var(--line); color:var(--muted) }
 .content { padding:8px 16px 32px; display:grid; gap:16px }
 .add-btn { display:flex; align-items:center; justify-content:center; gap:10px; width:100%; min-height:56px; border:0; border-radius:16px; background:var(--brand); color:var(--brand-ink); font-size:1.1rem; font-weight:600; cursor:pointer }
@@ -40,9 +42,18 @@ input.big { font-size:1.6rem; font-weight:600 }
 .mini { min-height:48px; padding:0 14px; border:0; border-radius:12px; background:var(--brand); color:var(--brand-ink); font-weight:600; cursor:pointer }
 .mini.ghost { background:var(--line); color:var(--ink) }
 .chips { display:flex; flex-wrap:wrap; gap:8px }
+.paid-by-head { display:flex; align-items:center; justify-content:space-between }
+.paid-by-head > span { font-size:.85rem; color:var(--muted) }
+.refresh-members { border:0; background:none; color:var(--brand); font:inherit; font-size:.8rem; cursor:pointer; padding:4px 0 }
 .chip { min-height:44px; padding:0 18px; border:1px solid var(--line); border-radius:99px; background:var(--bg); color:var(--ink); font:inherit; cursor:pointer }
 .chip.on { background:var(--brand); color:var(--brand-ink); border-color:var(--brand); font-weight:600 }
 .save { min-height:52px; border:0; border-radius:14px; background:var(--brand); color:var(--brand-ink); font-size:1.05rem; font-weight:600; cursor:pointer }
 .save:disabled { opacity:.6 }
 .toast { position:fixed; left:50%; bottom:24px; transform:translateX(-50%); background:var(--ink); color:var(--bg); padding:10px 18px; border-radius:99px; z-index:20 }
+.invite-dialog { width:100%; max-width:520px; background:var(--card); border-radius:20px 20px 0 0; padding:16px; display:grid; gap:14px }
+.invite-dialog p { margin:0 }
+.invite-actions { display:flex; gap:8px }
+.invite-actions button { flex:1 }
+.invite-warning, .invite-message { font-size:.8rem; color:var(--muted) }
+.invite-message { color:var(--brand) }
 .signout { border:0; background:none; color:var(--muted); font:inherit; font-size:.9rem; padding:10px; min-height:44px; cursor:pointer }

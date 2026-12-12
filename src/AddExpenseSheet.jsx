@@ -45,7 +45,7 @@ function LookupSelect({ label, table, items, value, onChange, onAdded }) {
   )
 }
 
-export default function AddExpenseSheet({ lookups, currentUserId, onLookupAdded, onClose, onSaved }) {
+export default function AddExpenseSheet({ lookups, currentUserId, onLookupAdded, onRefreshLookups, onClose, onSaved }) {
   const [amount, setAmount] = useState('')
   const [category, setCategory] = useState('')
   const [bank, setBank] = useState('')
@@ -91,7 +91,10 @@ export default function AddExpenseSheet({ lookups, currentUserId, onLookupAdded,
         </label>
 
         <div className="field">
-          <span>Paid by</span>
+          <div className="paid-by-head">
+            <span>Paid by</span>
+            <button type="button" className="refresh-members" onClick={onRefreshLookups}>Refresh members</button>
+          </div>
           <div className="chips">
             {lookups.members.map((m) => (
               <button type="button" key={m.id} className={'chip' + (paidBy === m.id ? ' on' : '')} onClick={() => setPaidBy(m.id)}>{m.name}</button>
