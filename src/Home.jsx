@@ -1,9 +1,17 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import AddExpenseSheet from './AddExpenseSheet.jsx'
 import GoalsSheet from './GoalsSheet.jsx'
 import { createMemberInvite, deleteExpense, getExpenses, getGoals, getLookups, getMemberInvites, revokeMemberInvite } from './db.js'
 
-const fmt = (n) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 }).format(n)
+const fmt = (n) => {
+  const value = Number(n)
+  return new Intl.NumberFormat('en-IN', {
+    style: 'currency',
+    currency: 'INR',
+    minimumFractionDigits: Number.isInteger(value) ? 0 : 2,
+    maximumFractionDigits: 2,
+  }).format(value)
+}
 const localISODate = (date) => {
   const offset = date.getTimezoneOffset()
   return new Date(date.getTime() - offset * 60000).toISOString().slice(0, 10)
@@ -27,6 +35,19 @@ function periodStart(period, today, customStart) {
   const start = new Date(`${today}T00:00:00`)
   start.setDate(start.getDate() - Number(period) + 1)
   return localISODate(start)
+}
+
+function EmptyState({ text, onAction }) {
+  return (
+    <div className="empty-state">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <rect x="3" y="6" width="18" height="13" rx="3" />
+        <path d="M3 10h18M16 15h2" />
+      </svg>
+      <p className="muted">{text}</p>
+      {onAction && <button type="button" className="mini" onClick={onAction}>Add an expense</button>}
+    </div>
+  )
 }
 
 function Progress({ spent, target, label }) {
@@ -69,6 +90,8 @@ export default function Home({ user, inviteNotice }) {
   const [customStart, setCustomStart] = useState('')
   const [customEnd, setCustomEnd] = useState('')
   const [toast, setToast] = useState('')
+  const [loading, setLoading] = useState(true)
+  const chartScrollRef = useRef(null)
   const [error, setError] = useState('')
 
   const refresh = useCallback(async () => {
@@ -79,6 +102,7 @@ export default function Home({ user, inviteNotice }) {
       setExpenses(e)
       setGoals(g)
     } catch (e) { setError(e.message || 'Could not load data') }
+    finally { setLoading(false) }
   }, [])
   useEffect(() => { refresh() }, [refresh])
 
@@ -147,6 +171,35 @@ export default function Home({ user, inviteNotice }) {
     }
   }
   const maxDailyTotal = Math.max(0, ...dailyTotals.values())
+
+  const me = lookups.members.find((member) => member.id === user.id)
+  const firstName = me?.name?.split(' ')[0] || user.email?.split('@')[0] || 'there'
+  const monthLabel = new Intl.DateTimeFormat('en-IN', { month: 'long', year: 'numeric' }).format(new Date(`${today}T00:00:00`))
+  const initials = (value) => (value || '?').split(' ').map((part) => part[0]).slice(0, 2).join('').toUpperCase()
+  let monthDelta = null
+  if (period === 'month') {
+    const prev = new Date(`${monthStart(today)}T00:00:00`)
+    prev.setMonth(prev.getMonth() - 1)
+    const prevStart = localISODate(prev)
+    const prevDays = new Date(prev.getFullYear(), prev.getMonth() + 1, 0).getDate()
+    const prevEnd = `${prevStart.slice(0, 8)}${String(Math.min(Number(today.slice(8, 10)), prevDays)).padStart(2, '0')}`
+    const prevTotal = expenses
+      .filter((expense) =>
+        expense.spent_on >= prevStart &&
+        expense.spent_on <= prevEnd &&
+        (!categoryFilter || expense.category_id === categoryFilter) &&
+        (!paidByFilter.length || paidByFilter.includes(expense.paid_by))
+      )
+      .reduce((total, expense) => total + Number(expense.amount), 0)
+    if (prevTotal > 0) monthDelta = Math.round(((periodTotal - prevTotal) / prevTotal) * 100)
+  }
+  const heroGoal = period === 'month' ? monthlyGoals[0] : null
+  const showEveryLabel = chartDays.length <= 16
+  const showDayLabel = (date, index) => showEveryLabel || date === today || index === 0 || (Number(date.slice(8, 10)) % 5 === 0 && chartDays.length - 1 - index >= 2)
+  useEffect(() => {
+    const el = chartScrollRef.current
+    if (el) el.scrollLeft = el.scrollWidth
+  }, [chartDays.length, endDate, filteredExpenses.length])
 
   function showDailyBreakdown(event, date) {
     if (selectedDay?.date === date) {
@@ -306,7 +359,11 @@ export default function Home({ user, inviteNotice }) {
   return (
     <div className="app">
       <header className="topbar">
-        <h1>Spendly</h1>
+        <div className="topbar-title">
+          <span className="eyebrow">Spendly</span>
+          <h1>Hi, {firstName}</h1>
+          <span className="topbar-sub">{monthLabel}</span>
+        </div>
         <div className="top-actions">
           <button className="invite-btn" aria-label="Invite member" onClick={showInvite}>
             <span aria-hidden="true">+</span>
@@ -317,7 +374,10 @@ export default function Home({ user, inviteNotice }) {
             </svg>
           </button>
           <span className="streak-indicator" aria-label={`${streakDays} day expense logging streak`}>
-            🔥 {streakDays}
+            <svg className={`streak-icon${streakDays > 0 ? ' lit' : ''}`} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M12.5 2s5.5 4.6 5.5 10.2A6 6 0 0 1 12 18a6 6 0 0 1-6-5.8c0-2.2 1.1-3.8 1.1-3.8s1.3 1.7 2.6 1.9C9.4 6.8 12.5 2 12.5 2Z" />
+            </svg>
+            {streakDays}
           </span>
         </div>
       </header>
@@ -347,10 +407,35 @@ export default function Home({ user, inviteNotice }) {
         {inviteNotice && <p className={inviteNotice.startsWith('Invite accepted') ? 'invite-message' : 'error'} role="status">{inviteNotice}</p>}
         {error && <p className="error">{error}</p>}
 
-        <section className="dashboard">
+        <section className={`dashboard${loading ? ' is-loading' : ''}`}>
+          <section className="card hero-card">
+            <span className="hero-label">{period === 'month' ? 'Spent this month' : `${dateLabel(startDate)} – ${dateLabel(endDate)}`}</span>
+            <strong className="hero-total">{fmt(periodTotal)}</strong>
+            <div className="hero-meta">
+              {monthDelta !== null && (
+                <span className={`delta ${monthDelta > 0 ? 'up' : 'down'}`}>
+                  {monthDelta > 0 ? '▲' : monthDelta < 0 ? '▼' : '•'} {Math.abs(monthDelta)}% vs last month
+                </span>
+              )}
+              <span className="muted">{filteredExpenses.length} {filteredExpenses.length === 1 ? 'transaction' : 'transactions'}</span>
+            </div>
+            {heroGoal && (
+              <Progress spent={goalSpent(heroGoal)} target={Number(heroGoal.amount)} label={`Monthly goal · ${goalLabel(heroGoal)}`} />
+            )}
+          </section>
+          <div className="skeleton sk-lg" aria-hidden="true" />
+          <div className="skeleton sk-md" aria-hidden="true" />
           <div className="dashboard-filters" aria-label="Filter dashboard expenses">
             <div className="field paid-by-filter">
               <div className="chips" role="group" aria-label="Filter by person">
+                <button
+                  type="button"
+                  className={`chip${paidByFilter.length === 0 ? ' on' : ''}`}
+                  aria-pressed={paidByFilter.length === 0}
+                  onClick={() => setPaidByFilter([])}
+                >
+                  All
+                </button>
                 {lookups.members.map((member) => (
                   <button
                     type="button"
@@ -363,6 +448,7 @@ export default function Home({ user, inviteNotice }) {
                         : [...current, member.id]
                     )}
                   >
+                    <span className="avatar" aria-hidden="true">{initials(member.name)}</span>
                     {member.name}
                   </button>
                 ))}
@@ -464,7 +550,7 @@ export default function Home({ user, inviteNotice }) {
                   </ul>
                 )
               ) : categoryRows.length === 0 ? (
-                <p className="muted">No expenses or category goals for this selection.</p>
+                <EmptyState text="No expenses for this selection yet." onAction={() => setOpen(true)} />
               ) : (
                 <ul className="category-chart">
                   {categoryRows.map((category) => (
@@ -475,7 +561,10 @@ export default function Home({ user, inviteNotice }) {
                         onClick={() => setCategoryFilter(categoryFilter === category.id ? '' : category.id)}
                         aria-pressed={categoryFilter === category.id}
                       >
-                        <span className="category-bar-label">{category.name}</span>
+                        <span className="category-bar-label">
+                          <i className="cat-dot" style={{ backgroundColor: categoryColor(category.id, lookups.categories) }} />
+                          {category.name}
+                        </span>
                         <span className="category-bar-track">
                           <span
                             className="category-bar-fill"
@@ -485,7 +574,10 @@ export default function Home({ user, inviteNotice }) {
                             }}
                           />
                         </span>
-                        <strong>{fmt(category.total)}</strong>
+                        <strong>
+                          <span>{fmt(category.total)}</span>
+                          <small>{periodTotal ? Math.round((category.total / periodTotal) * 100) : 0}%</small>
+                        </strong>
                       </button>
                     </li>
                   ))}
@@ -531,12 +623,12 @@ export default function Home({ user, inviteNotice }) {
                   ))}
                 </div>
               ) : filteredExpenses.length === 0 ? (
-                <p className="muted">No expenses for this selection.</p>
+                <EmptyState text="No expenses for this selection yet." onAction={() => setOpen(true)} />
               ) : (
                 <>
-                  <div className="daily-chart-scroll" role="region" aria-label="Daily expense chart" tabIndex="0" onScroll={() => setSelectedDay(null)}>
-                    <div className="daily-chart">
-                      {chartDays.map((date) => {
+                  <div className="daily-chart-scroll" ref={chartScrollRef} role="region" aria-label="Daily expense chart" tabIndex="0" onScroll={() => setSelectedDay(null)}>
+                    <div className="daily-chart" style={{ minWidth: `${chartDays.length * 10}px` }}>
+                      {chartDays.map((date, index) => {
                         const total = dailyTotals.get(date) || 0
                         const height = maxDailyTotal ? Math.max(total ? 5 : 2, (total / maxDailyTotal) * 126) : 2
                         const categoryTotalsForDay = dailyCategoryTotals.get(date) || new Map()
@@ -567,7 +659,7 @@ export default function Home({ user, inviteNotice }) {
                                 ))}
                               </span>
                             </span>
-                            <span className="daily-label">{date.slice(8, 10)}</span>
+                            <span className={`daily-label${date === today ? ' today' : ''}`}>{showDayLabel(date, index) ? date.slice(8, 10) : ''}</span>
                           </button>
                         )
                       })}
