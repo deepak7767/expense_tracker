@@ -25,5 +25,6 @@
 7. Optional lockdown: once both accounts exist, turn off new sign-ups
    (Authentication > Sign In / Providers > "Allow new users to sign up") so nobody else can join.
 8. Test: sign in > Add expense > Save > check Table Editor > expenses.
-9. Deploy: `npm run build`, upload `dist/` to Netlify, Vercel or Cloudflare Pages, then update
-   the URLs from step 3.
+9. Deploy to GitHub Pages: push to `main`, then set Settings > Pages > Build and deployment >
+   Source to "GitHub Actions". The workflow builds the app and deploys `dist/` on every push.
+   For Netlify, Vercel or Cloudflare Pages, run `npm run build` and deploy `dist/`.

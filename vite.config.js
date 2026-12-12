@@ -4,6 +4,7 @@ import { resolve } from 'path'
 
 // Two pages: index.html (your login page) and dashboard.html (React app)
 export default defineConfig({
+  base: './',
   plugins: [react()],
   build: {
     rollupOptions: {
