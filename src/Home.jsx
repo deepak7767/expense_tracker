@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
 import AddExpenseSheet from './AddExpenseSheet.jsx'
-import Dropdown from './Dropdown.jsx'
 import GoalsSheet from './GoalsSheet.jsx'
 import { createMemberInvite, deleteExpense, getExpenses, getGoals, getLookups, getMemberInvites, revokeMemberInvite } from './db.js'
 
@@ -350,9 +349,8 @@ export default function Home({ user, inviteNotice }) {
 
         <section className="dashboard">
           <div className="dashboard-filters" aria-label="Filter dashboard expenses">
-            <div className="field">
-              <span id="paid-by-filter-label">Paid by</span>
-              <div className="chips" role="group" aria-labelledby="paid-by-filter-label">
+            <div className="field paid-by-filter">
+              <div className="chips" role="group" aria-label="Filter by person">
                 {lookups.members.map((member) => (
                   <button
                     type="button"
@@ -370,25 +368,29 @@ export default function Home({ user, inviteNotice }) {
                 ))}
               </div>
             </div>
-            <div className="field">
-              <Dropdown
-                label="Date range"
-                value={period}
-                onChange={(nextPeriod) => {
-                  if (nextPeriod === 'custom') {
+            <div className="field date-range-filter">
+              <div className="date-range-buttons" role="group" aria-label="Date range">
+                <button
+                  type="button"
+                  className={`date-range-button${period === 'month' ? ' selected' : ''}`}
+                  aria-pressed={period === 'month'}
+                  onClick={() => setPeriod('month')}
+                >
+                  This month
+                </button>
+                <button
+                  type="button"
+                  className={`date-range-button${period === 'custom' ? ' selected' : ''}`}
+                  aria-pressed={period === 'custom'}
+                  onClick={() => {
                     setCustomStart((start) => start || todayISO())
                     setCustomEnd((end) => end || todayISO())
-                  }
-                  setPeriod(nextPeriod)
-                }}
-                options={[
-                  { value: 'month', label: 'This month' },
-                  { value: '7', label: 'Last 7 days' },
-                  { value: '30', label: 'Last 30 days' },
-                  { value: '90', label: 'Last 90 days' },
-                  { value: 'custom', label: 'Custom dates' },
-                ]}
-              />
+                    setPeriod('custom')
+                  }}
+                >
+                  Custom range
+                </button>
+              </div>
             </div>
             {period === 'custom' && (
               <div className="custom-date-range">
@@ -416,15 +418,6 @@ export default function Home({ user, inviteNotice }) {
                   />
                 </label>
               </div>
-            )}
-            {(categoryFilter || paidByFilter.length > 0 || period !== 'month') && (
-              <button type="button" className="clear-filters" onClick={() => {
-                setCategoryFilter('')
-                setPaidByFilter([])
-                setPeriod('month')
-                setCustomStart('')
-                setCustomEnd('')
-              }}>Clear filters</button>
             )}
           </div>
 
