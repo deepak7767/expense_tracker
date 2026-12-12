@@ -49,7 +49,6 @@ export default function Home({ user, inviteNotice, onSignOut }) {
   const [inviteLink, setInviteLink] = useState('')
   const [inviteMessage, setInviteMessage] = useState('')
   const [lookups, setLookups] = useState({ categories: [], banks: [], members: [] })
-  const [recent, setRecent] = useState([])
   const [expenses, setExpenses] = useState([])
   const [goals, setGoals] = useState([])
   const [categoryFilter, setCategoryFilter] = useState('')
@@ -64,7 +63,6 @@ export default function Home({ user, inviteNotice, onSignOut }) {
       const [l, e, g] = await Promise.all([getLookups(), getExpenses(), getGoals()])
       setLookups(l)
       setExpenses(e)
-      setRecent(e.slice(0, 5))
       setGoals(g)
     } catch (e) { setError(e.message || 'Could not load data') }
   }, [])
@@ -197,34 +195,28 @@ export default function Home({ user, inviteNotice, onSignOut }) {
 
       <main className="content">
         <div className="bottom-actions">
-          <button className="history-btn" onClick={() => setGoalsOpen(true)}>Goals</button>
+          <button className="history-btn" onClick={() => setGoalsOpen(true)}>
+            <svg className="action-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="8.5" />
+              <circle cx="12" cy="12" r="4.5" />
+              <circle cx="12" cy="12" r="1" />
+            </svg>
+            <span>Goals</span>
+          </button>
           <button className="add-btn" aria-label="Add expense" title="Add expense" onClick={() => setOpen(true)}>
             <span className="plus" aria-hidden="true">+</span>
           </button>
-          <button className="history-btn" onClick={showHistory}>History</button>
+          <button className="history-btn" onClick={showHistory}>
+            <svg className="action-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="9" />
+              <path d="M12 7v5l3 2" />
+            </svg>
+            <span>History</span>
+          </button>
         </div>
 
         {inviteNotice && <p className={inviteNotice.startsWith('Invite accepted') ? 'invite-message' : 'error'} role="status">{inviteNotice}</p>}
         {error && <p className="error">{error}</p>}
-
-        <section className="card">
-          <h2>Recent</h2>
-          {recent.length === 0 ? (
-            <p className="muted">No expenses yet. Tap “Add expense” to log your first one.</p>
-          ) : (
-            <ul className="list">
-              {recent.map((e) => (
-                <li key={e.id}>
-                  <div>
-                    <strong>{name(lookups.categories, e.category_id)}</strong>
-                    <small>{e.spent_on} · {name(lookups.banks, e.bank_id)} · {name(lookups.members, e.paid_by)}</small>
-                  </div>
-                  <span className="amt">{fmt(e.amount)}</span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
 
         <section className="dashboard">
           <div className="dashboard-heading">
