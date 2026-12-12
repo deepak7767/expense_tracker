@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
-import AddExpenseSheet from '../components/AddExpenseSheet.jsx'
-import { getLookups, getRecentExpenses } from '../lib/db.js'
+import AddExpenseSheet from './AddExpenseSheet.jsx'
+import { getLookups, getRecentExpenses } from './db.js'
 
 const fmt = (n) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 }).format(n)
 

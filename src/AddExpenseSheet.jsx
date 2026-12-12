@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { addExpense, addLookup } from '../lib/db.js'
+import { addExpense, addLookup } from './db.js'
 
 const today = () => {
   const d = new Date()

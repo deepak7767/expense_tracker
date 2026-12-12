@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
-import Home from './pages/Home.jsx'
-import { supabase, LOGIN_PAGE } from './lib/db.js'
+import Home from './Home.jsx'
+import { supabase, LOGIN_PAGE } from './db.js'
 
 // Auth guard: no session -> back to your login page (index.html).
 export default function App() {
