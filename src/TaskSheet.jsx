@@ -1,10 +1,22 @@
 import { useEffect, useState } from 'react'
 import { addLookup, addTask, getTaskCategories } from './db.js'
 
+const isoDate = (date) => new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 10)
+const offsetDate = (days) => {
+  const date = new Date()
+  date.setDate(date.getDate() + days)
+  return isoDate(date)
+}
+const shortDate = (value) => {
+  const [year, month, day] = value.split('-').map(Number)
+  return new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short' }).format(new Date(year, month - 1, day))
+}
+
 export default function TaskSheet({ onClose, onSaved }) {
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
   const [dueOn, setDueOn] = useState('')
+  const [showDate, setShowDate] = useState(false)
   const [category, setCategory] = useState('')
   const [visibility, setVisibility] = useState('personal')
   const [categories, setCategories] = useState([])
@@ -89,7 +101,7 @@ export default function TaskSheet({ onClose, onSaved }) {
 
         <label className="field">
           <span>Reminder</span>
-          <input autoFocus value={title} maxLength={160} onChange={(event) => setTitle(event.target.value)} placeholder="What needs to be done?" required />
+          <input className="task-title-input" autoFocus value={title} maxLength={160} onChange={(event) => setTitle(event.target.value)} placeholder="What needs to be done?" required />
         </label>
 
         <div className="field">
@@ -115,10 +127,25 @@ export default function TaskSheet({ onClose, onSaved }) {
           )}
         </div>
 
-        <label className="field">
-          <span>Deadline (optional)</span>
-          <input type="date" value={dueOn} onChange={(event) => setDueOn(event.target.value)} />
-        </label>
+        <div className="field">
+          <span>Deadline</span>
+          <div className="chips" role="group" aria-label="Deadline">
+            {[
+              ['No deadline', ''],
+              ['Today', offsetDate(0)],
+              ['Tomorrow', offsetDate(1)],
+              ['Next week', offsetDate(7)],
+            ].map(([label, value]) => (
+              <button type="button" key={label} className={`chip pick${dueOn === value && !showDate ? ' on' : ''}`} aria-pressed={dueOn === value && !showDate} onClick={() => { setDueOn(value); setShowDate(false) }}>
+                {label}
+              </button>
+            ))}
+            <button type="button" className={`chip pick${showDate ? ' on' : ''}`} aria-pressed={showDate} onClick={() => { setShowDate(true); if (!dueOn) setDueOn(offsetDate(0)) }}>
+              {showDate && dueOn ? shortDate(dueOn) : 'Pick date'}
+            </button>
+          </div>
+          {showDate && <input type="date" aria-label="Deadline date" value={dueOn} min={offsetDate(0)} onChange={(event) => setDueOn(event.target.value)} />}
+        </div>
 
         <div className="field">
           <span>Reminder visibility</span>
@@ -136,7 +163,7 @@ export default function TaskSheet({ onClose, onSaved }) {
 
         {error && <p className="error" role="alert">{error}</p>}
         <div className="save-bar">
-          <button className="save" disabled={saving || categoriesLoading || !category}>
+          <button className="save" disabled={saving || categoriesLoading || !category || !title.trim()}>
             {saving ? 'Saving…' : 'Save reminder'}
           </button>
         </div>

@@ -968,7 +968,7 @@ export default function Home({ user, inviteNotice }) {
             </section>
           )}
         </section>
-        {activeView === 'reminders' && <TasksPanel user={user} members={lookups.members} reloadToken={tasksReload} />}
+        {activeView === 'reminders' && <TasksPanel user={user} members={lookups.members} reloadToken={tasksReload} onAdd={() => setTaskAddOpen(true)} />}
       </main>
 
       {addChoiceOpen && (
