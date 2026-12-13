@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import AddExpenseSheet from './AddExpenseSheet.jsx'
 import GoalsSheet from './GoalsSheet.jsx'
-import { createMemberInvite, deleteExpense, getExpenses, getGoals, getLookups, getMemberInvites, revokeMemberInvite } from './db.js'
+import { createMemberInvite, deleteExpense, getExpenses, getGoals, getLookups, getMemberInvites, removeMemberConnection, revokeMemberInvite } from './db.js'
 
 const fmt = (n) => {
   const value = Number(n)
@@ -121,6 +121,7 @@ export default function Home({ user, inviteNotice }) {
   const [inviteToken, setInviteToken] = useState('')
   const [inviteRows, setInviteRows] = useState([])
   const [inviteMessage, setInviteMessage] = useState('')
+  const [removingMemberId, setRemovingMemberId] = useState('')
   const [lookups, setLookups] = useState({ categories: [], banks: [], members: [] })
   const [expenses, setExpenses] = useState([])
   const [goals, setGoals] = useState([])
@@ -449,6 +450,33 @@ export default function Home({ user, inviteNotice }) {
       setInviteMessage(e.message || 'Could not revoke invite')
     } finally {
       setInviteLoading(false)
+    }
+  }
+
+  async function removeMember(member) {
+    if (!window.confirm(`Stop sharing expenses with ${member.name}? Neither of you will be able to see the other's shared expenses or add expenses for one another. Existing expenses will not be deleted.`)) return
+    setRemovingMemberId(member.id)
+    setInviteMessage('')
+    try {
+      await removeMemberConnection(member.id)
+      setLookups((current) => ({
+        ...current,
+        members: current.members.filter((person) => person.id !== member.id),
+      }))
+      const keepOwnExpense = (expense) =>
+        expense.created_by === user.id ||
+        expense.paid_by === user.id ||
+        (expense.created_by !== member.id && expense.paid_by !== member.id)
+      setExpenses((current) => current.filter(keepOwnExpense))
+      setHistory((current) => current.filter(keepOwnExpense))
+      setGoals((current) => current.filter((goal) => goal.created_by !== member.id))
+      setPaidByFilter((current) => current.filter((id) => id !== member.id))
+      await refresh()
+      setInviteMessage(`Sharing stopped with ${member.name}. Existing expenses were not deleted.`)
+    } catch (e) {
+      setInviteMessage(e.message || 'Could not remove member')
+    } finally {
+      setRemovingMemberId('')
     }
   }
 
@@ -1007,20 +1035,40 @@ export default function Home({ user, inviteNotice }) {
               <button type="button" className="x" onClick={() => setInviteOpen(false)} aria-label="Close">×</button>
             </div>
             <p className="muted">Share a link with one person. Once accepted, you’ll both see each other’s expenses and can add expenses for one another.</p>
+            {lookups.members.some((member) => member.id !== user.id) && (
+              <section aria-labelledby="connected-members-title">
+                <h3 id="connected-members-title">People you share with</h3>
+                <ul className="invite-list">
+                  {lookups.members.filter((member) => member.id !== user.id).map((member) => (
+                    <li className="invite-row" key={member.id}>
+                      <span>{member.name}</span>
+                      <button
+                        type="button"
+                        className="mini danger-btn"
+                        disabled={inviteLoading || Boolean(removingMemberId)}
+                        onClick={() => removeMember(member)}
+                      >
+                        {removingMemberId === member.id ? 'Removing…' : 'Remove'}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
             <input aria-label="Signup invite link" value={inviteLoading ? 'Creating invite…' : inviteLink} readOnly onFocus={(e) => e.target.select()} />
             <div className="invite-actions">
-              {typeof navigator.share === 'function' && <button type="button" className="mini" disabled={!inviteLink} onClick={shareInvite}>Share invite</button>}
-              <button type="button" className="mini ghost" disabled={!inviteLink} onClick={copyInvite}>Copy link</button>
+              {typeof navigator.share === 'function' && <button type="button" className="mini" disabled={!inviteLink || Boolean(removingMemberId)} onClick={shareInvite}>Share invite</button>}
+              <button type="button" className="mini ghost" disabled={!inviteLink || Boolean(removingMemberId)} onClick={copyInvite}>Copy link</button>
             </div>
-            <button type="button" className="mini ghost" disabled={inviteLoading} onClick={createInvite}>Create another invite link</button>
+            <button type="button" className="mini ghost" disabled={inviteLoading || Boolean(removingMemberId)} onClick={createInvite}>Create another invite link</button>
             {inviteRows.length > 0 && (
               <ul className="invite-list" aria-label="Active invite links">
                 {inviteRows.map((invite) => (
                   <li className="invite-row" key={invite.token}>
                     <small>Expires {new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium' }).format(new Date(invite.expires_at))}</small>
                     <div className="invite-actions">
-                      <button type="button" className="mini ghost" disabled={inviteLoading || invite.token === inviteToken} onClick={() => selectInvite(invite.token)}>Use link</button>
-                      <button type="button" className="mini danger-btn" disabled={inviteLoading} onClick={() => revokeInvite(invite.token)}>Revoke</button>
+                      <button type="button" className="mini ghost" disabled={inviteLoading || Boolean(removingMemberId) || invite.token === inviteToken} onClick={() => selectInvite(invite.token)}>Use link</button>
+                      <button type="button" className="mini danger-btn" disabled={inviteLoading || Boolean(removingMemberId)} onClick={() => revokeInvite(invite.token)}>Revoke</button>
                     </div>
                   </li>
                 ))}

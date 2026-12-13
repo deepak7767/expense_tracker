@@ -34,6 +34,11 @@ export async function revokeMemberInvite(token) {
   if (error) throw error
 }
 
+export async function removeMemberConnection(memberId) {
+  const { error } = await supabase.rpc('remove_member_connection', { target_member: memberId })
+  if (error) throw error
+}
+
 export async function acceptMemberInvite(token) {
   const { error } = await supabase.rpc('accept_member_invite', { invite_token: token })
   if (error) throw error

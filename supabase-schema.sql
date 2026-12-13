@@ -255,6 +255,26 @@ end $$;
 revoke all on function public.revoke_member_invite(uuid) from public, anon;
 grant execute on function public.revoke_member_invite(uuid) to authenticated;
 
+create or replace function public.remove_member_connection(target_member uuid) returns void
+language plpgsql security definer set search_path = public, pg_temp as $$
+begin
+  if auth.uid() is null then
+    raise exception 'Sign in before removing a member';
+  end if;
+  if target_member is null or target_member = auth.uid() then
+    raise exception 'Select another member';
+  end if;
+
+  delete from public.member_connections
+  where member_one = least(auth.uid(), target_member)
+    and member_two = greatest(auth.uid(), target_member);
+  if not found then
+    raise exception 'Member connection not found';
+  end if;
+end $$;
+revoke all on function public.remove_member_connection(uuid) from public, anon;
+grant execute on function public.remove_member_connection(uuid) to authenticated;
+
 -- 4) Row Level Security: signed-in users see only themselves and direct invite connections.
 alter table categories enable row level security;
 alter table banks      enable row level security;
