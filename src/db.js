@@ -116,3 +116,34 @@ export async function deleteGoal(id) {
   const { error } = await supabase.from('goals').delete().eq('id', id)
   if (error) throw error
 }
+
+export async function getTaskCategories() {
+  const { data, error } = await supabase.from('task_categories').select('id,name').order('name')
+  if (error) throw error
+  return data
+}
+
+export async function addTask(task) {
+  const { data, error } = await supabase.from('tasks').insert(task).select().single()
+  if (error) throw error
+  return data
+}
+
+export async function getTasks() {
+  const { data, error } = await supabase.from('tasks').select('*')
+    .order('due_on', { ascending: true, nullsFirst: false })
+    .order('created_at', { ascending: false })
+  if (error) throw error
+  return data
+}
+
+export async function updateTask(id, values) {
+  const { data, error } = await supabase.from('tasks').update(values).eq('id', id).select().single()
+  if (error) throw error
+  return data
+}
+
+export async function deleteTask(id) {
+  const { error } = await supabase.from('tasks').delete().eq('id', id)
+  if (error) throw error
+}

@@ -1,7 +1,7 @@
 # Shared Expenses
 
 - `index.html`      your login page (unchanged)
-- `dashboard.html`  React app: home, spending dashboards with category/member/date filters, goals + Add expense button
+- `dashboard.html`  React app: expense dashboards, shared reminders, goals and transaction history
 - `supabase-schema.sql`  database setup (run once in Supabase)
 
 ## Run locally
@@ -10,10 +10,10 @@
 
 ## Supabase next steps (project: vgiagguruiaycymxvnib)
 1. Run the schema: Dashboard > SQL Editor > New query > paste `supabase-schema.sql` > Run.
-   Creates categories, banks, members, expenses, goals, invite connections, the sign-up trigger,
-   access rules and starter data.
-2. Check it worked: Table Editor shows the categories, banks, members, expenses, goals,
-   member_connections and member_invites tables. `members` has a row per existing user.
+   Creates categories, banks, members, expenses, goals, task categories and reminders, invite connections,
+   the sign-up trigger, access rules and starter data.
+2. Check it worked: Table Editor shows categories, banks, members, expenses, goals, task_categories,
+   tasks, member_connections and member_invites tables. `members` has a row per existing user.
 3. Authentication > URL Configuration:
    - Site URL: your deployed URL (or http://localhost:5173 while testing)
    - Redirect URLs: add http://localhost:5173/** and your deployed URL/**
@@ -28,7 +28,8 @@
    payer, then are shared with a connected person according to the new access rules.
 8. To invite someone, select "Invite member" in the dashboard and share the link. The first
    signed-in person to accept it becomes connected to you. You can each see your own expenses and
-   those of people directly connected by an accepted invite, and add expenses for one another.
+   shared reminders, as well as those of people directly connected by an accepted invite, and add
+   expenses for one another.
    Connections are not transitive: your invitee's invitees are not visible to you. Unaccepted
    invite links expire after 7 days, can be revoked from the invite dialog, and are limited to
    5 creations per user every 24 hours. The invite dialog also lets you remove a connected person;
@@ -37,10 +38,13 @@
 9. Invited users must sign up while Supabase allows new users. After they accept the invite, refresh
    the Paid by list to select them. The link can be used by only one account.
 10. Test: sign in > Add expense > Save > check Table Editor > expenses.
-11. Set monthly spending limits with Goals beside Add expense. Goals can cover all monthly expenses
+11. Use the bottom Expenses and Reminders navigation to switch modules. The + button offers Add
+   expense or Add reminder. Reminders can be personal or visible to all directly connected members,
+   have an optional deadline and category, and can be marked complete. Add reminder categories as needed.
+12. Set monthly spending limits with Goals in the Spent this month section. Goals can cover all monthly expenses
    or a category, and can be personal or shared with directly connected members. Connected members
    can edit shared goals; only the owner can edit personal goals or delete goals.
-12. Deploy to GitHub Pages: push to `main`, then set Settings > Pages > Build and deployment >
+13. Deploy to GitHub Pages: push to `main`, then set Settings > Pages > Build and deployment >
    Source to "GitHub Actions". The workflow builds the app and deploys `dist/` on every push.
    For Netlify, Vercel or Cloudflare Pages, run `npm run build` and deploy `dist/`.
 

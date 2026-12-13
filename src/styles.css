@@ -26,7 +26,10 @@ body { min-height:100vh; min-height:100dvh; margin:0; background:var(--bg); colo
 .streak-icon.lit { color:var(--warm) }
 .pill { font-size:.75rem; padding:3px 10px; border-radius:99px; background:var(--line); color:var(--muted) }
 .content { padding:8px 16px calc(120px + env(safe-area-inset-bottom)); display:grid; grid-template-columns:minmax(0,1fr); gap:16px }
-.bottom-actions { position:fixed; z-index:5; left:50%; bottom:0; transform:translateX(-50%); width:min(100%,520px); display:flex; align-items:center; justify-content:center; gap:12px; padding:12px 16px calc(14px + env(safe-area-inset-bottom)); background:color-mix(in srgb,var(--bg) 86%,transparent); -webkit-backdrop-filter:blur(14px); backdrop-filter:blur(14px); border-top:1px solid var(--line) }
+.bottom-actions { position:fixed; z-index:5; left:50%; bottom:0; transform:translateX(-50%); width:min(100%,520px); display:flex; align-items:center; justify-content:space-between; gap:8px; padding:8px 16px calc(10px + env(safe-area-inset-bottom)); background:color-mix(in srgb,var(--bg) 86%,transparent); -webkit-backdrop-filter:blur(14px); backdrop-filter:blur(14px); border-top:1px solid var(--line) }
+.bottom-nav-button { display:grid; flex:1; justify-items:center; align-content:center; gap:3px; min-width:0; min-height:58px; padding:4px; border:0; border-radius:12px; background:transparent; color:var(--muted); font:inherit; font-size:.72rem; font-weight:600; cursor:pointer }
+.bottom-nav-button svg { width:21px; height:21px }
+.bottom-nav-button.active { color:var(--brand) }
 .add-btn { display:flex; align-items:center; justify-content:center; width:64px; height:64px; padding:0; border:0; border-radius:50%; background:var(--brand); color:var(--brand-ink); font-size:2rem; font-weight:500; box-shadow:0 4px 14px rgba(0,0,0,.24); cursor:pointer }
 .add-btn .plus { line-height:1 }
 .add-btn:active { transform:scale(.96) }
@@ -149,6 +152,32 @@ input.big { font-size:1.6rem; font-weight:600 }
 .history-details small { color:var(--muted) }
 .history-actions { display:flex; flex:none; gap:6px }
 .history-groups { display:grid; gap:18px }
+.add-choice { gap:12px }
+.add-choice-option { display:flex; align-items:center; gap:12px; min-height:64px; padding:10px 12px; border:1px solid var(--line); border-radius:14px; background:var(--bg); color:var(--ink); text-align:left; font:inherit; cursor:pointer }
+.add-choice-option > span:nth-child(2) { display:grid; flex:1; gap:2px }
+.add-choice-option small { color:var(--muted); font-size:.8rem }
+.add-choice-icon { display:grid; flex:none; width:40px; height:40px; place-items:center; border-radius:12px; background:var(--select-focus); color:var(--brand); font-size:1.15rem; font-weight:700 }
+.tasks-panel { display:grid; align-content:start; gap:14px }
+.tasks-heading { display:flex; align-items:center; justify-content:space-between; gap:12px }
+.tasks-heading h2 { margin:0; font-size:1.2rem }
+.tasks-heading p { margin:4px 0 0; font-size:.85rem }
+.task-filters { display:flex; gap:6px; padding:4px; border:1px solid var(--line); border-radius:12px; background:var(--card) }
+.task-filter { flex:1; min-height:38px; padding:0 8px; border:0; border-radius:9px; background:transparent; color:var(--muted); font:inherit; font-size:.82rem; cursor:pointer }
+.task-filter.selected { background:var(--brand); color:var(--brand-ink); font-weight:600 }
+.task-list { display:grid; gap:10px; margin:0; padding:0; list-style:none }
+.task-card { display:flex; align-items:flex-start; gap:10px; padding:14px 12px; border:1px solid var(--line); border-radius:14px; background:var(--card); box-shadow:var(--card-shadow) }
+.task-card.done .task-copy > strong { color:var(--muted); text-decoration:line-through }
+.task-check { display:grid; flex:none; width:26px; height:26px; place-items:center; margin-top:1px; padding:0; border:2px solid var(--line); border-radius:50%; background:transparent; color:var(--brand-ink); font-size:.9rem; font-weight:700; cursor:pointer }
+.task-check[aria-pressed="true"] { border-color:var(--brand); background:var(--brand) }
+.task-check:disabled { opacity:.5; cursor:wait }
+.task-copy { display:grid; flex:1; min-width:0; gap:6px }
+.task-copy > strong { overflow-wrap:anywhere; font-size:.95rem }
+.task-copy p { margin:0; color:var(--muted); font-size:.85rem; overflow-wrap:anywhere }
+.task-meta { display:flex; flex-wrap:wrap; gap:5px }
+.task-tag { padding:3px 8px; border-radius:99px; background:var(--bg); color:var(--muted); font-size:.72rem }
+.task-tag.overdue { background:rgba(180,35,24,.1); color:var(--danger); font-weight:600 }
+.task-creator { color:var(--muted); font-size:.75rem }
+.task-empty { display:grid; gap:8px; padding:20px; text-align:center }
 .history-group-head { display:flex; justify-content:space-between; padding-bottom:6px; color:var(--muted); font-size:.8rem; font-weight:600; font-variant-numeric:tabular-nums }
 .history-badge { display:inline-flex; align-items:center; justify-content:center; flex:none; width:40px; height:40px; border-radius:12px; font-weight:700 }
 .history-right { display:grid; justify-items:end; gap:6px; flex:none }
@@ -169,6 +198,7 @@ input.big { font-size:1.6rem; font-weight:600 }
 .invite-warning, .invite-message { font-size:.8rem; color:var(--muted) }
 .invite-message { padding:10px 12px; border-radius:12px; background:var(--select-focus); color:var(--brand); font-weight:600 }
 .dashboard { display:grid; grid-template-columns:minmax(0,1fr); gap:16px }
+.dashboard[hidden] { display:none }
 .dashboard-card-heading p { margin:4px 0 0; font-size:.85rem }
 .dashboard-filters { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px }
 .dashboard-filters .field { min-width:0 }
@@ -244,6 +274,8 @@ input.big { font-size:1.6rem; font-weight:600 }
 }
 
 .hero-card { display:grid; gap:6px; padding:20px 16px }
+.hero-actions { display:flex; gap:8px; margin-top:6px }
+.hero-actions .history-btn { flex:1; min-height:44px; padding:0 12px; border-radius:12px; box-shadow:none }
 .hero-label { color:var(--muted); font-size:.85rem }
 .hero-total { font-size:2.2rem; line-height:1.1; font-weight:700; letter-spacing:-.02em; font-variant-numeric:tabular-nums }
 .hero-meta { display:flex; flex-wrap:wrap; align-items:center; gap:4px 12px; font-size:.85rem }

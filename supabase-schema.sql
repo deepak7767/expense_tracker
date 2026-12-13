@@ -7,6 +7,12 @@ create table if not exists categories (
   name text not null unique,
   created_at timestamptz default now()
 );
+create table if not exists task_categories (
+  id uuid primary key default gen_random_uuid(),
+  name text not null unique,
+  created_at timestamptz not null default now(),
+  check (name = btrim(name) and char_length(name) between 1 and 80)
+);
 create table if not exists banks (
   id uuid primary key default gen_random_uuid(),
   name text not null unique,
@@ -80,6 +86,24 @@ create index if not exists goals_created_by_idx on goals (created_by);
 alter table goals enable row level security;
 grant select, insert, update, delete on public.goals to authenticated;
 
+-- 2b) Personal and shared reminders ---------------------------------------
+create table if not exists tasks (
+  id uuid primary key default gen_random_uuid(),
+  title text not null check (title = btrim(title) and char_length(title) between 1 and 160),
+  description text,
+  category_id uuid not null references task_categories(id),
+  due_on date,
+  visibility text not null default 'personal' check (visibility in ('personal', 'shared')),
+  is_done boolean not null default false,
+  created_by uuid not null default auth.uid() references members(id) on delete cascade,
+  created_at timestamptz not null default now()
+);
+create index if not exists tasks_due_on_idx on tasks (due_on asc);
+create index if not exists tasks_created_by_idx on tasks (created_by);
+alter table tasks enable row level security;
+grant select, insert, update, delete on public.tasks to authenticated;
+grant select, insert on public.task_categories to authenticated;
+
 -- 3) Auto-create a member row when someone signs up (email or Google) -------
 create or replace function public.handle_new_user() returns trigger
 language plpgsql security definer set search_path = public as $$
@@ -140,6 +164,47 @@ create policy "goals update own" on goals for update to authenticated
 drop policy if exists "goals delete own" on goals;
 create policy "goals delete own" on goals for delete to authenticated
   using (created_by = auth.uid());
+
+drop policy if exists "task categories read" on task_categories;
+create policy "task categories read" on task_categories for select to authenticated using (true);
+drop policy if exists "task categories insert" on task_categories;
+create policy "task categories insert" on task_categories for insert to authenticated
+  with check (name = btrim(name) and char_length(name) between 1 and 80);
+
+drop policy if exists "tasks read own and shared" on tasks;
+create policy "tasks read own and shared" on tasks for select to authenticated
+  using (
+    created_by = auth.uid()
+    or (visibility = 'shared' and public.can_access_member(created_by))
+  );
+drop policy if exists "tasks create own" on tasks;
+create policy "tasks create own" on tasks for insert to authenticated
+  with check (created_by = auth.uid());
+drop policy if exists "tasks update own and shared" on tasks;
+create policy "tasks update own and shared" on tasks for update to authenticated
+  using (
+    created_by = auth.uid()
+    or (visibility = 'shared' and public.can_access_member(created_by))
+  )
+  with check (
+    created_by = auth.uid()
+    or (visibility = 'shared' and public.can_access_member(created_by))
+  );
+drop policy if exists "tasks delete own" on tasks;
+create policy "tasks delete own" on tasks for delete to authenticated
+  using (created_by = auth.uid());
+
+create or replace function public.prevent_task_owner_change() returns trigger
+language plpgsql set search_path = public, pg_temp as $$
+begin
+  if new.created_by is distinct from old.created_by then
+    raise exception 'Reminder owner cannot be changed';
+  end if;
+  return new;
+end $$;
+drop trigger if exists prevent_task_owner_change on tasks;
+create trigger prevent_task_owner_change before update of created_by on tasks
+  for each row execute function public.prevent_task_owner_change();
 
 create or replace function public.prevent_goal_owner_change() returns trigger
 language plpgsql set search_path = public, pg_temp as $$
@@ -277,6 +342,7 @@ grant execute on function public.remove_member_connection(uuid) to authenticated
 
 -- 4) Row Level Security: signed-in users see only themselves and direct invite connections.
 alter table categories enable row level security;
+alter table task_categories enable row level security;
 alter table banks      enable row level security;
 alter table members    enable row level security;
 alter table expenses   enable row level security;
@@ -332,4 +398,5 @@ create policy "invites create own" on member_invites for insert to authenticated
 
 -- 5) Starter data (edit freely) ---------------------------------------------
 insert into categories (name) values ('Groceries'),('Rent'),('Salaries'),('Food'),('Transport'),('Shopping') on conflict do nothing;
+insert into task_categories (name) values ('Household'),('Job'),('Others') on conflict do nothing;
 insert into banks (name) values ('HDFC Debit'),('SBI Debit'),('AXIS Debit'),('Cash'),('Kiwi Credit'),('Flipkart Axis'),('Scapia') on conflict do nothing;

@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import AddExpenseSheet from './AddExpenseSheet.jsx'
 import GoalsSheet from './GoalsSheet.jsx'
+import TaskSheet from './TaskSheet.jsx'
+import TasksPanel from './TasksPanel.jsx'
 import { createMemberInvite, deleteExpense, getExpenses, getGoals, getLookups, getMemberInvites, removeMemberConnection, revokeMemberInvite } from './db.js'
 
 const fmt = (n) => {
@@ -105,6 +107,10 @@ function Progress({ spent, target, label, pace }) {
 
 export default function Home({ user, inviteNotice }) {
   const [open, setOpen] = useState(false)
+  const [activeView, setActiveView] = useState('expenses')
+  const [addChoiceOpen, setAddChoiceOpen] = useState(false)
+  const [taskAddOpen, setTaskAddOpen] = useState(false)
+  const [tasksReload, setTasksReload] = useState(0)
   const [editingExpense, setEditingExpense] = useState(null)
   const [historyOpen, setHistoryOpen] = useState(false)
   const [goalsOpen, setGoalsOpen] = useState(false)
@@ -478,6 +484,7 @@ export default function Home({ user, inviteNotice }) {
       setGoals((current) => current.filter((goal) => goal.created_by !== member.id))
       setPaidByFilter((current) => current.filter((id) => id !== member.id))
       await refresh()
+      setTasksReload((current) => current + 1)
       setInviteMessage(`Sharing stopped with ${member.name}. Existing expenses were not deleted.`)
     } catch (e) {
       setInviteMessage(e.message || 'Could not remove member')
@@ -489,8 +496,8 @@ export default function Home({ user, inviteNotice }) {
   async function shareInvite() {
     try {
       await navigator.share({
-        title: 'Join my shared expenses',
-        text: 'Create an account to track shared expenses with me.',
+        title: 'Join my shared expenses and reminders',
+        text: 'Create an account to track shared expenses and reminders with me.',
         url: inviteLink,
       })
     } catch (e) {
@@ -513,7 +520,7 @@ export default function Home({ user, inviteNotice }) {
         <div className="topbar-title">
           <span className="eyebrow">Spendly</span>
           <h1>Hi, {firstName}</h1>
-          <span className="topbar-sub">{monthLabel}</span>
+          <span className="topbar-sub">{activeView === 'expenses' ? monthLabel : 'Personal and shared reminders'}</span>
         </div>
         <div className="top-actions">
           <button className="invite-btn" aria-label="People and invites" onClick={showInvite}>
@@ -535,30 +542,29 @@ export default function Home({ user, inviteNotice }) {
 
       <main className="content">
         <div className="bottom-actions">
-          <button className="history-btn" onClick={() => setGoalsOpen(true)}>
-            <svg className="action-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <circle cx="12" cy="12" r="8.5" />
-              <circle cx="12" cy="12" r="4.5" />
-              <circle cx="12" cy="12" r="1" />
+          <button type="button" className={`bottom-nav-button${activeView === 'expenses' ? ' active' : ''}`} aria-current={activeView === 'expenses' ? 'page' : undefined} onClick={() => setActiveView('expenses')}>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <rect x="3" y="5" width="18" height="14" rx="2" />
+              <path d="M3 10h18M16 15h2" />
             </svg>
-            <span>Goals</span>
+            <span>Expenses</span>
           </button>
-          <button className="add-btn" aria-label="Add expense" title="Add expense" onClick={() => setOpen(true)}>
+          <button type="button" className="add-btn" aria-label="Add" title="Add expense or reminder" onClick={() => setAddChoiceOpen(true)}>
             <span className="plus" aria-hidden="true">+</span>
           </button>
-          <button className="history-btn" onClick={showHistory}>
-            <svg className="action-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <circle cx="12" cy="12" r="9" />
-              <path d="M12 7v5l3 2" />
+          <button type="button" className={`bottom-nav-button${activeView === 'reminders' ? ' active' : ''}`} aria-current={activeView === 'reminders' ? 'page' : undefined} onClick={() => setActiveView('reminders')}>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <rect x="4" y="5" width="16" height="16" rx="2" />
+              <path d="M8 3v4M16 3v4M8 11h8M8 15h5" />
             </svg>
-            <span>History</span>
+            <span>Reminders</span>
           </button>
         </div>
 
-        {inviteNotice && <p className={inviteNotice.startsWith('Invite accepted') ? 'invite-message' : 'error'} role="status">{inviteNotice}</p>}
-        {error && <p className="error">{error}</p>}
+        {activeView === 'expenses' && inviteNotice && <p className={inviteNotice.startsWith('Invite accepted') ? 'invite-message' : 'error'} role="status">{inviteNotice}</p>}
+        {activeView === 'expenses' && error && <p className="error">{error}</p>}
 
-        <section className={`dashboard${loading ? ' is-loading' : ''}`}>
+        <section className={`dashboard${loading ? ' is-loading' : ''}`} hidden={activeView !== 'expenses'}>
           <section className="card hero-card">
             <span className="hero-label">{period === 'month' ? 'Spent this month' : `${dateLabel(startDate)} – ${dateLabel(endDate)}`}</span>
             <strong className="hero-total">{fmt(periodTotal)}</strong>
@@ -573,6 +579,23 @@ export default function Home({ user, inviteNotice }) {
             {heroGoal && (
               <Progress spent={goalSpent(heroGoal)} target={Number(heroGoal.amount)} label={`Monthly goal · ${goalLabel(heroGoal)}`} pace={paceFraction} />
             )}
+            <div className="hero-actions">
+              <button className="history-btn" onClick={() => setGoalsOpen(true)}>
+                <svg className="action-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <circle cx="12" cy="12" r="8.5" />
+                  <circle cx="12" cy="12" r="4.5" />
+                  <circle cx="12" cy="12" r="1" />
+                </svg>
+                <span>Goals</span>
+              </button>
+              <button className="history-btn" onClick={showHistory}>
+                <svg className="action-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <circle cx="12" cy="12" r="9" />
+                  <path d="M12 7v5l3 2" />
+                </svg>
+                <span>History</span>
+              </button>
+            </div>
           </section>
           <div className="skeleton sk-lg" aria-hidden="true" />
           <div className="skeleton sk-md" aria-hidden="true" />
@@ -945,7 +968,30 @@ export default function Home({ user, inviteNotice }) {
             </section>
           )}
         </section>
+        {activeView === 'reminders' && <TasksPanel user={user} members={lookups.members} reloadToken={tasksReload} />}
       </main>
+
+      {addChoiceOpen && (
+        <div className="backdrop" onClick={() => setAddChoiceOpen(false)}>
+          <section className="sheet add-choice" role="dialog" aria-modal="true" aria-labelledby="add-choice-title" onClick={(event) => event.stopPropagation()}>
+            <div className="grab" aria-hidden="true" />
+            <div className="sheet-head">
+              <h2 id="add-choice-title">What would you like to add?</h2>
+              <button type="button" className="x" onClick={() => setAddChoiceOpen(false)} aria-label="Close">×</button>
+            </div>
+            <button type="button" className="add-choice-option" onClick={() => { setAddChoiceOpen(false); setActiveView('expenses'); setOpen(true) }}>
+              <span className="add-choice-icon" aria-hidden="true">₹</span>
+              <span><strong>Add expense</strong><small>Record a payment</small></span>
+              <span aria-hidden="true">›</span>
+            </button>
+            <button type="button" className="add-choice-option" onClick={() => { setAddChoiceOpen(false); setActiveView('reminders'); setTaskAddOpen(true) }}>
+              <span className="add-choice-icon" aria-hidden="true">✓</span>
+              <span><strong>Add reminder</strong><small>Create a personal or shared task</small></span>
+              <span aria-hidden="true">›</span>
+            </button>
+          </section>
+        </div>
+      )}
 
       {(open || editingExpense) && (
         <AddExpenseSheet
@@ -963,6 +1009,17 @@ export default function Home({ user, inviteNotice }) {
             refresh()
             setTimeout(() => setToast(''), 2200)
             if (historyOpen) showHistory()
+          }}
+        />
+      )}
+      {taskAddOpen && (
+        <TaskSheet
+          onClose={() => setTaskAddOpen(false)}
+          onSaved={() => {
+            setTaskAddOpen(false)
+            setTasksReload((current) => current + 1)
+            setToast('Reminder added')
+            setTimeout(() => setToast(''), 2200)
           }}
         />
       )}
@@ -1047,7 +1104,7 @@ export default function Home({ user, inviteNotice }) {
             <section className="people-section" aria-labelledby="connected-members-title">
               <h3 id="connected-members-title">Sharing with</h3>
               {lookups.members.filter((member) => member.id !== user.id).length === 0 ? (
-                <p className="muted people-empty">Not sharing with anyone yet. Invite someone below to track expenses together.</p>
+                <p className="muted people-empty">Not sharing with anyone yet. Invite someone below to track expenses and reminders together.</p>
               ) : (
                 <ul className="people-list">
                   {lookups.members.filter((member) => member.id !== user.id).map((member) => (
@@ -1056,7 +1113,7 @@ export default function Home({ user, inviteNotice }) {
                         <span className="avatar person-avatar" aria-hidden="true">{initials(member.name)}</span>
                         <div className="person-text">
                           <strong>{member.name}</strong>
-                          <small>Sees shared expenses</small>
+                          <small>Sees shared expenses and reminders</small>
                         </div>
                         {confirmRemoveId !== member.id && (
                           <button
@@ -1071,7 +1128,7 @@ export default function Home({ user, inviteNotice }) {
                       </div>
                       {confirmRemoveId === member.id && (
                         <div className="confirm-box" role="alertdialog" aria-label={`Stop sharing with ${member.name}`}>
-                          <p>Stop sharing with {member.name}? You won’t see each other’s shared expenses or add expenses for one another. Existing expenses are kept.</p>
+                          <p>Stop sharing with {member.name}? You won’t see each other’s shared expenses or reminders, or add expenses for one another. Existing expenses and reminders are kept.</p>
                           <div className="invite-actions">
                             <button type="button" className="mini ghost" onClick={() => setConfirmRemoveId('')}>Cancel</button>
                             <button type="button" className="mini danger-btn" disabled={Boolean(removingMemberId)} onClick={() => removeMember(member)}>Stop sharing</button>
@@ -1086,7 +1143,7 @@ export default function Home({ user, inviteNotice }) {
 
             <section className="people-section" aria-labelledby="invite-someone-title">
               <h3 id="invite-someone-title">Invite someone</h3>
-              <p className="muted">Share a link with one person. Once they accept, you’ll both see each other’s expenses and can add expenses for one another.</p>
+              <p className="muted">Share a link with one person. Once they accept, you’ll both see each other’s expenses and shared reminders, and can add expenses for one another.</p>
               <div className="link-box">
                 <input aria-label="Signup invite link" value={inviteLoading ? 'Creating invite…' : inviteLink} readOnly onFocus={(e) => e.target.select()} />
                 <button type="button" className="copy-btn" aria-label="Copy invite link" disabled={!inviteLink || Boolean(removingMemberId)} onClick={copyInvite}>

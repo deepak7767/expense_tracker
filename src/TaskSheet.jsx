@@ -1,0 +1,146 @@
+import { useEffect, useState } from 'react'
+import { addLookup, addTask, getTaskCategories } from './db.js'
+
+export default function TaskSheet({ onClose, onSaved }) {
+  const [title, setTitle] = useState('')
+  const [description, setDescription] = useState('')
+  const [dueOn, setDueOn] = useState('')
+  const [category, setCategory] = useState('')
+  const [visibility, setVisibility] = useState('personal')
+  const [categories, setCategories] = useState([])
+  const [categoriesLoading, setCategoriesLoading] = useState(true)
+  const [categoryDraft, setCategoryDraft] = useState('')
+  const [addingCategory, setAddingCategory] = useState(false)
+  const [savingCategory, setSavingCategory] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    let active = true
+    getTaskCategories()
+      .then((rows) => {
+        if (!active) return
+        setCategories(rows)
+        if (rows.length) setCategory(rows[0].id)
+      })
+      .catch((e) => {
+        if (active) setError(e.message || 'Could not load reminder categories')
+      })
+      .finally(() => {
+        if (active) setCategoriesLoading(false)
+      })
+    return () => { active = false }
+  }, [])
+
+  async function saveCategory() {
+    const name = categoryDraft.trim()
+    if (!name) return
+    setSavingCategory(true)
+    setError('')
+    try {
+      const row = await addLookup('task_categories', name)
+      setCategories((current) => current.some((item) => item.id === row.id) ? current : [...current, row].sort((a, b) => a.name.localeCompare(b.name)))
+      setCategory(row.id)
+      setCategoryDraft('')
+      setAddingCategory(false)
+    } catch (e) {
+      setError(e.message || 'Could not add category')
+    } finally {
+      setSavingCategory(false)
+    }
+  }
+
+  async function submit(event) {
+    event.preventDefault()
+    const cleanTitle = title.trim()
+    if (!cleanTitle) {
+      setError('Enter a reminder')
+      return
+    }
+    if (!category) {
+      setError('Choose a category')
+      return
+    }
+    setSaving(true)
+    setError('')
+    try {
+      await addTask({
+        title: cleanTitle,
+        description: description.trim() || null,
+        category_id: category,
+        due_on: dueOn || null,
+        visibility,
+      })
+      onSaved()
+    } catch (e) {
+      setError(e.message || 'Could not save reminder')
+      setSaving(false)
+    }
+  }
+
+  return (
+    <div className="backdrop edit-backdrop" onClick={onClose}>
+      <form className="sheet" onClick={(event) => event.stopPropagation()} onSubmit={submit}>
+        <div className="grab" aria-hidden="true" />
+        <div className="sheet-head">
+          <h2>Add reminder</h2>
+          <button type="button" className="x" onClick={onClose} aria-label="Close">×</button>
+        </div>
+
+        <label className="field">
+          <span>Reminder</span>
+          <input autoFocus value={title} maxLength={160} onChange={(event) => setTitle(event.target.value)} placeholder="What needs to be done?" required />
+        </label>
+
+        <div className="field">
+          <span>Category</span>
+          {categoriesLoading ? (
+            <p className="muted">Loading categories…</p>
+          ) : (
+            <div className="chips" role="group" aria-label="Reminder category">
+              {categories.map((item) => (
+                <button type="button" key={item.id} className={`chip pick${category === item.id ? ' on' : ''}`} aria-pressed={category === item.id} onClick={() => setCategory(item.id)}>
+                  {item.name}
+                </button>
+              ))}
+              <button type="button" className="chip pick add-chip" onClick={() => setAddingCategory(true)}>+ New</button>
+            </div>
+          )}
+          {addingCategory && (
+            <div className="inline">
+              <input autoFocus value={categoryDraft} maxLength={80} onChange={(event) => setCategoryDraft(event.target.value)} placeholder="New category" onKeyDown={(event) => event.key === 'Enter' && (event.preventDefault(), saveCategory())} />
+              <button type="button" className="mini" disabled={savingCategory || !categoryDraft.trim()} onClick={saveCategory}>Save</button>
+              <button type="button" className="mini ghost" disabled={savingCategory} onClick={() => { setAddingCategory(false); setCategoryDraft('') }}>Cancel</button>
+            </div>
+          )}
+        </div>
+
+        <label className="field">
+          <span>Deadline (optional)</span>
+          <input type="date" value={dueOn} onChange={(event) => setDueOn(event.target.value)} />
+        </label>
+
+        <div className="field">
+          <span>Reminder visibility</span>
+          <div className="segmented" role="group" aria-label="Reminder visibility">
+            <button type="button" className={visibility === 'personal' ? 'on' : ''} aria-pressed={visibility === 'personal'} onClick={() => setVisibility('personal')}>Personal</button>
+            <button type="button" className={visibility === 'shared' ? 'on' : ''} aria-pressed={visibility === 'shared'} onClick={() => setVisibility('shared')}>Shared</button>
+          </div>
+          <small className="muted">{visibility === 'shared' ? 'Visible to all your connected people.' : 'Only visible to you.'}</small>
+        </div>
+
+        <label className="field">
+          <span>Notes (optional)</span>
+          <input value={description} maxLength={500} onChange={(event) => setDescription(event.target.value)} placeholder="Add a few details" />
+        </label>
+
+        {error && <p className="error" role="alert">{error}</p>}
+        <div className="save-bar">
+          <button className="save" disabled={saving || categoriesLoading || !category}>
+            {saving ? 'Saving…' : 'Save reminder'}
+          </button>
+        </div>
+      </form>
+    </div>
+  )
+}
