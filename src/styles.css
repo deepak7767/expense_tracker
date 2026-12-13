@@ -301,8 +301,11 @@ input.big { font-size:1.6rem; font-weight:600 }
 }
 
 .hero-card { display:grid; gap:6px; padding:20px 16px }
-.hero-actions { display:flex; gap:8px; margin-top:6px }
-.hero-actions .history-btn { flex:1; min-height:44px; padding:0 12px; border-radius:12px; box-shadow:none }
+.hero-top { display:flex; align-items:center; justify-content:space-between; gap:12px }
+.hero-main { display:grid; gap:6px; min-width:0 }
+.hero-actions { display:grid; flex:none; gap:8px }
+.hero-actions .history-btn { min-height:38px; padding:0 14px; gap:6px; border-radius:99px; background:var(--bg); font-size:.85rem; box-shadow:none }
+.hero-actions .action-icon { width:16px; height:16px }
 .hero-label { color:var(--muted); font-size:.85rem }
 .hero-total { font-size:2.2rem; line-height:1.1; font-weight:700; letter-spacing:-.02em; font-variant-numeric:tabular-nums }
 .hero-meta { display:flex; flex-wrap:wrap; align-items:center; gap:4px 12px; font-size:.85rem }

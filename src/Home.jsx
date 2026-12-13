@@ -566,36 +566,40 @@ export default function Home({ user, inviteNotice }) {
 
         <section className={`dashboard${loading ? ' is-loading' : ''}`} hidden={activeView !== 'expenses'}>
           <section className="card hero-card">
-            <span className="hero-label">{period === 'month' ? 'Spent this month' : `${dateLabel(startDate)} – ${dateLabel(endDate)}`}</span>
-            <strong className="hero-total">{fmt(periodTotal)}</strong>
-            <div className="hero-meta">
-              {monthDelta !== null && (
-                <span className={`delta ${monthDelta > 0 ? 'up' : 'down'}`}>
-                  {monthDelta > 0 ? '▲' : monthDelta < 0 ? '▼' : '•'} {Math.abs(monthDelta)}% {compareLabel}
-                </span>
-              )}
-              <span className="muted">{filteredExpenses.length} {filteredExpenses.length === 1 ? 'transaction' : 'transactions'}</span>
+            <div className="hero-top">
+              <div className="hero-main">
+              <span className="hero-label">{period === 'month' ? 'Spent this month' : `${dateLabel(startDate)} – ${dateLabel(endDate)}`}</span>
+              <strong className="hero-total">{fmt(periodTotal)}</strong>
+              <div className="hero-meta">
+                {monthDelta !== null && (
+                  <span className={`delta ${monthDelta > 0 ? 'up' : 'down'}`}>
+                    {monthDelta > 0 ? '▲' : monthDelta < 0 ? '▼' : '•'} {Math.abs(monthDelta)}% {compareLabel}
+                  </span>
+                )}
+                <span className="muted">{filteredExpenses.length} {filteredExpenses.length === 1 ? 'transaction' : 'transactions'}</span>
+              </div>
+              </div>
+              <div className="hero-actions">
+                <button className="history-btn" onClick={() => setGoalsOpen(true)}>
+                  <svg className="action-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <circle cx="12" cy="12" r="8.5" />
+                    <circle cx="12" cy="12" r="4.5" />
+                    <circle cx="12" cy="12" r="1" />
+                  </svg>
+                  <span>Goals</span>
+                </button>
+                <button className="history-btn" onClick={showHistory}>
+                  <svg className="action-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <circle cx="12" cy="12" r="9" />
+                    <path d="M12 7v5l3 2" />
+                  </svg>
+                  <span>History</span>
+                </button>
+              </div>
             </div>
             {heroGoal && (
               <Progress spent={goalSpent(heroGoal)} target={Number(heroGoal.amount)} label={`Monthly goal · ${goalLabel(heroGoal)}`} pace={paceFraction} />
             )}
-            <div className="hero-actions">
-              <button className="history-btn" onClick={() => setGoalsOpen(true)}>
-                <svg className="action-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <circle cx="12" cy="12" r="8.5" />
-                  <circle cx="12" cy="12" r="4.5" />
-                  <circle cx="12" cy="12" r="1" />
-                </svg>
-                <span>Goals</span>
-              </button>
-              <button className="history-btn" onClick={showHistory}>
-                <svg className="action-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <circle cx="12" cy="12" r="9" />
-                  <path d="M12 7v5l3 2" />
-                </svg>
-                <span>History</span>
-              </button>
-            </div>
           </section>
           <div className="skeleton sk-lg" aria-hidden="true" />
           <div className="skeleton sk-md" aria-hidden="true" />
