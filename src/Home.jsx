@@ -122,6 +122,9 @@ export default function Home({ user, inviteNotice }) {
   const [inviteRows, setInviteRows] = useState([])
   const [inviteMessage, setInviteMessage] = useState('')
   const [removingMemberId, setRemovingMemberId] = useState('')
+  const [confirmRemoveId, setConfirmRemoveId] = useState('')
+  const [confirmRevokeToken, setConfirmRevokeToken] = useState('')
+  const [showLinks, setShowLinks] = useState(false)
   const [lookups, setLookups] = useState({ categories: [], banks: [], members: [] })
   const [expenses, setExpenses] = useState([])
   const [goals, setGoals] = useState([])
@@ -373,6 +376,9 @@ export default function Home({ user, inviteNotice }) {
 
   async function showInvite() {
     setInviteOpen(true)
+    setConfirmRemoveId('')
+    setConfirmRevokeToken('')
+    setShowLinks(false)
     setInviteLoading(true)
     setInviteRows([])
     setInviteToken('')
@@ -432,7 +438,7 @@ export default function Home({ user, inviteNotice }) {
   }
 
   async function revokeInvite(token) {
-    if (!window.confirm('Revoke this invite link? Anyone who has it will no longer be able to accept it.')) return
+    setConfirmRevokeToken('')
     setInviteLoading(true)
     setInviteMessage('')
     try {
@@ -454,7 +460,7 @@ export default function Home({ user, inviteNotice }) {
   }
 
   async function removeMember(member) {
-    if (!window.confirm(`Stop sharing expenses with ${member.name}? Neither of you will be able to see the other's shared expenses or add expenses for one another. Existing expenses will not be deleted.`)) return
+    setConfirmRemoveId('')
     setRemovingMemberId(member.id)
     setInviteMessage('')
     try {
@@ -510,7 +516,7 @@ export default function Home({ user, inviteNotice }) {
           <span className="topbar-sub">{monthLabel}</span>
         </div>
         <div className="top-actions">
-          <button className="invite-btn" aria-label="Invite member" onClick={showInvite}>
+          <button className="invite-btn" aria-label="People and invites" onClick={showInvite}>
             <span aria-hidden="true">+</span>
             <svg className="invite-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
@@ -1030,52 +1036,113 @@ export default function Home({ user, inviteNotice }) {
       {inviteOpen && (
         <div className="backdrop" onClick={() => setInviteOpen(false)}>
           <section className="invite-dialog" role="dialog" aria-modal="true" aria-labelledby="invite-title" onClick={(e) => e.stopPropagation()}>
+            <div className="grab" aria-hidden="true" />
             <div className="sheet-head">
-              <h2 id="invite-title">Invite a member</h2>
+              <h2 id="invite-title">People</h2>
               <button type="button" className="x" onClick={() => setInviteOpen(false)} aria-label="Close">×</button>
             </div>
-            <p className="muted">Share a link with one person. Once accepted, you’ll both see each other’s expenses and can add expenses for one another.</p>
-            {lookups.members.some((member) => member.id !== user.id) && (
-              <section aria-labelledby="connected-members-title">
-                <h3 id="connected-members-title">People you share with</h3>
-                <ul className="invite-list">
+
+            {inviteMessage && <p className="invite-message" role="status">{inviteMessage}</p>}
+
+            <section className="people-section" aria-labelledby="connected-members-title">
+              <h3 id="connected-members-title">Sharing with</h3>
+              {lookups.members.filter((member) => member.id !== user.id).length === 0 ? (
+                <p className="muted people-empty">Not sharing with anyone yet. Invite someone below to track expenses together.</p>
+              ) : (
+                <ul className="people-list">
                   {lookups.members.filter((member) => member.id !== user.id).map((member) => (
-                    <li className="invite-row" key={member.id}>
-                      <span>{member.name}</span>
-                      <button
-                        type="button"
-                        className="mini danger-btn"
-                        disabled={inviteLoading || Boolean(removingMemberId)}
-                        onClick={() => removeMember(member)}
-                      >
-                        {removingMemberId === member.id ? 'Removing…' : 'Remove'}
-                      </button>
+                    <li className="person-row" key={member.id}>
+                      <div className="person-main">
+                        <span className="avatar person-avatar" aria-hidden="true">{initials(member.name)}</span>
+                        <div className="person-text">
+                          <strong>{member.name}</strong>
+                          <small>Sees shared expenses</small>
+                        </div>
+                        {confirmRemoveId !== member.id && (
+                          <button
+                            type="button"
+                            className="text-danger"
+                            disabled={inviteLoading || Boolean(removingMemberId)}
+                            onClick={() => setConfirmRemoveId(member.id)}
+                          >
+                            {removingMemberId === member.id ? 'Removing…' : 'Remove'}
+                          </button>
+                        )}
+                      </div>
+                      {confirmRemoveId === member.id && (
+                        <div className="confirm-box" role="alertdialog" aria-label={`Stop sharing with ${member.name}`}>
+                          <p>Stop sharing with {member.name}? You won’t see each other’s shared expenses or add expenses for one another. Existing expenses are kept.</p>
+                          <div className="invite-actions">
+                            <button type="button" className="mini ghost" onClick={() => setConfirmRemoveId('')}>Cancel</button>
+                            <button type="button" className="mini danger-btn" disabled={Boolean(removingMemberId)} onClick={() => removeMember(member)}>Stop sharing</button>
+                          </div>
+                        </div>
+                      )}
                     </li>
                   ))}
                 </ul>
-              </section>
-            )}
-            <input aria-label="Signup invite link" value={inviteLoading ? 'Creating invite…' : inviteLink} readOnly onFocus={(e) => e.target.select()} />
-            <div className="invite-actions">
-              {typeof navigator.share === 'function' && <button type="button" className="mini" disabled={!inviteLink || Boolean(removingMemberId)} onClick={shareInvite}>Share invite</button>}
-              <button type="button" className="mini ghost" disabled={!inviteLink || Boolean(removingMemberId)} onClick={copyInvite}>Copy link</button>
-            </div>
-            <button type="button" className="mini ghost" disabled={inviteLoading || Boolean(removingMemberId)} onClick={createInvite}>Create another invite link</button>
-            {inviteRows.length > 0 && (
-              <ul className="invite-list" aria-label="Active invite links">
-                {inviteRows.map((invite) => (
-                  <li className="invite-row" key={invite.token}>
-                    <small>Expires {new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium' }).format(new Date(invite.expires_at))}</small>
-                    <div className="invite-actions">
-                      <button type="button" className="mini ghost" disabled={inviteLoading || Boolean(removingMemberId) || invite.token === inviteToken} onClick={() => selectInvite(invite.token)}>Use link</button>
-                      <button type="button" className="mini danger-btn" disabled={inviteLoading || Boolean(removingMemberId)} onClick={() => revokeInvite(invite.token)}>Revoke</button>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            )}
-            <p className="invite-warning">Links expire after 7 days and can be revoked until accepted. You can create up to 5 links per 24 hours. Sign-ups must be enabled for new members.</p>
-            {inviteMessage && <p className="invite-message" role="status">{inviteMessage}</p>}
+              )}
+            </section>
+
+            <section className="people-section" aria-labelledby="invite-someone-title">
+              <h3 id="invite-someone-title">Invite someone</h3>
+              <p className="muted">Share a link with one person. Once they accept, you’ll both see each other’s expenses and can add expenses for one another.</p>
+              <div className="link-box">
+                <input aria-label="Signup invite link" value={inviteLoading ? 'Creating invite…' : inviteLink} readOnly onFocus={(e) => e.target.select()} />
+                <button type="button" className="copy-btn" aria-label="Copy invite link" disabled={!inviteLink || Boolean(removingMemberId)} onClick={copyInvite}>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <rect x="9" y="9" width="11" height="11" rx="2.5" />
+                    <path d="M5 15V6.5A2.5 2.5 0 0 1 7.5 4H15" />
+                  </svg>
+                </button>
+              </div>
+              <div className="invite-actions">
+                {typeof navigator.share === 'function' && <button type="button" className="mini" disabled={!inviteLink || Boolean(removingMemberId)} onClick={shareInvite}>Share invite</button>}
+                <button type="button" className={`mini${typeof navigator.share === 'function' ? ' ghost' : ''}`} disabled={!inviteLink || Boolean(removingMemberId)} onClick={copyInvite}>Copy link</button>
+              </div>
+
+              <button type="button" className="links-toggle" aria-expanded={showLinks} onClick={() => setShowLinks((value) => !value)}>
+                <span>Active links ({inviteRows.length})</span>
+                <svg className={showLinks ? 'open' : ''} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+              </button>
+              {showLinks && (
+                <div className="links-panel">
+                  {inviteRows.length > 0 && (
+                    <ul className="people-list" aria-label="Active invite links">
+                      {inviteRows.map((invite) => (
+                        <li className="link-row" key={invite.token}>
+                          <div className="link-row-main">
+                            <div className="person-text">
+                              <strong>{invite.token === inviteToken ? 'Link in use' : 'Invite link'}</strong>
+                              <small>Expires {new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium' }).format(new Date(invite.expires_at))}</small>
+                            </div>
+                            {confirmRevokeToken !== invite.token && (
+                              <div className="link-row-actions">
+                                {invite.token !== inviteToken && (
+                                  <button type="button" className="text-link" disabled={inviteLoading || Boolean(removingMemberId)} onClick={() => selectInvite(invite.token)}>Use</button>
+                                )}
+                                <button type="button" className="text-danger" disabled={inviteLoading || Boolean(removingMemberId)} onClick={() => setConfirmRevokeToken(invite.token)}>Revoke</button>
+                              </div>
+                            )}
+                          </div>
+                          {confirmRevokeToken === invite.token && (
+                            <div className="confirm-box" role="alertdialog" aria-label="Revoke invite link">
+                              <p>Revoke this link? Anyone who has it won’t be able to join with it.</p>
+                              <div className="invite-actions">
+                                <button type="button" className="mini ghost" onClick={() => setConfirmRevokeToken('')}>Cancel</button>
+                                <button type="button" className="mini danger-btn" disabled={inviteLoading} onClick={() => revokeInvite(invite.token)}>Revoke link</button>
+                              </div>
+                            </div>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  <button type="button" className="mini ghost" disabled={inviteLoading || Boolean(removingMemberId)} onClick={createInvite}>Create another link</button>
+                </div>
+              )}
+              <p className="invite-warning">Links expire after 7 days and can be revoked until accepted. You can create up to 5 links per 24 hours. Sign-ups must be enabled for new members.</p>
+            </section>
           </section>
         </div>
       )}
