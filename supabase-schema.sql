@@ -138,14 +138,7 @@ alter table tasks enable row level security;
 grant select, insert, update, delete on public.tasks to authenticated;
 grant select, insert on public.task_categories to authenticated;
 
-create table if not exists task_hides (
-  task_id uuid not null references tasks(id) on delete cascade,
-  user_id uuid not null default auth.uid() references members(id) on delete cascade,
-  created_at timestamptz not null default now(),
-  primary key (task_id, user_id)
-);
-alter table task_hides enable row level security;
-grant select, insert, delete on public.task_hides to authenticated;
+drop table if exists public.task_hides;
 
 -- 3) Auto-create a member row when someone signs up (email or Google) -------
 create or replace function public.handle_new_user() returns trigger
@@ -248,19 +241,6 @@ create policy "tasks delete own" on tasks for delete to authenticated
   using (
     not is_done and created_by = auth.uid()
   );
-
-drop policy if exists "task hides read own" on task_hides;
-create policy "task hides read own" on task_hides for select to authenticated
-  using (user_id = auth.uid());
-drop policy if exists "task hides insert own" on task_hides;
-create policy "task hides insert own" on task_hides for insert to authenticated
-  with check (
-    user_id = auth.uid()
-    and exists (select 1 from public.tasks where tasks.id = task_hides.task_id)
-  );
-drop policy if exists "task hides delete own" on task_hides;
-create policy "task hides delete own" on task_hides for delete to authenticated
-  using (user_id = auth.uid());
 
 update public.tasks
 set completed_at = created_at

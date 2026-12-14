@@ -39,6 +39,11 @@ export default function Overview({
   onAddExpense,
 }) {
   const colorFor = (id) => categoryColor(id, lookups.categories)
+  const toggleCategoryFilter = (id) => {
+    const clearing = categoryFilter === id
+    setCategoryFilter((current) => current === id ? '' : id)
+    if (clearing) setHoverCategory('')
+  }
 
   return (
     <section className="card overview-card">
@@ -169,7 +174,7 @@ export default function Overview({
               categories={lookups.categories}
               selectedId={categoryFilter}
               hoverId={hoverCategory}
-              onSelect={(id) => setCategoryFilter(categoryFilter === id ? '' : id)}
+              onSelect={toggleCategoryFilter}
               onHover={setHoverCategory}
             />
             <ul className="category-pie-legend" aria-label="Spending by category">
@@ -183,7 +188,7 @@ export default function Overview({
                     <button
                       type="button"
                       className={`category-pie-legend-button${categoryFilter === category.id ? ' selected' : ''}`}
-                      onClick={() => setCategoryFilter(categoryFilter === category.id ? '' : category.id)}
+                      onClick={() => toggleCategoryFilter(category.id)}
                       onMouseEnter={() => setHoverCategory(category.id)}
                       onMouseLeave={() => setHoverCategory('')}
                       aria-pressed={categoryFilter === category.id}

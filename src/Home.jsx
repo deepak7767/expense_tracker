@@ -568,11 +568,6 @@ export default function Home({ user, inviteNotice, onSignOut }) {
             <div className="dashboard-card-heading dashboard-view-heading">
               <div>
                 <h2>{showMonthlyGoals ? 'Monthly goals' : 'Monthly expenses'}</h2>
-                <p className="muted">
-                  {showMonthlyGoals
-                    ? 'Month-to-date spending against your limits'
-                    : `${fmt(periodTotal)} over ${chartDays.length} ${chartDays.length === 1 ? 'day' : 'days'} · ${categoryFilter ? name(lookups.categories, categoryFilter) : 'all categories'}`}
-                </p>
               </div>
               {monthlyGoals.length > 0 && (
                 <button
@@ -624,7 +619,6 @@ export default function Home({ user, inviteNotice, onSignOut }) {
             <section className="card dashboard-card">
               <div className="dashboard-card-heading">
                 <h2>Who paid</h2>
-                <p className="muted">{paidRows[0].name} paid {Math.round((paidRows[0].total / paidTotal) * 100)}% of {fmt(paidTotal)}.</p>
               </div>
               <div className="split-bar" role="group" aria-label="Filter expenses by person">
                 {paidRows.map((row, index) => (
