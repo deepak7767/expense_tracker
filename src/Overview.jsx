@@ -205,7 +205,6 @@ export default function Overview({
           </div>
         )}
       </div>
-      {!showCategoryGoals && categoryPieRows.length > 0 && <p className="muted overview-hint">Tap a slice or a category to filter the dashboard.</p>}
 
       {heroGoal && (
         <div className="overview-goal">

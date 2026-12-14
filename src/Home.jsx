@@ -624,7 +624,7 @@ export default function Home({ user, inviteNotice, onSignOut }) {
             <section className="card dashboard-card">
               <div className="dashboard-card-heading">
                 <h2>Who paid</h2>
-                <p className="muted">{paidRows[0].name} paid {Math.round((paidRows[0].total / paidTotal) * 100)}% of {fmt(paidTotal)} · Select a person to filter; select again to clear.</p>
+                <p className="muted">{paidRows[0].name} paid {Math.round((paidRows[0].total / paidTotal) * 100)}% of {fmt(paidTotal)}.</p>
               </div>
               <div className="split-bar" role="group" aria-label="Filter expenses by person">
                 {paidRows.map((row, index) => (
