@@ -9,6 +9,8 @@ export default function Settings({ user, memberName, onSignOut, onNameUpdated })
   const [deleteConfirmation, setDeleteConfirmation] = useState('')
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
+  const displayName = memberName || name || user.email?.split('@')[0] || 'Your account'
+  const initials = displayName.split(/\s+/).map((part) => part[0]).slice(0, 2).join('').toUpperCase()
 
   useEffect(() => setName(memberName), [memberName])
 
@@ -66,47 +68,93 @@ export default function Settings({ user, memberName, onSignOut, onNameUpdated })
 
   return (
     <section className="settings-page" aria-labelledby="settings-title">
-      <div className="settings-heading">
-        <span className="eyebrow">Account</span>
-        <h2 id="settings-title">Settings</h2>
-        <p className="muted">Manage your profile and account access.</p>
-      </div>
+      <header className="settings-hero">
+        <div className="settings-hero-copy">
+          <span className="eyebrow">Your account</span>
+          <h2 id="settings-title">Settings</h2>
+          <p>Personalize your profile and account access.</p>
+        </div>
+        <span className="settings-avatar" aria-hidden="true">{initials}</span>
+      </header>
 
-      <form className="card settings-card" onSubmit={saveName}>
-        <h3>Profile</h3>
-        <label className="field" htmlFor="settings-name">
-          <span>Name</span>
-          <input
-            id="settings-name"
-            autoComplete="name"
-            maxLength={80}
-            required
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-          />
-        </label>
-        <label className="field" htmlFor="settings-email">
-          <span>Email</span>
-          <input id="settings-email" value={user.email || ''} readOnly />
-        </label>
-        <button className="settings-primary" type="submit" disabled={savingName || name.trim() === memberName}>
-          {savingName ? 'Saving…' : 'Save name'}
-        </button>
+      {message && <p className="settings-feedback success" role="status">{message}</p>}
+      {error && <p className="settings-feedback failure" role="alert">{error}</p>}
+
+      <form className="card settings-card settings-profile-card" onSubmit={saveName}>
+        <div className="settings-section-heading">
+          <span className="settings-section-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+              <circle cx="12" cy="8" r="3.5" />
+              <path d="M5 20a7 7 0 0 1 14 0" />
+            </svg>
+          </span>
+          <div>
+            <h3>Profile details</h3>
+            <p>Your name helps people recognize you.</p>
+          </div>
+        </div>
+        <div className="settings-fields">
+          <label className="field" htmlFor="settings-name">
+            <span>Display name</span>
+            <input
+              id="settings-name"
+              autoComplete="name"
+              maxLength={80}
+              required
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+            />
+          </label>
+          <label className="field" htmlFor="settings-email">
+            <span>Email address</span>
+            <input id="settings-email" value={user.email || ''} readOnly />
+          </label>
+        </div>
+        <div className="settings-card-footer">
+          <span className="settings-hint">Only your name can be changed here.</span>
+          <button className="settings-primary" type="submit" disabled={savingName || name.trim() === memberName}>
+            {savingName ? 'Saving…' : 'Save changes'}
+          </button>
+        </div>
       </form>
 
-      <section className="card settings-card">
-        <h3>Sign out</h3>
-        <p className="muted">Sign out of this account on this device.</p>
+      <section className="card settings-card settings-signout-card">
+        <div className="settings-section-heading">
+          <span className="settings-section-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M10 17l5-5-5-5M15 12H3" />
+              <path d="M12 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6" />
+            </svg>
+          </span>
+          <div>
+            <h3>Sign out</h3>
+            <p>End your session on this device.</p>
+          </div>
+        </div>
         <button className="settings-secondary" type="button" disabled={signingOut} onClick={signOut}>
           {signingOut ? 'Signing out…' : 'Sign out'}
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M5 12h14M13 6l6 6-6 6" />
+          </svg>
         </button>
       </section>
 
       <section className="card settings-card settings-danger">
-        <h3>Delete account</h3>
-        <p className="muted">Permanently delete your account, expenses, goals, tasks, and sharing connections. This also removes shared records involving your account. This cannot be undone.</p>
+        <div className="settings-section-heading">
+          <span className="settings-section-icon danger-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M12 3 2.8 19a1.4 1.4 0 0 0 1.2 2.1h16a1.4 1.4 0 0 0 1.2-2.1L12 3Z" />
+              <path d="M12 9v4m0 3h.01" />
+            </svg>
+          </span>
+          <div>
+            <h3>Delete account</h3>
+            <p>This action is permanent.</p>
+          </div>
+        </div>
+        <p className="settings-danger-copy">Your profile, expenses, goals, tasks, and sharing connections will be deleted, including shared records involving your account. This cannot be undone.</p>
         <label className="field" htmlFor="delete-account-confirmation">
-          <span>Type DELETE to confirm</span>
+          <span>Type <strong>DELETE</strong> to confirm</span>
           <input
             id="delete-account-confirmation"
             autoComplete="off"
@@ -123,9 +171,6 @@ export default function Settings({ user, memberName, onSignOut, onNameUpdated })
           {deletingAccount ? 'Deleting account…' : 'Delete account permanently'}
         </button>
       </section>
-
-      {message && <p className="invite-message" role="status">{message}</p>}
-      {error && <p className="error" role="alert">{error}</p>}
     </section>
   )
 }
