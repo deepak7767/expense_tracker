@@ -596,6 +596,14 @@ export default function Home({ user, inviteNotice }) {
     }
   }
 
+  function togglePaidByFilter(memberId) {
+    setPaidByFilter((current) =>
+      current.includes(memberId)
+        ? current.filter((id) => id !== memberId)
+        : [...current, memberId]
+    )
+  }
+
   return (
     <div className="app">
       <header className="topbar">
@@ -730,34 +738,6 @@ export default function Home({ user, inviteNotice }) {
                 </label>
               </div>
             )}
-            <div className="field paid-by-filter">
-              <div className="chips" role="group" aria-label="Filter by person">
-                <button
-                  type="button"
-                  className={`chip${paidByFilter.length === 0 ? ' on' : ''}`}
-                  aria-pressed={paidByFilter.length === 0}
-                  onClick={() => setPaidByFilter([])}
-                >
-                  All
-                </button>
-                {lookups.members.map((member) => (
-                  <button
-                    type="button"
-                    key={member.id}
-                    className={`chip${paidByFilter.includes(member.id) ? ' on' : ''}`}
-                    aria-pressed={paidByFilter.includes(member.id)}
-                    onClick={() => setPaidByFilter((current) =>
-                      current.includes(member.id)
-                        ? current.filter((id) => id !== member.id)
-                        : [...current, member.id]
-                    )}
-                  >
-                    <span className="avatar" aria-hidden="true">{initials(member.name)}</span>
-                    {member.name}
-                  </button>
-                ))}
-              </div>
-            </div>
             </div>
 
             <div className="overview-section-head">
@@ -996,20 +976,36 @@ export default function Home({ user, inviteNotice }) {
             <section className="card dashboard-card">
               <div className="dashboard-card-heading">
                 <h2>Who paid</h2>
-                <p className="muted">{paidRows[0].name} paid {Math.round((paidRows[0].total / paidTotal) * 100)}% of {fmt(paidTotal)}</p>
+                <p className="muted">{paidRows[0].name} paid {Math.round((paidRows[0].total / paidTotal) * 100)}% of {fmt(paidTotal)} · Select a person to filter; select again to clear.</p>
               </div>
-              <div className="split-bar" role="img" aria-label={`Who paid: ${paidRows.map((row) => `${row.name} ${fmt(row.total)}`).join(', ')}`}>
+              <div className="split-bar" role="group" aria-label="Filter expenses by person">
                 {paidRows.map((row, index) => (
-                  <span key={row.id} style={{ flex: `${row.total} 1 0`, backgroundColor: SHADES[index % SHADES.length] }} />
+                  <button
+                    type="button"
+                    key={row.id}
+                    className={`split-bar-segment${paidByFilter.includes(row.id) ? ' selected' : ''}`}
+                    style={{ flex: `${row.total} 1 0`, backgroundColor: SHADES[index % SHADES.length] }}
+                    onClick={() => togglePaidByFilter(row.id)}
+                    aria-label={`Filter by ${row.name}, ${fmt(row.total)}`}
+                    aria-pressed={paidByFilter.includes(row.id)}
+                    title={`${row.name}: ${fmt(row.total)}`}
+                  />
                 ))}
               </div>
               <ul className="split-legend">
                 {paidRows.map((row, index) => (
                   <li key={row.id}>
-                    <i style={{ backgroundColor: SHADES[index % SHADES.length] }} />
-                    <span>{row.name}</span>
-                    <strong>{fmt(row.total)}</strong>
-                    <small>{Math.round((row.total / paidTotal) * 100)}%</small>
+                    <button
+                      type="button"
+                      className={`split-legend-button${paidByFilter.includes(row.id) ? ' selected' : ''}`}
+                      onClick={() => togglePaidByFilter(row.id)}
+                      aria-pressed={paidByFilter.includes(row.id)}
+                    >
+                      <i style={{ backgroundColor: SHADES[index % SHADES.length] }} />
+                      <span>{row.name}</span>
+                      <strong>{fmt(row.total)}</strong>
+                      <small>{Math.round((row.total / paidTotal) * 100)}%</small>
+                    </button>
                   </li>
                 ))}
               </ul>
