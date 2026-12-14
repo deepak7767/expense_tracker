@@ -37,6 +37,17 @@ body { min-height:100vh; min-height:100dvh; margin:0; background:var(--bg); colo
 .action-icon { width:18px; height:18px; flex:none }
 .card { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:16px; box-shadow:var(--card-shadow) }
 .card h2 { margin:0 0 8px; font-size:1rem }
+.settings-page { display:grid; gap:16px }
+.settings-heading h2 { margin:2px 0 4px; font-size:1.35rem }
+.settings-card { display:grid; gap:14px }
+.settings-card h3 { margin:0; font-size:1rem }
+.settings-card .field { min-width:0 }
+.settings-card input[readonly] { color:var(--muted) }
+.settings-primary, .settings-secondary, .settings-delete { min-height:46px; padding:10px 14px; border:1px solid var(--line); border-radius:12px; background:var(--card); color:var(--ink); font:inherit; font-weight:650; cursor:pointer }
+.settings-primary { border-color:var(--brand); background:var(--brand); color:var(--brand-ink) }
+.settings-delete { border-color:var(--danger); background:var(--danger); color:#fff }
+.settings-primary:disabled, .settings-secondary:disabled, .settings-delete:disabled { opacity:.55; cursor:not-allowed }
+.settings-danger { border-color:color-mix(in srgb,var(--danger) 45%,var(--line)) }
 .muted { color:var(--muted); margin:0 }
 .list { list-style:none; margin:0; padding:0 }
 .list li { display:flex; justify-content:space-between; align-items:center; gap:12px; padding:12px 0; border-top:1px solid var(--line) }

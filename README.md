@@ -53,6 +53,10 @@
 14. Deploy to GitHub Pages: push to `main`, then set Settings > Pages > Build and deployment >
    Source to "GitHub Actions". The workflow builds the app and deploys `dist/` on every push.
    For Netlify, Vercel or Cloudflare Pages, run `npm run build` and deploy `dist/`.
+15. After applying an updated schema, deploy the account deletion function from this repository
+   with the Supabase CLI: `supabase functions deploy delete-account`. The function verifies the
+   signed-in user and uses Supabase's server-side service role key to delete that account and its
+   expenses, tasks, goals, invites and connections. Never expose the service role key in the app.
 
 ## Install as an app
 After deploying over HTTPS, open the site in Chrome and choose **Install app** in the Chrome

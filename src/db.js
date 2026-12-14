@@ -43,6 +43,16 @@ export async function acceptMemberInvite(token) {
   if (error) throw error
 }
 
+export async function updateMemberName(memberId, name) {
+  const { error } = await supabase.from('members').update({ name }).eq('id', memberId)
+  if (error) throw error
+}
+
+export async function deleteAccount() {
+  const { error } = await supabase.functions.invoke('delete-account', { body: {} })
+  if (error) throw error
+}
+
 export async function getLookups() {
   const [c, b, m] = await Promise.all([
     supabase.from('categories').select('id,name').order('name'),

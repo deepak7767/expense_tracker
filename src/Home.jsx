@@ -4,6 +4,7 @@ import DailyChart from './DailyChart.jsx'
 import GoalsSheet from './GoalsSheet.jsx'
 import History from './History.jsx'
 import Overview from './Overview.jsx'
+import Settings from './Settings.jsx'
 import TaskSheet from './TaskSheet.jsx'
 import TasksPanel from './TasksPanel.jsx'
 import { createMemberInvite, deleteExpense, getExpenseLoggingStreak, getExpenses, getGoals, getLookups, getMemberInvites, removeMemberConnection, revokeMemberInvite } from './db.js'
@@ -55,7 +56,7 @@ function dashboardFetchStart(period, startDate, endDate, today) {
   return [startDate, previousStart, localISODate(trendStart), monthStart(today)].sort()[0]
 }
 
-export default function Home({ user, inviteNotice }) {
+export default function Home({ user, inviteNotice, onSignOut }) {
   const [open, setOpen] = useState(false)
   const [activeView, setActiveView] = useState('expenses')
   const [addChoiceOpen, setAddChoiceOpen] = useState(false)
@@ -504,6 +505,13 @@ export default function Home({ user, inviteNotice }) {
             </svg>
             <span>Tasks</span>
           </button>
+          <button type="button" className={`bottom-nav-button${activeView === 'settings' ? ' active' : ''}`} aria-current={activeView === 'settings' ? 'page' : undefined} onClick={() => setActiveView('settings')}>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="3" />
+              <path d="m19.4 15 .1.1a1.7 1.7 0 0 1-2.4 2.4l-.1-.1a1.7 1.7 0 0 0-2.9 1.2v.2a1.7 1.7 0 0 1-3.4 0v-.2a1.7 1.7 0 0 0-2.9-1.2l-.1.1a1.7 1.7 0 0 1-2.4-2.4l.1-.1a1.7 1.7 0 0 0-1.2-2.9H4a1.7 1.7 0 0 1 0-3.4h.2a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a1.7 1.7 0 0 1 2.4-2.4l.1.1a1.7 1.7 0 0 0 2.9-1.2V2a1.7 1.7 0 0 1 3.4 0v.2a1.7 1.7 0 0 0 2.9 1.2l.1-.1a1.7 1.7 0 0 1 2.4 2.4l-.1.1a1.7 1.7 0 0 0 1.2 2.9h.2a1.7 1.7 0 0 1 0 3.4h-.2a1.7 1.7 0 0 0-1.2 2.9Z" />
+            </svg>
+            <span>Settings</span>
+          </button>
         </div>
 
         {activeView === 'expenses' && inviteNotice && <p className={inviteNotice.startsWith('Invite accepted') ? 'invite-message' : 'error'} role="status">{inviteNotice}</p>}
@@ -682,6 +690,17 @@ export default function Home({ user, inviteNotice }) {
           )}
         </section>
         {activeView === 'reminders' && <TasksPanel user={user} members={lookups.members} reloadToken={tasksReload} onAdd={() => setTaskAddOpen(true)} />}
+        {activeView === 'settings' && (
+          <Settings
+            user={user}
+            memberName={lookups.members.find((member) => member.id === user.id)?.name || ''}
+            onSignOut={onSignOut}
+            onNameUpdated={(updatedName) => setLookups((current) => ({
+              ...current,
+              members: current.members.map((member) => member.id === user.id ? { ...member, name: updatedName } : member),
+            }))}
+          />
+        )}
       </main>
 
       {addChoiceOpen && (

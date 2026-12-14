@@ -46,5 +46,10 @@ export default function App() {
   }, [])
 
   if (!ready) return null
-  return <Home user={user} inviteNotice={inviteNotice} onSignOut={() => supabase.auth.signOut()} />
+  async function signOut() {
+    const { error } = await supabase.auth.signOut({ scope: 'local' })
+    if (error) throw error
+  }
+
+  return <Home user={user} inviteNotice={inviteNotice} onSignOut={signOut} />
 }

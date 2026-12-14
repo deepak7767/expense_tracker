@@ -513,6 +513,15 @@ drop policy if exists "auth read" on members;
 drop policy if exists "members read connected" on members;
 create policy "members read connected" on members for select to authenticated
   using (public.can_access_member(id));
+grant update (name) on public.members to authenticated;
+drop policy if exists "members update own name" on members;
+create policy "members update own name" on members for update to authenticated
+  using (id = auth.uid())
+  with check (
+    id = auth.uid()
+    and name = btrim(name)
+    and char_length(name) between 1 and 80
+  );
 drop policy if exists "connections read own" on member_connections;
 create policy "connections read own" on member_connections for select to authenticated
   using (member_one = auth.uid() or member_two = auth.uid());
