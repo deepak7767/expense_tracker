@@ -47,12 +47,42 @@ create table if not exists member_invites (
 );
 alter table member_invites add column if not exists expires_at timestamptz;
 alter table member_invites add column if not exists revoked_at timestamptz;
+alter table member_invites add column if not exists max_uses integer default 1;
+alter table member_invites add column if not exists accepted_count integer not null default 0;
 update member_invites
 set expires_at = created_at + interval '7 days'
 where expires_at is null;
 alter table member_invites
   alter column expires_at set default (now() + interval '7 days'),
   alter column expires_at set not null;
+alter table member_invites
+  alter column max_uses set default 1;
+
+create table if not exists member_invite_acceptances (
+  invite_token uuid not null references member_invites(token) on delete cascade,
+  member_id uuid not null references members(id) on delete cascade,
+  accepted_at timestamptz not null default now(),
+  primary key (invite_token, member_id)
+);
+insert into member_invite_acceptances (invite_token, member_id, accepted_at)
+select token, accepted_by, coalesce(accepted_at, created_at)
+from member_invites
+where accepted_by is not null
+on conflict do nothing;
+update member_invites i
+set accepted_count = greatest(i.accepted_count, (
+  select count(*)::integer
+  from member_invite_acceptances a
+  where a.invite_token = i.token
+));
+alter table member_invites
+  drop constraint if exists member_invites_max_uses_check,
+  drop constraint if exists member_invites_accepted_count_check;
+alter table member_invites
+  add constraint member_invites_max_uses_check
+    check (max_uses is null or max_uses in (1, 3, 5, 10)),
+  add constraint member_invites_accepted_count_check
+    check (accepted_count >= 0 and (max_uses is null or accepted_count <= max_uses));
 
 -- 2) Expenses ---------------------------------------------------------------
 create table if not exists expenses (
@@ -327,22 +357,34 @@ begin
   if v_invite.inviter_id = v_user then
     raise exception 'You cannot accept your own invite';
   end if;
-  if v_invite.accepted_by is not null and v_invite.accepted_by <> v_user then
-    raise exception 'This invite has already been accepted';
+  if exists (
+    select 1
+    from public.member_invite_acceptances
+    where invite_token = v_invite.token and member_id = v_user
+  ) then
+    return v_invite.inviter_id;
   end if;
-  if v_invite.accepted_by is null and v_invite.revoked_at is not null then
+  if v_invite.revoked_at is not null then
     raise exception 'This invite has been revoked';
   end if;
-  if v_invite.accepted_by is null and v_invite.expires_at <= now() then
+  if v_invite.expires_at <= now() then
     raise exception 'This invite has expired';
+  end if;
+  if v_invite.max_uses is not null and v_invite.accepted_count >= v_invite.max_uses then
+    raise exception 'This invite has reached its limit';
   end if;
 
   insert into public.member_connections (member_one, member_two)
   values (least(v_invite.inviter_id, v_user), greatest(v_invite.inviter_id, v_user))
   on conflict do nothing;
 
+  insert into public.member_invite_acceptances (invite_token, member_id)
+  values (invite_token, v_user);
+
   update public.member_invites
-  set accepted_by = v_user, accepted_at = coalesce(accepted_at, now())
+  set accepted_by = coalesce(accepted_by, v_user),
+      accepted_at = coalesce(accepted_at, now()),
+      accepted_count = accepted_count + 1
   where token = invite_token;
 
   return v_invite.inviter_id;
@@ -372,6 +414,7 @@ begin
   new.expires_at := new.created_at + interval '7 days';
   new.accepted_by := null;
   new.accepted_at := null;
+  new.accepted_count := 0;
   new.revoked_at := null;
   return new;
 end $$;
@@ -396,9 +439,6 @@ begin
 
   if not found or v_invite.inviter_id <> auth.uid() then
     raise exception 'Invite not found';
-  end if;
-  if v_invite.accepted_by is not null then
-    raise exception 'This invite has already been accepted';
   end if;
 
   update public.member_invites
@@ -437,6 +477,7 @@ alter table expenses   enable row level security;
 alter table goals      enable row level security;
 alter table member_connections enable row level security;
 alter table member_invites enable row level security;
+alter table member_invite_acceptances enable row level security;
 
 drop policy if exists "auth all" on categories;
 drop policy if exists "categories read" on categories;

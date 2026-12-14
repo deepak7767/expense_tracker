@@ -127,6 +127,7 @@ export default function Home({ user, inviteNotice }) {
   const [inviteToken, setInviteToken] = useState('')
   const [inviteRows, setInviteRows] = useState([])
   const [inviteMessage, setInviteMessage] = useState('')
+  const [inviteMaxUses, setInviteMaxUses] = useState('1')
   const [removingMemberId, setRemovingMemberId] = useState('')
   const [confirmRemoveId, setConfirmRemoveId] = useState('')
   const [confirmRevokeToken, setConfirmRevokeToken] = useState('')
@@ -188,8 +189,13 @@ export default function Home({ user, inviteNotice }) {
   }, 0)
   const goalLabel = (goal) => `${goal.visibility === 'shared' ? 'Shared' : 'Personal'} · ${name(lookups.members, goal.created_by)}`
   const monthlyGoals = goals.filter((goal) => goal.goal_type === 'monthly')
+  const categoryChartExpenses = expenses.filter((expense) =>
+    expense.spent_on >= startDate &&
+    expense.spent_on <= endDate &&
+    (!paidByFilter.length || paidByFilter.includes(expense.paid_by))
+  )
   const categoryTotals = new Map()
-  for (const expense of filteredExpenses) {
+  for (const expense of categoryChartExpenses) {
     categoryTotals.set(expense.category_id, (categoryTotals.get(expense.category_id) || 0) + Number(expense.amount))
   }
   const categoryRows = lookups.categories
@@ -198,14 +204,14 @@ export default function Home({ user, inviteNotice }) {
       total: categoryTotals.get(category.id) || 0,
       goals: goals.filter((goal) => goal.goal_type === 'category' && goal.category_id === category.id),
     }))
-    .filter((category) =>
-      (!categoryFilter || category.id === categoryFilter) &&
-      (category.total > 0 || category.goals.length > 0)
-    )
+    .filter((category) => category.total > 0 || category.goals.length > 0)
     .sort((a, b) => b.total - a.total)
-  const categoryGoalRows = categoryRows.filter((category) => category.goals.length > 0)
+  const categoryGoalRows = categoryRows.filter((category) =>
+    category.goals.length > 0 && (!categoryFilter || category.id === categoryFilter)
+  )
   const hasCategoryGoals = goals.some((goal) => goal.goal_type === 'category')
   const maxCategoryTotal = Math.max(0, ...categoryRows.map((category) => category.total))
+  const categoryChartTotal = categoryRows.reduce((total, category) => total + category.total, 0)
 
   const chartDays = []
   for (let date = new Date(`${startDate}T00:00:00`); localISODate(date) <= endDate; date.setDate(date.getDate() + 1)) {
@@ -392,7 +398,7 @@ export default function Home({ user, inviteNotice }) {
     try {
       let invites = await getMemberInvites(user.id)
       if (invites.length === 0) {
-        const token = await createMemberInvite(user.id)
+        const token = await createMemberInvite(user.id, 1)
         invites = await getMemberInvites(user.id)
         setInviteToken(token)
       } else {
@@ -421,7 +427,8 @@ export default function Home({ user, inviteNotice }) {
     setInviteLoading(true)
     setInviteMessage('')
     try {
-      const token = await createMemberInvite(user.id)
+      const maxUses = inviteMaxUses === 'unlimited' ? null : Number(inviteMaxUses)
+      const token = await createMemberInvite(user.id, maxUses)
       const invites = await getMemberInvites(user.id)
       setInviteRows(invites)
       setInviteToken(token)
@@ -688,17 +695,25 @@ export default function Home({ user, inviteNotice }) {
               <div>
                 <h2>{showCategoryGoals ? 'Goals by category' : 'Category-wise expenses'}</h2>
                 {showCategoryGoals && <p className="muted">Month-to-date progress</p>}
+                {!showCategoryGoals && <p className="muted">Select a category to filter the dashboard, or select another to switch.</p>}
               </div>
-              {hasCategoryGoals && (
-                <button
-                  type="button"
-                  className="dashboard-view-toggle"
-                  onClick={() => setShowCategoryGoals((show) => !show)}
-                  aria-pressed={showCategoryGoals}
-                >
-                  {showCategoryGoals ? 'Expenses' : 'Goals'}
-                </button>
-              )}
+              <div className="dashboard-view-actions">
+                {categoryFilter && !showCategoryGoals && (
+                  <button type="button" className="dashboard-view-toggle" onClick={() => setCategoryFilter('')}>
+                    All categories
+                  </button>
+                )}
+                {hasCategoryGoals && (
+                  <button
+                    type="button"
+                    className="dashboard-view-toggle"
+                    onClick={() => setShowCategoryGoals((show) => !show)}
+                    aria-pressed={showCategoryGoals}
+                  >
+                    {showCategoryGoals ? 'Expenses' : 'Goals'}
+                  </button>
+                )}
+              </div>
             </div>
             <div key={showCategoryGoals ? 'category-goals' : 'category-expenses'} className="dashboard-view-content">
               {showCategoryGoals ? (
@@ -747,14 +762,14 @@ export default function Home({ user, inviteNotice }) {
                           <span
                             className="category-bar-fill"
                             style={{
-                              width: `${periodTotal ? Math.max(2, (category.total / periodTotal) * 100) : 0}%`,
+                              width: `${categoryChartTotal ? Math.max(2, (category.total / categoryChartTotal) * 100) : 0}%`,
                               backgroundColor: categoryColor(category.id, lookups.categories),
                             }}
                           />
                         </span>
                         <strong>
                           <span>{fmt(category.total)}</span>
-                          <small>{periodTotal ? Math.round((category.total / periodTotal) * 100) : 0}%</small>
+                          <small>{categoryChartTotal ? Math.round((category.total / categoryChartTotal) * 100) : 0}%</small>
                         </strong>
                       </button>
                     </li>
@@ -1143,7 +1158,7 @@ export default function Home({ user, inviteNotice }) {
 
             <section className="people-section" aria-labelledby="invite-someone-title">
               <h3 id="invite-someone-title">Invite someone</h3>
-              <p className="muted">Share a link with one person. Once they accept, you’ll both see each other’s expenses and shared tasks, and can add expenses for one another.</p>
+              <p className="muted">Choose how many people a new link can connect. Each person who accepts can see your shared expenses and tasks, and you can add expenses for one another.</p>
               <div className="link-box">
                 <input aria-label="Signup invite link" value={inviteLoading ? 'Creating invite…' : inviteLink} readOnly onFocus={(e) => e.target.select()} />
                 <button type="button" className="copy-btn" aria-label="Copy invite link" disabled={!inviteLink || Boolean(removingMemberId)} onClick={copyInvite}>
@@ -1156,6 +1171,22 @@ export default function Home({ user, inviteNotice }) {
               <div className="invite-actions">
                 {typeof navigator.share === 'function' && <button type="button" className="mini" disabled={!inviteLink || Boolean(removingMemberId)} onClick={shareInvite}>Share invite</button>}
                 <button type="button" className={`mini${typeof navigator.share === 'function' ? ' ghost' : ''}`} disabled={!inviteLink || Boolean(removingMemberId)} onClick={copyInvite}>Copy link</button>
+              </div>
+              <div className="invite-capacity">
+                <label htmlFor="invite-max-uses">People who can join with a new link</label>
+                <select
+                  id="invite-max-uses"
+                  value={inviteMaxUses}
+                  onChange={(e) => setInviteMaxUses(e.target.value)}
+                  disabled={inviteLoading || Boolean(removingMemberId)}
+                >
+                  <option value="1">1 person</option>
+                  <option value="3">3 people</option>
+                  <option value="5">5 people</option>
+                  <option value="10">10 people</option>
+                  <option value="unlimited">Unlimited</option>
+                </select>
+                <button type="button" className="mini ghost" disabled={inviteLoading || Boolean(removingMemberId)} onClick={createInvite}>Create invite link</button>
               </div>
 
               <button type="button" className="links-toggle" aria-expanded={showLinks} onClick={() => setShowLinks((value) => !value)}>
@@ -1171,7 +1202,12 @@ export default function Home({ user, inviteNotice }) {
                           <div className="link-row-main">
                             <div className="person-text">
                               <strong>{invite.token === inviteToken ? 'Link in use' : 'Invite link'}</strong>
-                              <small>Expires {new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium' }).format(new Date(invite.expires_at))}</small>
+                              <small>
+                                {invite.max_uses === null
+                                  ? `${invite.accepted_count} joined · no limit`
+                                  : `${invite.accepted_count}/${invite.max_uses} joined · ${invite.max_uses - invite.accepted_count} left`}
+                                {' · '}Expires {new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium' }).format(new Date(invite.expires_at))}
+                              </small>
                             </div>
                             {confirmRevokeToken !== invite.token && (
                               <div className="link-row-actions">
@@ -1184,7 +1220,7 @@ export default function Home({ user, inviteNotice }) {
                           </div>
                           {confirmRevokeToken === invite.token && (
                             <div className="confirm-box" role="alertdialog" aria-label="Revoke invite link">
-                              <p>Revoke this link? Anyone who has it won’t be able to join with it.</p>
+                              <p>Revoke this link? No one else will be able to join, but existing connections will remain.</p>
                               <div className="invite-actions">
                                 <button type="button" className="mini ghost" onClick={() => setConfirmRevokeToken('')}>Cancel</button>
                                 <button type="button" className="mini danger-btn" disabled={inviteLoading} onClick={() => revokeInvite(invite.token)}>Revoke link</button>
@@ -1195,10 +1231,9 @@ export default function Home({ user, inviteNotice }) {
                       ))}
                     </ul>
                   )}
-                  <button type="button" className="mini ghost" disabled={inviteLoading || Boolean(removingMemberId)} onClick={createInvite}>Create another link</button>
                 </div>
               )}
-              <p className="invite-warning">Links expire after 7 days and can be revoked until accepted. You can create up to 5 links per 24 hours. Sign-ups must be enabled for new members.</p>
+              <p className="invite-warning">Links expire after 7 days. Active links can be revoked at any time; existing connections remain. You can create up to 5 links per 24 hours. Sign-ups must be enabled for new members.</p>
             </section>
           </section>
         </div>

@@ -245,6 +245,7 @@ input.big { font-size:1.6rem; font-weight:600 }
 @keyframes dashboard-view-enter { from { opacity:0 } to { opacity:1 } }
 .dashboard-card-heading h2 { margin:0; font-size:1rem }
 .dashboard-view-heading { display:flex; align-items:flex-start; justify-content:space-between; gap:12px }
+.dashboard-view-actions { display:flex; flex:none; gap:8px }
 .dashboard-view-toggle { flex:none; min-height:36px; padding:0 12px; border:1px solid var(--line); border-radius:9px; background:var(--card); color:var(--brand); font:inherit; font-size:.8rem; font-weight:600; cursor:pointer }
 .category-goal-name { font-size:.9rem }
 .category-chart { list-style:none; margin:0; padding:0 }
@@ -374,6 +375,9 @@ input.big { font-size:1.6rem; font-weight:600 }
 .trend-label.current { color:var(--brand); font-weight:700 }
 .people-section { display:grid; gap:12px }
 .people-section h3 { margin:0; font-size:.8rem; font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:var(--muted) }
+.invite-capacity { display:grid; gap:8px }
+.invite-capacity label { font-size:.85rem; color:var(--muted) }
+.invite-capacity select { width:100%; min-height:48px; padding:10px 12px; border:1px solid var(--line); border-radius:12px; background:var(--bg); color:var(--ink); font:inherit }
 .people-empty { padding:14px; border:1px dashed var(--line); border-radius:14px; text-align:center; font-size:.9rem }
 .people-list { list-style:none; margin:0; padding:0; display:grid; gap:8px }
 .person-row, .link-row { display:grid; gap:10px; padding:10px 12px; border:1px solid var(--line); border-radius:14px; background:var(--bg) }

@@ -27,17 +27,17 @@
 7. Re-run this schema after updating an existing project. It replaces global expense/member access
    with direct, accepted invite connections. Existing expenses remain visible to their creator or
    payer, then are shared with a connected person according to the new access rules.
-8. To invite someone, select "Invite member" in the dashboard and share the link. The first
-   signed-in person to accept it becomes connected to you. You can each see your own expenses and
-   shared tasks, as well as those of people directly connected by an accepted invite, and add
-   expenses for one another.
+8. To invite someone, select "Invite member" in the dashboard, choose how many people can accept a
+   new link (1, 3, 5, 10, or unlimited), and share it. Each signed-in person who accepts becomes
+   directly connected to you. You can each see your own expenses and shared tasks, as well as those
+   of people directly connected by an accepted invite, and add expenses for one another.
    Connections are not transitive: your invitee's invitees are not visible to you. Unaccepted
-   invite links expire after 7 days, can be revoked from the invite dialog, and are limited to
-   5 creations per user every 24 hours. The invite dialog also lets you remove a connected person;
-   this stops future sharing without deleting existing expenses. Either person can reconnect by
-   accepting a new invite.
+   invite links expire after 7 days, can be revoked from the invite dialog (existing connections
+   remain), and are limited to 5 creations per user every 24 hours. The invite dialog also lets you
+   remove a connected person; this stops future sharing without deleting existing expenses. Either
+   person can reconnect by accepting a new invite.
 9. Invited users must sign up while Supabase allows new users. After they accept the invite, refresh
-   the Paid by list to select them. The link can be used by only one account.
+   the Paid by list to select them. Each account can use a particular invite link only once.
 10. Test: sign in > Add expense > Save > check Table Editor > expenses.
 11. Use the bottom Expenses and Tasks navigation to switch modules. The + button offers Add
    expense or Add task. Tasks can be personal or visible to all directly connected members,
