@@ -61,6 +61,79 @@ function BreakdownRow({ label, amount, share, color }) {
   )
 }
 
+const polar = (angle, radius) => {
+  const rad = (angle - 90) * (Math.PI / 180)
+  return [100 + radius * Math.cos(rad), 100 + radius * Math.sin(rad)]
+}
+const arcPath = (from, to, radius) => {
+  const [x1, y1] = polar(from, radius)
+  const [x2, y2] = polar(to, radius)
+  return `M ${x1.toFixed(2)} ${y1.toFixed(2)} A ${radius} ${radius} 0 ${to - from > 180 ? 1 : 0} 1 ${x2.toFixed(2)} ${y2.toFixed(2)}`
+}
+
+function CategoryDonut({ rows, total, colorFor, selectedId, hoverId, onSelect, onHover }) {
+  const RADIUS = 74
+  let cursor = 0
+  const slices = rows.map((row) => {
+    const sweep = total ? (row.total / total) * 360 : 0
+    const start = cursor
+    cursor += sweep
+    return { row, start, sweep }
+  })
+  const activeId = hoverId || selectedId
+  const active = rows.find((row) => row.id === activeId)
+  const hasSelection = Boolean(selectedId)
+
+  return (
+    <div className="donut">
+      <svg viewBox="0 0 200 200" role="group" aria-label={`Category spending breakdown totaling ${fmt(total)}`}>
+        <circle className="donut-track" cx="100" cy="100" r={RADIUS} />
+        {slices.map(({ row, start, sweep }) => {
+          const color = colorFor(row.id)
+          const isSelected = selectedId === row.id
+          const isActive = activeId === row.id
+          const dimmed = (hasSelection || hoverId) && !isActive
+          const pct = Math.round((row.total / total) * 100)
+          const props = {
+            className: `donut-slice${isSelected ? ' selected' : ''}${isActive ? ' active' : ''}${dimmed ? ' dimmed' : ''}`,
+            stroke: color,
+            role: 'button',
+            tabIndex: 0,
+            'aria-pressed': isSelected,
+            'aria-label': `${row.name}: ${fmt(row.total)}, ${pct}%`,
+            onClick: () => onSelect(row.id),
+            onKeyDown: (e) => {
+              if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelect(row.id) }
+            },
+            onMouseEnter: () => onHover(row.id),
+            onMouseLeave: () => onHover(''),
+            onFocus: () => onHover(row.id),
+            onBlur: () => onHover(''),
+          }
+          if (sweep >= 359.9) return <circle key={row.id} cx="100" cy="100" r={RADIUS} {...props} />
+          const gap = Math.min(2.4, sweep * 0.3)
+          return <path key={row.id} d={arcPath(start + gap / 2, start + sweep - gap / 2, RADIUS)} {...props} />
+        })}
+      </svg>
+      <div className="donut-center" aria-live="polite">
+        {active ? (
+          <>
+            <span className="donut-center-label">{active.name}</span>
+            <strong>{fmt(active.total)}</strong>
+            <small>{Math.round((active.total / total) * 100)}% of spend</small>
+          </>
+        ) : (
+          <>
+            <span className="donut-center-label">Total spent</span>
+            <strong>{fmt(total)}</strong>
+            <small>{rows.length} {rows.length === 1 ? 'category' : 'categories'}</small>
+          </>
+        )}
+      </div>
+    </div>
+  )
+}
+
 function periodStart(period, today, customStart) {
   if (period === 'month') return monthStart(today)
   if (period === 'custom') return customStart || today
@@ -136,6 +209,7 @@ export default function Home({ user, inviteNotice }) {
   const [expenses, setExpenses] = useState([])
   const [goals, setGoals] = useState([])
   const [categoryFilter, setCategoryFilter] = useState('')
+  const [hoverCategory, setHoverCategory] = useState('')
   const [paidByFilter, setPaidByFilter] = useState([])
   const [period, setPeriod] = useState('month')
   const [customStart, setCustomStart] = useState('')
@@ -212,12 +286,6 @@ export default function Home({ user, inviteNotice }) {
   const hasCategoryGoals = goals.some((goal) => goal.goal_type === 'category')
   const categoryPieRows = categoryRows.filter((category) => category.total > 0)
   const categoryChartTotal = categoryPieRows.reduce((total, category) => total + category.total, 0)
-  let categoryPieProgress = 0
-  const categoryPieGradient = categoryPieRows.map((category) => {
-    const start = categoryPieProgress
-    categoryPieProgress += categoryChartTotal ? (category.total / categoryChartTotal) * 100 : 0
-    return `${categoryColor(category.id, lookups.categories)} ${start}% ${categoryPieProgress}%`
-  }).join(', ')
 
   const chartDays = []
   for (let date = new Date(`${startDate}T00:00:00`); localISODate(date) <= endDate; date.setDate(date.getDate() + 1)) {
@@ -739,11 +807,14 @@ export default function Home({ user, inviteNotice }) {
                 <EmptyState text="No expenses for this selection yet." onAction={() => setOpen(true)} />
               ) : (
                 <div className="category-pie-layout">
-                  <div
-                    className="category-pie"
-                    role="img"
-                    aria-label={`Category spending breakdown totaling ${fmt(categoryChartTotal)}`}
-                    style={{ background: `conic-gradient(${categoryPieGradient})` }}
+                  <CategoryDonut
+                    rows={categoryPieRows}
+                    total={categoryChartTotal}
+                    colorFor={(id) => categoryColor(id, lookups.categories)}
+                    selectedId={categoryFilter}
+                    hoverId={hoverCategory}
+                    onSelect={(id) => setCategoryFilter(categoryFilter === id ? '' : id)}
+                    onHover={setHoverCategory}
                   />
                   <ul className="category-pie-legend" aria-label="Spending by category">
                     {categoryPieRows.map((category) => {
@@ -757,6 +828,8 @@ export default function Home({ user, inviteNotice }) {
                             type="button"
                             className={`category-pie-legend-button${categoryFilter === category.id ? ' selected' : ''}`}
                             onClick={() => setCategoryFilter(categoryFilter === category.id ? '' : category.id)}
+                            onMouseEnter={() => setHoverCategory(category.id)}
+                            onMouseLeave={() => setHoverCategory('')}
                             aria-pressed={categoryFilter === category.id}
                           >
                             <span className="category-pie-legend-name">

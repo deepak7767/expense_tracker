@@ -251,7 +251,19 @@ input.big { font-size:1.6rem; font-weight:600 }
 .category-chart > li { padding:12px 0; border-top:1px solid var(--line) }
 .category-chart > li:first-child { border-top:0; padding-top:0 }
 .category-pie-layout { display:grid; grid-template-columns:minmax(150px,.8fr) minmax(0,1.2fr); align-items:center; gap:18px }
-.category-pie { width:min(100%,220px); aspect-ratio:1; justify-self:center; border:4px solid var(--card); border-radius:50%; box-shadow:0 6px 20px rgba(0,0,0,.12) }
+.donut { position:relative; width:min(100%,220px); aspect-ratio:1; justify-self:center }
+.donut svg { display:block; width:100%; height:100%; overflow:visible }
+.donut-track { fill:none; stroke:var(--line); stroke-width:26; opacity:.5 }
+.donut-slice { fill:none; stroke-width:26; cursor:pointer; outline:none; -webkit-tap-highlight-color:transparent; transition:stroke-width .18s ease, opacity .18s ease, filter .18s ease }
+.donut-slice.active { stroke-width:31 }
+.donut-slice.selected { stroke-width:33; filter:drop-shadow(0 2px 6px rgba(0,0,0,.28)) }
+.donut-slice.dimmed { opacity:.3 }
+.donut-slice:focus-visible { stroke-width:33 }
+.donut-center { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:1px; padding:0 20%; text-align:center; pointer-events:none }
+.donut-center-label { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--muted); font-size:.72rem }
+.donut-center strong { font-size:1.12rem; font-variant-numeric:tabular-nums; line-height:1.2 }
+.donut-center small { color:var(--muted); font-size:.68rem }
+@media (prefers-reduced-motion: reduce) { .donut-slice { transition:none } }
 .category-pie-legend { display:grid; gap:4px; max-height:280px; overflow:auto; margin:0; padding:2px; list-style:none }
 .category-pie-legend-button { display:flex; width:100%; min-height:40px; align-items:center; justify-content:space-between; gap:10px; padding:7px 8px; border:1px solid transparent; border-radius:10px; background:transparent; color:var(--ink); text-align:left; font:inherit; cursor:pointer }
 .category-pie-legend-button:hover { background:var(--bg) }
@@ -311,7 +323,7 @@ input.big { font-size:1.6rem; font-weight:600 }
 }
 @media (max-width:480px) {
   .category-pie-layout { grid-template-columns:1fr; gap:12px }
-  .category-pie { width:180px }
+  .donut { width:200px }
 }
 @media (prefers-reduced-motion:reduce) {
   .category-bar-fill, .daily-bar, .dropdown-menu { animation:none; transition:none }
