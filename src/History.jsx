@@ -1,13 +1,20 @@
 import { useMemo, useState } from 'react'
 import { categoryColor, EmptyState, fmt } from './dashboardUtils.jsx'
 
+const isoDate = (date) => new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 10)
+const addDays = (iso, amount) => {
+  const date = new Date(`${iso}T00:00:00`)
+  date.setDate(date.getDate() + amount)
+  return isoDate(date)
+}
+const shortDate = (iso) => {
+  const [year, month, day] = iso.split('-').map(Number)
+  return new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short' }).format(new Date(year, month - 1, day))
+}
+
 function dayLabel(date, today) {
   if (date === today) return 'Today'
-  const yesterday = new Date(`${today}T00:00:00`)
-  yesterday.setDate(yesterday.getDate() - 1)
-  const offset = yesterday.getTimezoneOffset()
-  const yesterdayISO = new Date(yesterday.getTime() - offset * 60000).toISOString().slice(0, 10)
-  if (date === yesterdayISO) return 'Yesterday'
+  if (date === addDays(today, -1)) return 'Yesterday'
   const [year, month, day] = date.split('-').map(Number)
   return new Intl.DateTimeFormat('en-IN', { weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(year, month - 1, day))
 }
@@ -17,6 +24,15 @@ function csvCell(value) {
   if (/^[\t\r ]*[=+\-@]/.test(text)) text = `'${text}`
   return `"${text.replaceAll('"', '""')}"`
 }
+
+const Svg = ({ children }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{children}</svg>
+)
+const SearchIcon = () => <Svg><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></Svg>
+const FilterIcon = () => <Svg><path d="M4 6h16M7 12h10M10 18h4" /></Svg>
+const DownloadIcon = () => <Svg><path d="M12 3v12" /><path d="m7 10 5 5 5-5" /><path d="M5 21h14" /></Svg>
+const EditIcon = () => <Svg><path d="m16 4 4 4" /><path d="M4 20l4.25-.85L19 8.4a2.12 2.12 0 0 0-3-3L5.25 16.15 4 20Z" /></Svg>
+const TrashIcon = () => <Svg><path d="M3 6h18" /><path d="M8 6V4h8v2" /><path d="m19 6-1 14H6L5 6" /><path d="M10 11v5M14 11v5" /></Svg>
 
 export default function History({
   history,
@@ -38,6 +54,7 @@ export default function History({
   const [categoryId, setCategoryId] = useState('')
   const [dateFrom, setDateFrom] = useState(initialDate)
   const [dateTo, setDateTo] = useState(initialDate)
+  const [panelOpen, setPanelOpen] = useState(false)
   const name = (list, id) => list.find((item) => item.id === id)?.name ?? '—'
 
   const filteredHistory = useMemo(() => {
@@ -73,6 +90,8 @@ export default function History({
     return groups
   }, [filteredHistory])
 
+  const shownTotal = filteredHistory.reduce((sum, expense) => sum + Number(expense.amount), 0)
+
   function exportCsv() {
     const header = ['Date', 'Note', 'Amount (INR)', 'Category', 'Bank', 'Paid by', 'Added by']
     const rows = filteredHistory.map((expense) => [
@@ -85,7 +104,7 @@ export default function History({
       name(lookups.members, expense.created_by),
     ])
     const csv = [header, ...rows].map((row) => row.map(csvCell).join(',')).join('\r\n')
-    const blob = new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8' })
+    const blob = new Blob([`﻿${csv}`], { type: 'text/csv;charset=utf-8' })
     const url = URL.createObjectURL(blob)
     const link = document.createElement('a')
     link.href = url
@@ -96,126 +115,202 @@ export default function History({
     setTimeout(() => URL.revokeObjectURL(url), 0)
   }
 
-  const hasFilters = search || minimumAmount || maximumAmount || bankId || categoryId || dateFrom || dateTo
+  const clearDates = () => { setDateFrom(''); setDateTo('') }
+  const clearAmounts = () => { setMinimumAmount(''); setMaximumAmount('') }
+  const clearAll = () => {
+    setSearch('')
+    setBankId('')
+    setCategoryId('')
+    clearAmounts()
+    clearDates()
+  }
+
+  const datePresets = [
+    { id: 'today', label: 'Today', from: today, to: today },
+    { id: 'week', label: 'Last 7 days', from: addDays(today, -6), to: today },
+    { id: 'month', label: 'This month', from: `${today.slice(0, 7)}-01`, to: today },
+  ]
+  const activePreset = datePresets.find((preset) => preset.from === dateFrom && preset.to === dateTo)
+
+  const dateText = dateFrom && dateTo
+    ? dateFrom === dateTo ? shortDate(dateFrom) : `${shortDate(dateFrom)} – ${shortDate(dateTo)}`
+    : dateFrom ? `From ${shortDate(dateFrom)}` : dateTo ? `Until ${shortDate(dateTo)}` : ''
+  const amountText = minimumAmount !== '' && maximumAmount !== ''
+    ? `${fmt(minimumAmount)} – ${fmt(maximumAmount)}`
+    : minimumAmount !== '' ? `Over ${fmt(minimumAmount)}` : maximumAmount !== '' ? `Under ${fmt(maximumAmount)}` : ''
+
+  // Filters other than the search box, shown as removable chips while the panel is closed.
+  const activeFilters = [
+    categoryId && { key: 'category', label: name(lookups.categories, categoryId), color: categoryColor(categoryId, lookups.categories), clear: () => setCategoryId('') },
+    bankId && { key: 'bank', label: name(lookups.banks, bankId), clear: () => setBankId('') },
+    amountText && { key: 'amount', label: amountText, clear: clearAmounts },
+    dateText && { key: 'date', label: dateText, clear: clearDates },
+  ].filter(Boolean)
+  const hasFilters = activeFilters.length > 0 || search.trim() !== ''
 
   return (
     <div className="backdrop" onClick={onClose}>
-      <section className="history-dialog" role="dialog" aria-modal="true" aria-labelledby="history-title" onClick={(event) => event.stopPropagation()}>
-        <div className="grab" aria-hidden="true" />
-        <div className="sheet-head">
-          <h2 id="history-title">Transaction history</h2>
-          <button type="button" className="x" onClick={onClose} aria-label="Close">×</button>
-        </div>
-        {error && <p className="error">{error}</p>}
-        <div className="history-toolbar">
-          <p className="muted">{filteredHistory.length} {filteredHistory.length === 1 ? 'transaction' : 'transactions'}</p>
-          <button type="button" className="mini ghost" onClick={exportCsv} disabled={loading || filteredHistory.length === 0}>Export CSV</button>
-        </div>
-        <div className="history-filters" aria-label="Filter transaction history">
-          <label className="field history-search">
-            <span>Search notes</span>
-            <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search note text" />
-          </label>
-          <label className="field">
-            <span>Minimum amount (₹)</span>
-            <input type="number" min="0" step="0.01" value={minimumAmount} onChange={(event) => setMinimumAmount(event.target.value)} />
-          </label>
-          <label className="field">
-            <span>Maximum amount (₹)</span>
-            <input type="number" min="0" step="0.01" value={maximumAmount} onChange={(event) => setMaximumAmount(event.target.value)} />
-          </label>
-          <label className="field">
-            <span>Bank</span>
-            <select value={bankId} onChange={(event) => setBankId(event.target.value)}>
-              <option value="">All banks</option>
-              {lookups.banks.map((bank) => <option key={bank.id} value={bank.id}>{bank.name}</option>)}
-            </select>
-          </label>
-          <label className="field">
-            <span>Category</span>
-            <select value={categoryId} onChange={(event) => setCategoryId(event.target.value)}>
-              <option value="">All categories</option>
-              {lookups.categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
-            </select>
-          </label>
-          <label className="field">
-            <span>From</span>
-            <input type="date" value={dateFrom} max={dateTo || today} onChange={(event) => setDateFrom(event.target.value)} />
-          </label>
-          <label className="field">
-            <span>To</span>
-            <input type="date" value={dateTo} min={dateFrom} max={today} onChange={(event) => setDateTo(event.target.value)} />
-          </label>
-          {hasFilters && (
-            <button type="button" className="mini ghost history-clear" onClick={() => {
-              setSearch('')
-              setMinimumAmount('')
-              setMaximumAmount('')
-              setBankId('')
-              setCategoryId('')
-              setDateFrom('')
-              setDateTo('')
-            }}>
-              Clear filters
+      <section className={`history-dialog${panelOpen ? ' filtering' : ''}`} role="dialog" aria-modal="true" aria-labelledby="history-title" onClick={(event) => event.stopPropagation()}>
+        <div className="hx-top">
+          <div className="grab" aria-hidden="true" />
+          <div className="sheet-head">
+            <h2 id="history-title">History</h2>
+            <button type="button" className="x" onClick={onClose} aria-label="Close">×</button>
+          </div>
+
+          <div className="hx-bar">
+            <label className="hx-search">
+              <SearchIcon />
+              <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search notes" aria-label="Search notes" />
+            </label>
+            <button
+              type="button"
+              className={`hx-btn${panelOpen || activeFilters.length ? ' on' : ''}`}
+              onClick={() => setPanelOpen((open) => !open)}
+              aria-expanded={panelOpen}
+              aria-controls="history-filter-panel"
+              aria-label={activeFilters.length ? `Filters, ${activeFilters.length} active` : 'Filters'}
+              title="Filters"
+            >
+              <FilterIcon />
+              {activeFilters.length > 0 && <span className="hx-badge" aria-hidden="true">{activeFilters.length}</span>}
             </button>
+            <button type="button" className="hx-btn" onClick={exportCsv} disabled={loading || filteredHistory.length === 0} aria-label="Export CSV" title="Export CSV">
+              <DownloadIcon />
+            </button>
+          </div>
+
+          {panelOpen ? (
+            <div className="hx-panel" id="history-filter-panel" aria-label="Filter transaction history">
+              <div className="hx-group-block">
+                <span className="hx-label">Date</span>
+                <div className="hx-chips">
+                  {datePresets.map((preset) => (
+                    <button key={preset.id} type="button" className={`hx-chip${activePreset?.id === preset.id ? ' on' : ''}`} aria-pressed={activePreset?.id === preset.id}
+                      onClick={() => { if (activePreset?.id === preset.id) clearDates(); else { setDateFrom(preset.from); setDateTo(preset.to) } }}>
+                      {preset.label}
+                    </button>
+                  ))}
+                </div>
+                <div className="hx-pair">
+                  <label><span>From</span><input type="date" value={dateFrom} max={dateTo || today} onChange={(event) => setDateFrom(event.target.value)} /></label>
+                  <label><span>To</span><input type="date" value={dateTo} min={dateFrom} max={today} onChange={(event) => setDateTo(event.target.value)} /></label>
+                </div>
+              </div>
+
+              <div className="hx-group-block">
+                <span className="hx-label">Category</span>
+                <div className="hx-chips scroll">
+                  <button type="button" className={`hx-chip${categoryId === '' ? ' on' : ''}`} aria-pressed={categoryId === ''} onClick={() => setCategoryId('')}>All</button>
+                  {lookups.categories.map((category) => (
+                    <button key={category.id} type="button" className={`hx-chip${categoryId === category.id ? ' on' : ''}`} aria-pressed={categoryId === category.id}
+                      onClick={() => setCategoryId(categoryId === category.id ? '' : category.id)}>
+                      <i style={{ backgroundColor: categoryColor(category.id, lookups.categories) }} />
+                      {category.name}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="hx-group-block">
+                <span className="hx-label">Bank</span>
+                <div className="hx-chips scroll">
+                  <button type="button" className={`hx-chip${bankId === '' ? ' on' : ''}`} aria-pressed={bankId === ''} onClick={() => setBankId('')}>All</button>
+                  {lookups.banks.map((bank) => (
+                    <button key={bank.id} type="button" className={`hx-chip${bankId === bank.id ? ' on' : ''}`} aria-pressed={bankId === bank.id}
+                      onClick={() => setBankId(bankId === bank.id ? '' : bank.id)}>
+                      {bank.name}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="hx-group-block">
+                <span className="hx-label">Amount</span>
+                <div className="hx-pair">
+                  <label><span>Min (₹)</span><input type="number" inputMode="decimal" min="0" step="0.01" value={minimumAmount} onChange={(event) => setMinimumAmount(event.target.value)} placeholder="0" /></label>
+                  <label><span>Max (₹)</span><input type="number" inputMode="decimal" min="0" step="0.01" value={maximumAmount} onChange={(event) => setMaximumAmount(event.target.value)} placeholder="Any" /></label>
+                </div>
+              </div>
+
+              <div className="hx-panel-actions">
+                <button type="button" className="hx-clear" onClick={clearAll} disabled={!hasFilters}>Clear all</button>
+                <button type="button" className="hx-done" onClick={() => setPanelOpen(false)}>
+                  Show {filteredHistory.length} {filteredHistory.length === 1 ? 'transaction' : 'transactions'}
+                </button>
+              </div>
+            </div>
+          ) : activeFilters.length > 0 && (
+            <div className="hx-active" aria-label="Active filters">
+              {activeFilters.map((filter) => (
+                <button key={filter.key} type="button" className="hx-active-chip" onClick={filter.clear} aria-label={`Remove filter: ${filter.label}`}>
+                  {filter.color && <i style={{ backgroundColor: filter.color }} />}
+                  {filter.label}
+                  <span aria-hidden="true">×</span>
+                </button>
+              ))}
+            </div>
           )}
         </div>
-        {loading ? (
-          <div className="skeleton show sk-md" aria-label="Loading transactions" />
-        ) : history.length === 0 ? (
-          <EmptyState text="No transactions yet." />
-        ) : filteredHistory.length === 0 ? (
-          <EmptyState text="No transactions match these filters." />
-        ) : (
-          <div className="history-groups">
-            {historyGroups.map((group) => (
-              <section key={group.date} className="history-group" aria-label={dayLabel(group.date, today)}>
-                <div className="history-group-head">
-                  <span>{dayLabel(group.date, today)}</span>
-                  <span>{fmt(group.total)}</span>
-                </div>
-                <ul className="history-list">
-                  {group.items.map((expense) => {
-                    const color = categoryColor(expense.category_id, lookups.categories)
-                    const categoryName = name(lookups.categories, expense.category_id)
-                    return (
-                      <li key={expense.id} className="history-item">
-                        <span className="history-badge" style={{ backgroundColor: `${color}26`, color }} aria-hidden="true">{categoryName.slice(0, 1).toUpperCase()}</span>
-                        <div className="history-details">
-                          <strong>{categoryName}</strong>
-                          <small>{name(lookups.banks, expense.bank_id)} · Paid by {name(lookups.members, expense.paid_by)}</small>
-                          {expense.note && <small>{expense.note}</small>}
-                          {expense.created_by !== userId && <small>Added by another member</small>}
-                        </div>
-                        <div className="history-right">
-                          <span className="amt">{fmt(expense.amount)}</span>
-                          {expense.created_by === userId && (
-                            <div className="history-actions">
-                              <button type="button" className="icon-action" onClick={() => onEdit(expense)} aria-label="Edit expense" title="Edit expense">
-                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                                  <path d="m16 4 4 4" />
-                                  <path d="M4 20l4.25-.85L19 8.4a2.12 2.12 0 0 0-3-3L5.25 16.15 4 20Z" />
-                                </svg>
-                              </button>
-                              <button type="button" className="icon-action danger" disabled={deletingId === expense.id} onClick={() => onDelete(expense)} aria-label={deletingId === expense.id ? 'Deleting expense' : 'Delete expense'} title="Delete expense">
-                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                                  <path d="M3 6h18" />
-                                  <path d="M8 6V4h8v2" />
-                                  <path d="m19 6-1 14H6L5 6" />
-                                  <path d="M10 11v5M14 11v5" />
-                                </svg>
-                              </button>
+
+        <div className="hx-body">
+          {error && <p className="error">{error}</p>}
+          {loading ? (
+            <div className="skeleton show sk-md" aria-label="Loading transactions" />
+          ) : history.length === 0 ? (
+            <EmptyState text="No transactions yet." />
+          ) : filteredHistory.length === 0 ? (
+            <div className="hx-empty">
+              <EmptyState text="No transactions match these filters." />
+              <button type="button" className="mini ghost" onClick={clearAll}>Clear filters</button>
+            </div>
+          ) : (
+            <>
+              <p className="hx-summary" aria-live="polite">
+                <strong>{filteredHistory.length}</strong> {filteredHistory.length === 1 ? 'transaction' : 'transactions'}
+                <span aria-hidden="true"> · </span>
+                <strong>{fmt(shownTotal)}</strong>
+              </p>
+              <div className="hx-groups">
+                {historyGroups.map((group) => (
+                  <section key={group.date} className="hx-group" aria-label={dayLabel(group.date, today)}>
+                    <div className="hx-group-head">
+                      <span>{dayLabel(group.date, today)}</span>
+                      <span>{fmt(group.total)}</span>
+                    </div>
+                    <ul className="hx-list">
+                      {group.items.map((expense) => {
+                        const color = categoryColor(expense.category_id, lookups.categories)
+                        const categoryName = name(lookups.categories, expense.category_id)
+                        const mine = expense.created_by === userId
+                        return (
+                          <li key={expense.id} className="hx-row">
+                            <span className="hx-avatar" style={{ backgroundColor: `${color}26`, color }} aria-hidden="true">{categoryName.slice(0, 1).toUpperCase()}</span>
+                            <div className="hx-main">
+                              <strong>{categoryName}</strong>
+                              <small>{name(lookups.banks, expense.bank_id)} · Paid by {name(lookups.members, expense.paid_by)}</small>
+                              {expense.note && <small className="hx-note">{expense.note}</small>}
+                              {!mine && <small className="hx-by">Added by {name(lookups.members, expense.created_by) === '—' ? 'another member' : name(lookups.members, expense.created_by)}</small>}
                             </div>
-                          )}
-                        </div>
-                      </li>
-                    )
-                  })}
-                </ul>
-              </section>
-            ))}
-          </div>
-        )}
+                            <div className="hx-side">
+                              <span className="hx-amt">{fmt(expense.amount)}</span>
+                              {mine && (
+                                <div className="hx-actions">
+                                  <button type="button" onClick={() => onEdit(expense)} aria-label="Edit expense" title="Edit expense"><EditIcon /></button>
+                                  <button type="button" className="danger" disabled={deletingId === expense.id} onClick={() => onDelete(expense)} aria-label={deletingId === expense.id ? 'Deleting expense' : 'Delete expense'} title="Delete expense"><TrashIcon /></button>
+                                </div>
+                              )}
+                            </div>
+                          </li>
+                        )
+                      })}
+                    </ul>
+                  </section>
+                ))}
+              </div>
+            </>
+          )}
+        </div>
       </section>
     </div>
   )
