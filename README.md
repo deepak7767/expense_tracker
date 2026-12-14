@@ -38,14 +38,19 @@
    person can reconnect by accepting a new invite.
 9. Invited users must sign up while Supabase allows new users. After they accept the invite, refresh
    the Paid by list to select them. Each account can use a particular invite link only once.
-10. Test: sign in > Add expense > Save > check Table Editor > expenses.
-11. Use the bottom Expenses and Tasks navigation to switch modules. The + button offers Add
+10. Test: sign in > Add expense > Save > check Table Editor > expenses. Then sign out and sign in
+    with a separate account that has not accepted an invite; confirm it cannot see the test expense.
+    If it can, verify the schema was applied and RLS is enabled on `expenses` before sharing the app.
+11. History supports note, amount, bank, category and date filters, plus CSV export. A day
+   breakdown links to that day's History entries; adding or editing an expense that crosses
+   80% of a category goal shows an in-app alert.
+12. Use the bottom Expenses and Tasks navigation to switch modules. The + button offers Add
    expense or Add task. Tasks can be personal or visible to all directly connected members,
    have an optional deadline, time, and category, and can be edited or marked complete. Add task categories as needed.
-12. Set monthly spending limits with Goals in the Spent this month section. Goals can cover all monthly expenses
+13. Set monthly spending limits with Goals in the Spent this month section. Goals can cover all monthly expenses
    or a category, and can be personal or shared with directly connected members. Connected members
    can edit shared goals; only the owner can edit personal goals or delete goals.
-13. Deploy to GitHub Pages: push to `main`, then set Settings > Pages > Build and deployment >
+14. Deploy to GitHub Pages: push to `main`, then set Settings > Pages > Build and deployment >
    Source to "GitHub Actions". The workflow builds the app and deploys `dist/` on every push.
    For Netlify, Vercel or Cloudflare Pages, run `npm run build` and deploy `dist/`.
 

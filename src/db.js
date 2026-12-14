@@ -83,11 +83,66 @@ export async function deleteExpense(id) {
   if (error) throw error
 }
 
-export async function getExpenses() {
-  const { data, error } = await supabase.from('expenses').select('*')
-    .order('spent_on', { ascending: false }).order('created_at', { ascending: false })
-  if (error) throw error
-  return data
+export async function getExpenses({ startDate, endDate } = {}) {
+  const expenses = []
+  for (let offset = 0; ; offset += 1000) {
+    let query = supabase.from('expenses').select('*')
+    if (startDate) query = query.gte('spent_on', startDate)
+    if (endDate) query = query.lte('spent_on', endDate)
+    const { data, error } = await query
+      .order('spent_on', { ascending: false })
+      .order('created_at', { ascending: false })
+      .order('id', { ascending: true })
+      .range(offset, offset + 999)
+    if (error) throw error
+    expenses.push(...data)
+    if (data.length < 1000) return expenses
+  }
+}
+
+export async function getExpenseLoggingStreak(userId, today) {
+  const dateFor = (value) => {
+    const date = new Date(value)
+    const offset = date.getTimezoneOffset()
+    return new Date(date.getTime() - offset * 60000).toISOString().slice(0, 10)
+  }
+  const shiftDate = (value, amount) => {
+    const date = new Date(`${value}T00:00:00`)
+    date.setDate(date.getDate() + amount)
+    return dateFor(date)
+  }
+  const loggedDays = new Set()
+  let offset = 0
+
+  while (true) {
+    const { data, error } = await supabase.from('expenses').select('created_at')
+      .eq('created_by', userId)
+      .order('created_at', { ascending: false })
+      .order('id', { ascending: true })
+      .range(offset, offset + 999)
+    if (error) throw error
+
+    for (const { created_at: createdAt } of data) {
+      if (createdAt) loggedDays.add(dateFor(createdAt))
+    }
+
+    const dates = [...loggedDays].filter((date) => date <= today).sort().reverse()
+    let expectedDate = loggedDays.has(today) ? today : shiftDate(today, -1)
+    let streak = 0
+    let foundGap = false
+    for (const date of dates) {
+      if (date > expectedDate) continue
+      if (date < expectedDate) {
+        foundGap = true
+        break
+      }
+      streak += 1
+      expectedDate = shiftDate(expectedDate, -1)
+    }
+
+    if (foundGap || data.length < 1000) return streak
+    offset += 1000
+  }
 }
 
 export async function getRecentExpenses(limit = 5) {

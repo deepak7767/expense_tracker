@@ -2,10 +2,12 @@ import { useEffect, useState } from 'react'
 import { deleteGoal, getExpenses, getGoals, saveGoal } from './db.js'
 import Dropdown from './Dropdown.jsx'
 
-const monthStart = () => {
+const todayISO = () => {
   const now = new Date()
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`
+  const offset = now.getTimezoneOffset()
+  return new Date(now.getTime() - offset * 60000).toISOString().slice(0, 10)
 }
+const monthStart = () => `${todayISO().slice(0, 7)}-01`
 const money = (amount) => {
   const value = Number(amount)
   return new Intl.NumberFormat('en-IN', {
@@ -31,7 +33,12 @@ export default function GoalsSheet({ user, lookups, onClose }) {
     setLoading(true)
     setError('')
     try {
-      const [goalRows, expenseRows] = await Promise.all([getGoals(), getExpenses()])
+      const startDate = monthStart()
+      const endDate = todayISO()
+      const [goalRows, expenseRows] = await Promise.all([
+        getGoals(),
+        getExpenses({ startDate, endDate }),
+      ])
       setGoals(goalRows)
       setExpenses(expenseRows)
     } catch (e) {

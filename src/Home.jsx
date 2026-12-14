@@ -1,140 +1,33 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import AddExpenseSheet from './AddExpenseSheet.jsx'
+import DailyChart from './DailyChart.jsx'
 import GoalsSheet from './GoalsSheet.jsx'
+import History from './History.jsx'
+import Overview from './Overview.jsx'
 import TaskSheet from './TaskSheet.jsx'
 import TasksPanel from './TasksPanel.jsx'
-import { createMemberInvite, deleteExpense, getExpenses, getGoals, getLookups, getMemberInvites, removeMemberConnection, revokeMemberInvite } from './db.js'
+import { createMemberInvite, deleteExpense, getExpenseLoggingStreak, getExpenses, getGoals, getLookups, getMemberInvites, removeMemberConnection, revokeMemberInvite } from './db.js'
+import { BreakdownRow, EmptyState, fmt, Progress, compactMoney } from './dashboardUtils.jsx'
 
-const fmt = (n) => {
-  const value = Number(n)
-  return new Intl.NumberFormat('en-IN', {
-    style: 'currency',
-    currency: 'INR',
-    minimumFractionDigits: Number.isInteger(value) ? 0 : 2,
-    maximumFractionDigits: 2,
-  }).format(value)
-}
 const localISODate = (date) => {
   const offset = date.getTimezoneOffset()
   return new Date(date.getTime() - offset * 60000).toISOString().slice(0, 10)
 }
 const todayISO = () => localISODate(new Date())
 const monthStart = (date) => `${date.slice(0, 7)}-01`
+const addDaysISO = (date, amount) => {
+  const shifted = new Date(`${date}T00:00:00`)
+  shifted.setDate(shifted.getDate() + amount)
+  return localISODate(shifted)
+}
+const MIN_PERCENT_COMPARISON_BASELINE = 1000
+const MAX_PERCENT_COMPARISON = 999
 const dateLabel = (date) => {
   const [year, month, day] = date.split('-').map(Number)
   return new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short' }).format(new Date(year, month - 1, day))
 }
 
-// Validated categorical palette (8 slots, passes lightness/chroma/CVD/contrast checks in light and dark).
-// A 9th+ category is never given a new hue: it falls back to a neutral "Other" gray.
-const CATEGORY_COLORS = ['#0d9488', '#7c3aed', '#ea580c', '#2563eb', '#db2777', '#65a30d', '#0891b2', '#b45309']
-const OTHER_COLOR = '#94a3b8'
-const categoryColor = (categoryId, categories) => {
-  const index = categories.findIndex((category) => category.id === categoryId)
-  return index >= 0 && index < CATEGORY_COLORS.length ? CATEGORY_COLORS[index] : OTHER_COLOR
-}
-const compactMoney = (n) => {
-  const trim = (v) => String(Math.round(v * 10) / 10)
-  if (n >= 100000) return `₹${trim(n / 100000)}L`
-  if (n >= 1000) return `₹${trim(n / 1000)}k`
-  return `₹${Math.round(n)}`
-}
-const niceMax = (value) => {
-  if (!(value > 0)) return 1
-  const exp = 10 ** Math.floor(Math.log10(value))
-  const f = value / exp
-  return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * exp
-}
 const SHADES = ['var(--brand)', 'color-mix(in srgb, var(--brand) 55%, var(--card))', 'color-mix(in srgb, var(--brand) 30%, var(--card))']
-
-function BreakdownRow({ label, amount, share, color }) {
-  return (
-    <li>
-      <div className="category-bar-row static">
-        <span className="category-bar-label"><span className="category-name">{label}</span></span>
-        <span className="category-bar-track">
-          <span className="category-bar-fill" style={{ width: `${Math.max(2, share)}%`, backgroundColor: color }} />
-        </span>
-        <strong><span>{fmt(amount)}</span><small>{Math.round(share)}%</small></strong>
-      </div>
-    </li>
-  )
-}
-
-const polar = (angle, radius) => {
-  const rad = (angle - 90) * (Math.PI / 180)
-  return [100 + radius * Math.cos(rad), 100 + radius * Math.sin(rad)]
-}
-const arcPath = (from, to, radius) => {
-  const [x1, y1] = polar(from, radius)
-  const [x2, y2] = polar(to, radius)
-  return `M ${x1.toFixed(2)} ${y1.toFixed(2)} A ${radius} ${radius} 0 ${to - from > 180 ? 1 : 0} 1 ${x2.toFixed(2)} ${y2.toFixed(2)}`
-}
-
-function CategoryDonut({ rows, total, centerLabel = 'Total spent', colorFor, selectedId, hoverId, onSelect, onHover }) {
-  const RADIUS = 74
-  let cursor = 0
-  const slices = rows.map((row) => {
-    const sweep = total ? (row.total / total) * 360 : 0
-    const start = cursor
-    cursor += sweep
-    return { row, start, sweep }
-  })
-  const activeId = hoverId || selectedId
-  const active = rows.find((row) => row.id === activeId)
-  const hasSelection = Boolean(selectedId)
-  const centerAmount = fmt(active ? active.total : total)
-  const centerSize = centerAmount.length > 11 ? '.85rem' : centerAmount.length > 8 ? '1rem' : '1.25rem'
-
-  return (
-    <div className="donut">
-      <svg viewBox="0 0 200 200" role="group" aria-label={`Category spending breakdown totaling ${fmt(total)}`}>
-        <circle className="donut-track" cx="100" cy="100" r={RADIUS} />
-        {slices.map(({ row, start, sweep }) => {
-          const color = colorFor(row.id)
-          const isSelected = selectedId === row.id
-          const isActive = activeId === row.id
-          const dimmed = (hasSelection || hoverId) && !isActive
-          const pct = Math.round((row.total / total) * 100)
-          const props = {
-            className: `donut-slice${isSelected ? ' selected' : ''}${isActive ? ' active' : ''}${dimmed ? ' dimmed' : ''}`,
-            stroke: color,
-            role: 'button',
-            tabIndex: 0,
-            'aria-pressed': isSelected,
-            'aria-label': `${row.name}: ${fmt(row.total)}, ${pct}%`,
-            onClick: () => onSelect(row.id),
-            onKeyDown: (e) => {
-              if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelect(row.id) }
-            },
-            onMouseEnter: () => onHover(row.id),
-            onMouseLeave: () => onHover(''),
-            onFocus: () => onHover(row.id),
-            onBlur: () => onHover(''),
-          }
-          if (sweep >= 359.9) return <circle key={row.id} cx="100" cy="100" r={RADIUS} {...props} />
-          const gap = Math.min(2.4, sweep * 0.3)
-          return <path key={row.id} d={arcPath(start + gap / 2, start + sweep - gap / 2, RADIUS)} {...props} />
-        })}
-      </svg>
-      <div className="donut-center" aria-live="polite">
-        {active ? (
-          <>
-            <span className="donut-center-label">{active.name}</span>
-            <strong style={{ fontSize: centerSize }}>{centerAmount}</strong>
-            <small>{Math.round((active.total / total) * 100)}% of spend</small>
-          </>
-        ) : (
-          <>
-            <span className="donut-center-label">{centerLabel}</span>
-            <strong style={{ fontSize: centerSize }}>{centerAmount}</strong>
-            <small>{rows.length} {rows.length === 1 ? 'category' : 'categories'}</small>
-          </>
-        )}
-      </div>
-    </div>
-  )
-}
 
 function periodStart(period, today, customStart) {
   if (period === 'month') return monthStart(today)
@@ -144,40 +37,22 @@ function periodStart(period, today, customStart) {
   return localISODate(start)
 }
 
-function EmptyState({ text, onAction }) {
-  return (
-    <div className="empty-state">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-        <rect x="3" y="6" width="18" height="13" rx="3" />
-        <path d="M3 10h18M16 15h2" />
-      </svg>
-      <p className="muted">{text}</p>
-      {onAction && <button type="button" className="mini" onClick={onAction}>Add an expense</button>}
-    </div>
-  )
-}
+function dashboardFetchStart(period, startDate, endDate, today) {
+  let previousStart
+  if (period === 'month') {
+    const previousMonth = new Date(`${monthStart(today)}T00:00:00`)
+    previousMonth.setMonth(previousMonth.getMonth() - 1)
+    previousStart = localISODate(previousMonth)
+  } else {
+    const periodLength = Math.floor(
+      (Date.parse(`${endDate}T00:00:00Z`) - Date.parse(`${startDate}T00:00:00Z`)) / 86400000,
+    ) + 1
+    previousStart = addDaysISO(startDate, -periodLength)
+  }
 
-function Progress({ spent, target, label, pace }) {
-  const percent = Math.round((spent / target) * 100)
-  return (
-    <div className="dashboard-goal">
-      <div className="dashboard-goal-copy">
-        <span>{label}</span>
-        <strong className={spent > target ? 'goal-over' : ''}>{fmt(spent)} / {fmt(target)} · {percent}%</strong>
-      </div>
-      <div className="goal-bar-wrap">
-        <div className={`goal-bar${spent > target ? ' over' : percent >= 80 ? ' warn' : ''}`} role="progressbar" aria-valuemin="0" aria-valuemax={target} aria-valuenow={Math.min(spent, target)} aria-label={`${label}: ${fmt(spent)} of ${fmt(target)}`}>
-          <span style={{ width: `${Math.min(100, percent)}%` }} />
-        </div>
-        {pace != null && <span className="goal-pace" style={{ left: `${Math.min(100, pace * 100)}%` }} aria-hidden="true" />}
-      </div>
-      {pace != null && (
-        <span className="goal-pace-note">
-          {spent <= target * pace ? 'On pace' : `${fmt(Math.round(spent - target * pace))} above pace`} · {fmt(Math.round(target * pace))} expected by today
-        </span>
-      )}
-    </div>
-  )
+  const trendStart = new Date(`${monthStart(today)}T00:00:00`)
+  trendStart.setMonth(trendStart.getMonth() - 5)
+  return [startDate, previousStart, localISODate(trendStart), monthStart(today)].sort()[0]
 }
 
 export default function Home({ user, inviteNotice }) {
@@ -188,10 +63,10 @@ export default function Home({ user, inviteNotice }) {
   const [tasksReload, setTasksReload] = useState(0)
   const [editingExpense, setEditingExpense] = useState(null)
   const [historyOpen, setHistoryOpen] = useState(false)
+  const [historyDate, setHistoryDate] = useState('')
   const [goalsOpen, setGoalsOpen] = useState(false)
   const [showCategoryGoals, setShowCategoryGoals] = useState(false)
   const [showMonthlyGoals, setShowMonthlyGoals] = useState(false)
-  const [selectedDay, setSelectedDay] = useState(null)
   const [history, setHistory] = useState([])
   const [historyLoading, setHistoryLoading] = useState(false)
   const [historyError, setHistoryError] = useState('')
@@ -210,6 +85,7 @@ export default function Home({ user, inviteNotice }) {
   const [lookups, setLookups] = useState({ categories: [], banks: [], members: [] })
   const [expenses, setExpenses] = useState([])
   const [goals, setGoals] = useState([])
+  const [streakDays, setStreakDays] = useState(0)
   const [categoryFilter, setCategoryFilter] = useState('')
   const [hoverCategory, setHoverCategory] = useState('')
   const [paidByFilter, setPaidByFilter] = useState([])
@@ -218,36 +94,37 @@ export default function Home({ user, inviteNotice }) {
   const [customEnd, setCustomEnd] = useState('')
   const [toast, setToast] = useState('')
   const [loading, setLoading] = useState(true)
-  const chartScrollRef = useRef(null)
   const [error, setError] = useState('')
+  const refreshVersion = useRef(0)
 
+  const today = todayISO()
+  const startDate = periodStart(period, today, customStart)
+  const endDate = period === 'custom' ? (customEnd || today) : today
+  const fetchStartDate = dashboardFetchStart(period, startDate, endDate, today)
   const refresh = useCallback(async () => {
+    const requestVersion = ++refreshVersion.current
     try {
       setError('')
-      const [l, e, g] = await Promise.all([getLookups(), getExpenses(), getGoals()])
+      const [l, e, g, streak] = await Promise.all([
+        getLookups(),
+        getExpenses({ startDate: fetchStartDate, endDate: today }),
+        getGoals(),
+        getExpenseLoggingStreak(user.id, today),
+      ])
+      if (requestVersion !== refreshVersion.current) return
       setLookups(l)
       setExpenses(e)
       setGoals(g)
-    } catch (e) { setError(e.message || 'Could not load data') }
-    finally { setLoading(false) }
-  }, [])
+      setStreakDays(streak)
+    } catch (e) {
+      if (requestVersion === refreshVersion.current) setError(e.message || 'Could not load data')
+    } finally {
+      if (requestVersion === refreshVersion.current) setLoading(false)
+    }
+  }, [fetchStartDate, today, user.id])
   useEffect(() => { refresh() }, [refresh])
 
   const name = (list, id) => list.find((x) => x.id === id)?.name ?? '—'
-  const today = todayISO()
-  const loggedDays = new Set(expenses
-    .filter((expense) => expense.created_by === user.id && expense.created_at)
-    .map((expense) => localISODate(new Date(expense.created_at)))
-    .filter((date) => date <= today))
-  const streakStart = new Date(`${today}T00:00:00`)
-  if (!loggedDays.has(today)) streakStart.setDate(streakStart.getDate() - 1)
-  let streakDays = 0
-  while (loggedDays.has(localISODate(streakStart))) {
-    streakDays += 1
-    streakStart.setDate(streakStart.getDate() - 1)
-  }
-  const startDate = periodStart(period, today, customStart)
-  const endDate = period === 'custom' ? (customEnd || today) : today
   const filteredExpenses = expenses.filter((expense) =>
     expense.spent_on >= startDate &&
     expense.spent_on <= endDate &&
@@ -307,11 +184,6 @@ export default function Home({ user, inviteNotice }) {
   const me = lookups.members.find((member) => member.id === user.id)
   const firstName = me?.name?.split(' ')[0] || user.email?.split('@')[0] || 'there'
   const initials = (value) => (value || '?').split(' ').map((part) => part[0]).slice(0, 2).join('').toUpperCase()
-  const addDaysISO = (date, amount) => {
-    const d = new Date(`${date}T00:00:00`)
-    d.setDate(d.getDate() + amount)
-    return localISODate(d)
-  }
   let prevStart
   let prevEnd
   if (period === 'month') {
@@ -333,7 +205,12 @@ export default function Home({ user, inviteNotice }) {
     prevTotal += Number(expense.amount)
     prevCategoryTotals.set(expense.category_id, (prevCategoryTotals.get(expense.category_id) || 0) + Number(expense.amount))
   }
-  const monthDelta = prevTotal > 0 ? Math.round(((periodTotal - prevTotal) / prevTotal) * 100) : null
+  const periodChange = periodTotal - prevTotal
+  const monthDelta = prevTotal >= MIN_PERCENT_COMPARISON_BASELINE
+    ? Math.round((periodChange / prevTotal) * 100)
+    : null
+  const showMonthDelta = monthDelta !== null && Math.abs(monthDelta) <= MAX_PERCENT_COMPARISON
+  const hasPeriodComparison = prevTotal > 0 || periodTotal > 0
   const compareLabel = period === 'month' ? 'vs last month' : 'vs previous period'
   const trendFor = (categoryId, total) => {
     const before = prevCategoryTotals.get(categoryId) || 0
@@ -342,7 +219,6 @@ export default function Home({ user, inviteNotice }) {
     return { dir: pct > 0 ? 'up' : pct < 0 ? 'down' : 'flat', text: `${pct > 0 ? '▲' : pct < 0 ? '▼' : '•'} ${Math.abs(pct)}%` }
   }
 
-  const gridMax = niceMax(maxDailyTotal)
   const dailyAverage = chartDays.length ? periodTotal / chartDays.length : 0
   const daysInMonth = new Date(Number(today.slice(0, 4)), Number(today.slice(5, 7)), 0).getDate()
   const paceFraction = Number(today.slice(8, 10)) / daysInMonth
@@ -387,51 +263,9 @@ export default function Home({ user, inviteNotice }) {
   }
   const trendMax = Math.max(0, ...trendMonths.map((month) => month.total))
   const showTrend = trendMonths.filter((month) => month.total > 0).length >= 2
-  const dayLabel = (date) => {
-    if (date === today) return 'Today'
-    const yesterday = new Date(`${today}T00:00:00`)
-    yesterday.setDate(yesterday.getDate() - 1)
-    if (date === localISODate(yesterday)) return 'Yesterday'
-    const [year, month, day] = date.split('-').map(Number)
-    return new Intl.DateTimeFormat('en-IN', { weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(year, month - 1, day))
-  }
-  const historyGroups = []
-  for (const item of [...history].sort((a, b) => b.spent_on.localeCompare(a.spent_on) || String(b.created_at || '').localeCompare(String(a.created_at || '')))) {
-    const last = historyGroups[historyGroups.length - 1]
-    if (last && last.date === item.spent_on) { last.items.push(item); last.total += Number(item.amount) }
-    else historyGroups.push({ date: item.spent_on, items: [item], total: Number(item.amount) })
-  }
   const heroGoal = period === 'month' ? monthlyGoals[0] : null
-  const showEveryLabel = chartDays.length <= 16
-  const showDayLabel = (date, index) => showEveryLabel || date === today || index === 0 || (Number(date.slice(8, 10)) % 5 === 0 && chartDays.length - 1 - index >= 2)
-  useEffect(() => {
-    const el = chartScrollRef.current
-    if (el) el.scrollLeft = el.scrollWidth
-  }, [chartDays.length, endDate, filteredExpenses.length])
-
-  function showDailyBreakdown(event, date) {
-    if (selectedDay?.date === date) {
-      setSelectedDay(null)
-      return
-    }
-
-    const bounds = event.currentTarget.getBoundingClientRect()
-    const x = bounds.left + bounds.width / 2
-    const y = bounds.top + bounds.height / 2
-    const width = Math.min(190, window.innerWidth - 24)
-    const rightSpace = window.innerWidth - x - 8
-    const leftSpace = x - 8
-    let left
-    if (rightSpace >= width) left = x + 8
-    else if (leftSpace >= width) left = x - width - 8
-    else left = Math.max(12, Math.min(x - width / 2, window.innerWidth - width - 12))
-
-    const height = Math.min(220, window.innerHeight - 16)
-    const top = Math.max(8, Math.min(y - height / 2, window.innerHeight - height - 8))
-    setSelectedDay({ date, left, top, width })
-  }
-
-  async function showHistory() {
+  async function showHistory(date = '') {
+    setHistoryDate(date)
     setHistoryOpen(true)
     setHistoryLoading(true)
     setHistoryError('')
@@ -442,6 +276,28 @@ export default function Home({ user, inviteNotice }) {
     } finally {
       setHistoryLoading(false)
     }
+  }
+
+  function getBudgetAlert(savedExpense) {
+    const monthStartDate = monthStart(today)
+    const crossedGoals = goals.map((goal) => {
+      if (goal.goal_type !== 'category') return null
+      const target = Number(goal.amount)
+      const previousSpent = currentMonthExpenses.reduce((total, expense) => {
+        if (editingExpense && expense.id === editingExpense.id) return total
+        if (expense.category_id !== goal.category_id) return total
+        if (goal.visibility === 'personal' && expense.paid_by !== goal.created_by) return total
+        return total + Number(expense.amount)
+      }, 0)
+      const savedInGoal = savedExpense.spent_on >= monthStartDate &&
+        savedExpense.spent_on <= today &&
+        savedExpense.category_id === goal.category_id &&
+        (goal.visibility === 'shared' || savedExpense.paid_by === goal.created_by)
+      const nextSpent = previousSpent + (savedInGoal ? Number(savedExpense.amount) : 0)
+      if (previousSpent >= target * 0.8 || nextSpent < target * 0.8) return null
+      return `${name(lookups.categories, goal.category_id)} is ${Math.round((nextSpent / target) * 100)}% used`
+    }).filter(Boolean)
+    return crossedGoals.length ? `Budget alert: ${crossedGoals.join('; ')}.` : ''
   }
 
   async function removeExpense(expense) {
@@ -654,177 +510,44 @@ export default function Home({ user, inviteNotice }) {
         {activeView === 'expenses' && error && <p className="error">{error}</p>}
 
         <section className={`dashboard${loading ? ' is-loading' : ''}`} hidden={activeView !== 'expenses'}>
-          <section className="card overview-card">
-            <div className="overview-head">
-              <div className="overview-title">
-                <h2 className="overview-heading">{period === 'month' ? 'This month' : `${dateLabel(startDate)} – ${dateLabel(endDate)}`}</h2>
-                <div className="hero-meta">
-                  {monthDelta !== null && (
-                    <span className={`delta ${monthDelta > 0 ? 'up' : 'down'}`}>
-                      {monthDelta > 0 ? '▲' : monthDelta < 0 ? '▼' : '•'} {Math.abs(monthDelta)}% {compareLabel}
-                    </span>
-                  )}
-                  <span className="muted">{filteredExpenses.length} {filteredExpenses.length === 1 ? 'transaction' : 'transactions'}</span>
-                </div>
-              </div>
-              <div className="overview-actions">
-                <button className="history-btn" onClick={() => setGoalsOpen(true)} aria-label="Goals" title="Goals">
-                  <svg className="action-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                    <circle cx="12" cy="12" r="8.5" />
-                    <circle cx="12" cy="12" r="4.5" />
-                    <circle cx="12" cy="12" r="1" />
-                  </svg>
-                  <span>Goals</span>
-                </button>
-                <button className="history-btn" onClick={showHistory} aria-label="History" title="History">
-                  <svg className="action-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                    <circle cx="12" cy="12" r="9" />
-                    <path d="M12 7v5l3 2" />
-                  </svg>
-                  <span>History</span>
-                </button>
-              </div>
-            </div>
-
-            <div className="dashboard-filters" aria-label="Filter dashboard expenses">
-            <div className="field date-range-filter">
-              <div className="date-range-buttons" role="group" aria-label="Date range">
-                <button
-                  type="button"
-                  className={`date-range-button${period === 'month' ? ' selected' : ''}`}
-                  aria-pressed={period === 'month'}
-                  onClick={() => setPeriod('month')}
-                >
-                  This month
-                </button>
-                <button
-                  type="button"
-                  className={`date-range-button${period === 'custom' ? ' selected' : ''}`}
-                  aria-pressed={period === 'custom'}
-                  onClick={() => {
-                    setCustomStart((start) => start || todayISO())
-                    setCustomEnd((end) => end || todayISO())
-                    setPeriod('custom')
-                  }}
-                >
-                  Custom range
-                </button>
-              </div>
-            </div>
-            {period === 'custom' && (
-              <div className="custom-date-range">
-                <label className="field">
-                  <span>From</span>
-                  <input
-                    type="date"
-                    value={customStart}
-                    max={customEnd || todayISO()}
-                    onChange={(e) => {
-                      const start = e.target.value
-                      setCustomStart(start)
-                      if (customEnd && start > customEnd) setCustomEnd(start)
-                    }}
-                  />
-                </label>
-                <label className="field">
-                  <span>To</span>
-                  <input
-                    type="date"
-                    value={customEnd}
-                    min={customStart}
-                    max={todayISO()}
-                    onChange={(e) => setCustomEnd(e.target.value)}
-                  />
-                </label>
-              </div>
-            )}
-            </div>
-
-            <div className="overview-section-head">
-              <h3>{showCategoryGoals ? 'Goal progress' : 'By category'}</h3>
-              {hasCategoryGoals && (
-                <div className="date-range-buttons compact" role="group" aria-label="Category view">
-                  <button type="button" className={`date-range-button${!showCategoryGoals ? ' selected' : ''}`} aria-pressed={!showCategoryGoals} onClick={() => setShowCategoryGoals(false)}>Spending</button>
-                  <button type="button" className={`date-range-button${showCategoryGoals ? ' selected' : ''}`} aria-pressed={showCategoryGoals} onClick={() => setShowCategoryGoals(true)}>Progress</button>
-                </div>
-              )}
-            </div>
-            <div key={showCategoryGoals ? 'category-goals' : 'category-expenses'} className="dashboard-view-content">
-              {showCategoryGoals ? (
-                categoryGoalRows.length === 0 ? (
-                  <p className="muted">No category goals for this selection.</p>
-                ) : (
-                  <ul className="category-chart category-goal-chart">
-                    {categoryGoalRows.map((category) => (
-                      <li key={category.id}>
-                        <strong className="category-goal-name">{category.name}</strong>
-                        {category.goals.map((goal) => (
-                          <Progress
-                            key={goal.id}
-                            spent={goalSpent(goal)}
-                            target={Number(goal.amount)}
-                            label={goalLabel(goal)}
-                          />
-                        ))}
-                      </li>
-                    ))}
-                  </ul>
-                )
-              ) : categoryPieRows.length === 0 ? (
-                <EmptyState text="No expenses for this selection yet." onAction={() => setOpen(true)} />
-              ) : (
-                <div className="category-pie-layout">
-                  <CategoryDonut
-                    rows={categoryPieRows}
-                    total={categoryChartTotal}
-                    centerLabel={period === 'month' ? 'Spent this month' : 'Spent'}
-                    colorFor={(id) => categoryColor(id, lookups.categories)}
-                    selectedId={categoryFilter}
-                    hoverId={hoverCategory}
-                    onSelect={(id) => setCategoryFilter(categoryFilter === id ? '' : id)}
-                    onHover={setHoverCategory}
-                  />
-                  <ul className="category-pie-legend" aria-label="Spending by category">
-                    {categoryPieRows.map((category) => {
-                      const percentage = categoryChartTotal
-                        ? Math.round((category.total / categoryChartTotal) * 100)
-                        : 0
-                      const trend = trendFor(category.id, category.total)
-                      return (
-                        <li key={category.id}>
-                          <button
-                            type="button"
-                            className={`category-pie-legend-button${categoryFilter === category.id ? ' selected' : ''}`}
-                            onClick={() => setCategoryFilter(categoryFilter === category.id ? '' : category.id)}
-                            onMouseEnter={() => setHoverCategory(category.id)}
-                            onMouseLeave={() => setHoverCategory('')}
-                            aria-pressed={categoryFilter === category.id}
-                          >
-                            <span className="category-pie-legend-name">
-                              <i className="cat-dot" style={{ backgroundColor: categoryColor(category.id, lookups.categories) }} />
-                              <span>{category.name}</span>
-                              {trend && <small className={`trend ${trend.dir}`}>{trend.text}</small>}
-                            </span>
-                            <span className="category-pie-legend-value">
-                              <strong>{fmt(category.total)}</strong>
-                              <small>{percentage}%</small>
-                            </span>
-                          </button>
-                        </li>
-                      )
-                    })}
-                  </ul>
-                </div>
-              )}
-            </div>
-            {!showCategoryGoals && categoryPieRows.length > 0 && <p className="muted overview-hint">Tap a slice or a category to filter the dashboard.</p>}
-
-            {heroGoal && (
-              <div className="overview-goal">
-                <Progress spent={goalSpent(heroGoal)} target={Number(heroGoal.amount)} label={`Monthly goal · ${goalLabel(heroGoal)}`} pace={paceFraction} />
-              </div>
-            )}
-          </section>
+          <Overview
+            period={period}
+            today={today}
+            startDate={startDate}
+            endDate={endDate}
+            customStart={customStart}
+            customEnd={customEnd}
+            setPeriod={setPeriod}
+            setCustomStart={setCustomStart}
+            setCustomEnd={setCustomEnd}
+            dateLabel={dateLabel}
+            filteredExpenses={filteredExpenses}
+            hasPeriodComparison={hasPeriodComparison}
+            periodChange={periodChange}
+            showMonthDelta={showMonthDelta}
+            monthDelta={monthDelta}
+            prevTotal={prevTotal}
+            compareLabel={compareLabel}
+            onShowGoals={() => setGoalsOpen(true)}
+            onShowHistory={() => showHistory()}
+            showCategoryGoals={showCategoryGoals}
+            setShowCategoryGoals={setShowCategoryGoals}
+            hasCategoryGoals={hasCategoryGoals}
+            categoryGoalRows={categoryGoalRows}
+            categoryPieRows={categoryPieRows}
+            categoryChartTotal={categoryChartTotal}
+            categoryFilter={categoryFilter}
+            setCategoryFilter={setCategoryFilter}
+            hoverCategory={hoverCategory}
+            setHoverCategory={setHoverCategory}
+            lookups={lookups}
+            trendFor={trendFor}
+            goalSpent={goalSpent}
+            goalLabel={goalLabel}
+            heroGoal={heroGoal}
+            paceFraction={paceFraction}
+            onAddExpense={() => setOpen(true)}
+          />
           <div className="skeleton sk-lg" aria-hidden="true" />
           <div className="skeleton sk-md" aria-hidden="true" />
 
@@ -842,10 +565,7 @@ export default function Home({ user, inviteNotice }) {
                 <button
                   type="button"
                   className="dashboard-view-toggle"
-                  onClick={() => {
-                    setShowMonthlyGoals((show) => !show)
-                    setSelectedDay(null)
-                  }}
+                  onClick={() => setShowMonthlyGoals((show) => !show)}
                   aria-pressed={showMonthlyGoals}
                 >
                   {showMonthlyGoals ? 'Expenses' : 'Goals'}
@@ -867,107 +587,22 @@ export default function Home({ user, inviteNotice }) {
               ) : filteredExpenses.length === 0 ? (
                 <EmptyState text="No expenses for this selection yet." onAction={() => setOpen(true)} />
               ) : (
-                <>
-                  <div className="daily-chart-scroll" ref={chartScrollRef} role="region" aria-label="Daily expense chart" tabIndex="0" onScroll={() => setSelectedDay(null)}>
-                    <div className="daily-chart" style={{ minWidth: `${chartDays.length * 10}px` }}>
-                      {[0.5, 1].map((fraction) => (
-                        <div className="daily-grid" key={fraction} style={{ bottom: `${17 + fraction * 126}px` }} aria-hidden="true">
-                          <span>{compactMoney(gridMax * fraction)}</span>
-                        </div>
-                      ))}
-                      {chartDays.length >= 3 && dailyAverage > 0 && (
-                        <div className={`daily-avg${Math.abs(dailyAverage / gridMax - 0.5) < 0.12 || Math.abs(dailyAverage / gridMax - 1) < 0.12 ? ' right' : ''}`} style={{ bottom: `${17 + Math.min(1, dailyAverage / gridMax) * 126}px` }} aria-hidden="true">
-                          <span>avg {compactMoney(dailyAverage)}</span>
-                        </div>
-                      )}
-                      {chartDays.map((date, index) => {
-                        const total = dailyTotals.get(date) || 0
-                        const height = maxDailyTotal ? Math.max(total ? 5 : 2, (total / gridMax) * 126) : 2
-                        const categoryTotalsForDay = dailyCategoryTotals.get(date) || new Map()
-                        const selected = selectedDay?.date === date
-                        return (
-                          <button
-                            type="button"
-                            className={`daily-column${selected ? ' selected' : ''}`}
-                            key={date}
-                            aria-label={`${dateLabel(date)}, ${fmt(total)} total. Click to view category breakdown`}
-                            aria-pressed={selected}
-                            aria-controls={selected ? 'daily-day-popover' : undefined}
-                            onClick={(event) => showDailyBreakdown(event, date)}
-                          >
-                            <span className="daily-value">{total > 0 ? fmt(total) : ''}</span>
-                            <span className="daily-bar-track">
-                              <span className={`daily-bar${total ? '' : ' empty'}`} style={{ height: `${height}px` }}>
-                                {[...categoryTotalsForDay.entries()].map(([categoryId, amount]) => (
-                                  <span
-                                    key={categoryId}
-                                    className="daily-bar-segment"
-                                    style={{
-                                      height: `${total ? (amount / total) * height : 0}px`,
-                                      backgroundColor: categoryColor(categoryId, lookups.categories),
-                                    }}
-                                    title={`${name(lookups.categories, categoryId)}: ${fmt(amount)}`}
-                                  />
-                                ))}
-                              </span>
-                            </span>
-                            <span className={`daily-label${date === today ? ' today' : ''}`}>{showDayLabel(date, index) ? date.slice(8, 10) : ''}</span>
-                          </button>
-                        )
-                      })}
-                    </div>
-                  </div>
-                  {selectedDay && (() => {
-                    const breakdown = [...(dailyCategoryTotals.get(selectedDay.date) || new Map()).entries()]
-                      .sort((a, b) => b[1] - a[1])
-                    return (
-                      <div
-                        className="daily-day-popover"
-                        id="daily-day-popover"
-                        role="dialog"
-                        aria-label={`Category breakdown for ${dateLabel(selectedDay.date)}`}
-                        style={{ left: `${selectedDay.left}px`, top: `${selectedDay.top}px`, width: `${selectedDay.width}px` }}
-                      >
-                        <div className="daily-day-popover-heading">
-                          <strong>{dateLabel(selectedDay.date)}</strong>
-                          <button type="button" className="daily-day-popover-close" onClick={() => setSelectedDay(null)} aria-label="Close breakdown">×</button>
-                        </div>
-                        <strong className="daily-day-total">{fmt(dailyTotals.get(selectedDay.date) || 0)} total</strong>
-                        {breakdown.length ? (
-                          <ul>
-                            {breakdown.map(([categoryId, amount]) => (
-                              <li key={categoryId}>
-                                <i style={{ backgroundColor: categoryColor(categoryId, lookups.categories) }} />
-                                <span>{name(lookups.categories, categoryId)}</span>
-                                <strong>{fmt(amount)}</strong>
-                              </li>
-                            ))}
-                          </ul>
-                        ) : <p className="muted">No spending recorded.</p>}
-                      </div>
-                    )
-                  })()}
-                  {categoryFilter ? (
-                    <div className="daily-chart-legend">
-                      <span><i style={{ backgroundColor: categoryColor(categoryFilter, lookups.categories) }} />{name(lookups.categories, categoryFilter)}</span>
-                    </div>
-                  ) : (
-                    <div className="daily-chart-legend" aria-label="Chart category colors">
-                      {lookups.categories
-                        .filter((category) => [...dailyCategoryTotals.values()].some((totals) => totals.has(category.id)))
-                        .map((category) => (
-                          <span key={category.id}>
-                            <i style={{ backgroundColor: categoryColor(category.id, lookups.categories) }} />
-                            {category.name}
-                          </span>
-                        ))}
-                    </div>
-                  )}
-                  <div className="daily-chart-caption">
-                    <span>{dateLabel(startDate)}</span>
-                    <span>{dateLabel(today)}</span>
-                  </div>
-                </>
+                <DailyChart
+                  chartDays={chartDays}
+                  dailyTotals={dailyTotals}
+                  dailyCategoryTotals={dailyCategoryTotals}
+                  maxDailyTotal={maxDailyTotal}
+                  dailyAverage={dailyAverage}
+                  filteredExpensesCount={filteredExpenses.length}
+                  startDate={startDate}
+                  endDate={endDate}
+                  today={today}
+                  dateLabel={dateLabel}
+                  categoryFilter={categoryFilter}
+                  lookups={lookups}
+                  name={name}
+                  onSelectDate={showHistory}
+                />
               )}
             </div>
           </section>
@@ -1080,12 +715,13 @@ export default function Home({ user, inviteNotice }) {
           onLookupAdded={refresh}
           onRefreshLookups={refresh}
           onClose={() => { setOpen(false); setEditingExpense(null) }}
-          onSaved={() => {
+          onSaved={(savedExpense) => {
             const wasEditing = Boolean(editingExpense)
+            const budgetAlert = getBudgetAlert(savedExpense)
             setOpen(false); setEditingExpense(null)
-            setToast(wasEditing ? 'Expense updated' : 'Expense added')
+            setToast(budgetAlert || (wasEditing ? 'Expense updated' : 'Expense added'))
             refresh()
-            setTimeout(() => setToast(''), 2200)
+            setTimeout(() => setToast(''), budgetAlert ? 4000 : 2200)
             if (historyOpen) showHistory()
           }}
         />
@@ -1105,70 +741,20 @@ export default function Home({ user, inviteNotice }) {
       )}
       {goalsOpen && <GoalsSheet user={user} lookups={lookups} onClose={() => { setGoalsOpen(false); refresh() }} />}
       {historyOpen && (
-        <div className="backdrop" onClick={() => setHistoryOpen(false)}>
-          <section className="history-dialog" role="dialog" aria-modal="true" aria-labelledby="history-title" onClick={(e) => e.stopPropagation()}>
-            <div className="grab" aria-hidden="true" />
-            <div className="sheet-head">
-              <h2 id="history-title">Transaction history</h2>
-              <button type="button" className="x" onClick={() => setHistoryOpen(false)} aria-label="Close">×</button>
-            </div>
-            {historyError && <p className="error">{historyError}</p>}
-            {historyLoading ? (
-              <div className="skeleton show sk-md" aria-label="Loading transactions" />
-            ) : history.length === 0 ? (
-              <EmptyState text="No transactions yet." />
-            ) : (
-              <div className="history-groups">
-                {historyGroups.map((group) => (
-                  <section key={group.date} className="history-group" aria-label={dayLabel(group.date)}>
-                    <div className="history-group-head">
-                      <span>{dayLabel(group.date)}</span>
-                      <span>{fmt(group.total)}</span>
-                    </div>
-                    <ul className="history-list">
-                      {group.items.map((e) => {
-                        const color = categoryColor(e.category_id, lookups.categories)
-                        const categoryName = name(lookups.categories, e.category_id)
-                        return (
-                          <li key={e.id} className="history-item">
-                            <span className="history-badge" style={{ backgroundColor: `${color}26`, color }} aria-hidden="true">{categoryName.slice(0, 1).toUpperCase()}</span>
-                            <div className="history-details">
-                              <strong>{categoryName}</strong>
-                              <small>{name(lookups.banks, e.bank_id)} · Paid by {name(lookups.members, e.paid_by)}</small>
-                              {e.note && <small>{e.note}</small>}
-                              {e.created_by !== user.id && <small>Added by another member</small>}
-                            </div>
-                            <div className="history-right">
-                              <span className="amt">{fmt(e.amount)}</span>
-                              {e.created_by === user.id && (
-                                <div className="history-actions">
-                                  <button type="button" className="icon-action" onClick={() => setEditingExpense(e)} aria-label="Edit expense" title="Edit expense">
-                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                                      <path d="m16 4 4 4" />
-                                      <path d="M4 20l4.25-.85L19 8.4a2.12 2.12 0 0 0-3-3L5.25 16.15 4 20Z" />
-                                    </svg>
-                                  </button>
-                                  <button type="button" className="icon-action danger" disabled={deletingId === e.id} onClick={() => removeExpense(e)} aria-label={deletingId === e.id ? 'Deleting expense' : 'Delete expense'} title="Delete expense">
-                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                                      <path d="M3 6h18" />
-                                      <path d="M8 6V4h8v2" />
-                                      <path d="m19 6-1 14H6L5 6" />
-                                      <path d="M10 11v5M14 11v5" />
-                                    </svg>
-                                  </button>
-                                </div>
-                              )}
-                            </div>
-                          </li>
-                        )
-                      })}
-                    </ul>
-                  </section>
-                ))}
-              </div>
-            )}
-          </section>
-        </div>
+        <History
+          key={historyDate || 'all'}
+          history={history}
+          loading={historyLoading}
+          error={historyError}
+          deletingId={deletingId}
+          lookups={lookups}
+          userId={user.id}
+          today={today}
+          initialDate={historyDate}
+          onClose={() => setHistoryOpen(false)}
+          onEdit={setEditingExpense}
+          onDelete={removeExpense}
+        />
       )}
       {inviteOpen && (
         <div className="backdrop" onClick={() => setInviteOpen(false)}>
@@ -1303,7 +889,7 @@ export default function Home({ user, inviteNotice }) {
           </section>
         </div>
       )}
-      {toast && <div className="toast">{toast}</div>}
+      {toast && <div className="toast" role="status">{toast}</div>}
     </div>
   )
 }

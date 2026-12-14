@@ -101,10 +101,11 @@ export default function AddExpenseSheet({ expense, lookups, currentUserId, onLoo
     setSaving(true); setErr('')
     try {
       const values = { amount: amt, category_id: category, bank_id: bank, paid_by: paidBy, spent_on: date, note: note.trim() || null }
-      if (expense) await updateExpense(expense.id, values)
-      else await addExpense(values)
+      const savedExpense = expense
+        ? await updateExpense(expense.id, values)
+        : await addExpense(values)
       saveLastBank(bank)
-      onSaved()
+      onSaved(savedExpense)
     } catch (e2) { setErr(e2.message || 'Could not save'); setSaving(false) }
   }
 
