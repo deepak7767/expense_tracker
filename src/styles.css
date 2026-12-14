@@ -164,6 +164,7 @@ input.big { font-size:1.6rem; font-weight:600 }
 .task-filters { display:flex; gap:6px; padding:4px; border:1px solid var(--line); border-radius:12px; background:var(--card) }
 .task-filter { flex:1; min-height:38px; padding:0 8px; border:0; border-radius:9px; background:transparent; color:var(--muted); font:inherit; font-size:.82rem; cursor:pointer }
 .task-filter.selected { background:var(--brand); color:var(--brand-ink); font-weight:600 }
+.task-retention-note { margin:0; color:var(--muted); font-size:.82rem }
 .task-hero { display:grid; gap:10px; padding:18px 16px }
 .task-hero-top { display:flex; align-items:flex-end; justify-content:space-between; gap:12px }
 .task-hero-count { margin-right:8px; font-size:2.2rem; line-height:1; font-weight:700; letter-spacing:-.02em; font-variant-numeric:tabular-nums }
@@ -232,8 +233,8 @@ input.big { font-size:1.6rem; font-weight:600 }
 .dashboard-filters .field { min-width:0 }
 .dashboard-filters > .paid-by-filter, .dashboard-filters > .date-range-filter { grid-column:1/-1 }
 .dashboard-filters .field > span { font-size:.8rem }
-.date-range-buttons { display:inline-flex; gap:2px; padding:3px; border:1px solid var(--line); border-radius:12px; background:var(--card) }
-.date-range-button { min-height:34px; padding:0 14px; border:0; border-radius:9px; background:transparent; color:var(--muted); font:inherit; font-size:.85rem; cursor:pointer; transition:background-color .15s ease,color .15s ease }
+.date-range-buttons { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; width:100% }
+.date-range-button { min-height:40px; padding:0 14px; border:1px solid var(--line); border-radius:9px; background:var(--card); color:var(--muted); font:inherit; font-size:.85rem; cursor:pointer; transition:background-color .15s ease,color .15s ease }
 .date-range-button.selected { background:var(--brand); color:var(--brand-ink); font-weight:600 }
 .date-range-button:focus-visible { outline:2px solid var(--brand); outline-offset:2px }
 .custom-date-range { grid-column:1/-1; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px }

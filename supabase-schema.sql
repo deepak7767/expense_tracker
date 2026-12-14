@@ -108,6 +108,15 @@ alter table tasks enable row level security;
 grant select, insert, update, delete on public.tasks to authenticated;
 grant select, insert on public.task_categories to authenticated;
 
+create table if not exists task_hides (
+  task_id uuid not null references tasks(id) on delete cascade,
+  user_id uuid not null default auth.uid() references members(id) on delete cascade,
+  created_at timestamptz not null default now(),
+  primary key (task_id, user_id)
+);
+alter table task_hides enable row level security;
+grant select, insert, delete on public.task_hides to authenticated;
+
 -- 3) Auto-create a member row when someone signs up (email or Google) -------
 create or replace function public.handle_new_user() returns trigger
 language plpgsql security definer set search_path = public as $$
@@ -207,13 +216,21 @@ create policy "tasks update own and shared" on tasks for update to authenticated
 drop policy if exists "tasks delete own" on tasks;
 create policy "tasks delete own" on tasks for delete to authenticated
   using (
-    (not is_done and created_by = auth.uid())
-    or (
-      is_done
-      and completed_at <= now() - interval '7 days'
-      and (created_by = auth.uid() or assignee_id = auth.uid())
-    )
+    not is_done and created_by = auth.uid()
   );
+
+drop policy if exists "task hides read own" on task_hides;
+create policy "task hides read own" on task_hides for select to authenticated
+  using (user_id = auth.uid());
+drop policy if exists "task hides insert own" on task_hides;
+create policy "task hides insert own" on task_hides for insert to authenticated
+  with check (
+    user_id = auth.uid()
+    and exists (select 1 from public.tasks where tasks.id = task_hides.task_id)
+  );
+drop policy if exists "task hides delete own" on task_hides;
+create policy "task hides delete own" on task_hides for delete to authenticated
+  using (user_id = auth.uid());
 
 update public.tasks
 set completed_at = created_at
@@ -245,6 +262,25 @@ end $$;
 drop trigger if exists prepare_task_assignment on tasks;
 create trigger prepare_task_assignment before insert or update of assignee_id, visibility, is_done on tasks
   for each row execute function public.prepare_task_assignment();
+
+create or replace function public.delete_expired_completed_tasks() returns void
+language plpgsql security definer set search_path = public, pg_temp as $$
+begin
+  delete from public.tasks
+  where is_done
+    and completed_at <= now() - interval '30 days';
+end $$;
+revoke all on function public.delete_expired_completed_tasks() from public, anon, authenticated;
+
+create extension if not exists pg_cron;
+select cron.unschedule(jobid)
+from cron.job
+where jobname = 'delete-expired-completed-tasks';
+select cron.schedule(
+  'delete-expired-completed-tasks',
+  '0 3 * * *',
+  'select public.delete_expired_completed_tasks()'
+);
 
 create or replace function public.prevent_task_owner_change() returns trigger
 language plpgsql set search_path = public, pg_temp as $$

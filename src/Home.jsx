@@ -224,7 +224,6 @@ export default function Home({ user, inviteNotice }) {
 
   const me = lookups.members.find((member) => member.id === user.id)
   const firstName = me?.name?.split(' ')[0] || user.email?.split('@')[0] || 'there'
-  const monthLabel = new Intl.DateTimeFormat('en-IN', { month: 'long', year: 'numeric' }).format(new Date(`${today}T00:00:00`))
   const initials = (value) => (value || '?').split(' ').map((part) => part[0]).slice(0, 2).join('').toUpperCase()
   const addDaysISO = (date, amount) => {
     const d = new Date(`${date}T00:00:00`)
@@ -256,7 +255,7 @@ export default function Home({ user, inviteNotice }) {
   const compareLabel = period === 'month' ? 'vs last month' : 'vs previous period'
   const trendFor = (categoryId, total) => {
     const before = prevCategoryTotals.get(categoryId) || 0
-    if (!before) return total > 0 ? { dir: 'new', text: 'New' } : null
+    if (!before) return null
     const pct = Math.round(((total - before) / before) * 100)
     return { dir: pct > 0 ? 'up' : pct < 0 ? 'down' : 'flat', text: `${pct > 0 ? '▲' : pct < 0 ? '▼' : '•'} ${Math.abs(pct)}%` }
   }
@@ -520,7 +519,6 @@ export default function Home({ user, inviteNotice }) {
         <div className="topbar-title">
           <span className="eyebrow">Spendly</span>
           <h1>Hi, {firstName}</h1>
-          <span className="topbar-sub">{activeView === 'expenses' ? monthLabel : 'Tasks'}</span>
         </div>
         <div className="top-actions">
           <button className="invite-btn" aria-label="People and invites" onClick={showInvite}>
@@ -689,11 +687,7 @@ export default function Home({ user, inviteNotice }) {
             <div className="dashboard-card-heading dashboard-view-heading">
               <div>
                 <h2>{showCategoryGoals ? 'Goals by category' : 'Category-wise expenses'}</h2>
-                <p className="muted">
-                  {showCategoryGoals
-                    ? 'Month-to-date progress'
-                    : `Total by category · ${fmt(periodTotal)} in selected period`}
-                </p>
+                {showCategoryGoals && <p className="muted">Month-to-date progress</p>}
               </div>
               {hasCategoryGoals && (
                 <button

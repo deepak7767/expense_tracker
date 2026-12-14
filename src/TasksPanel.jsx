@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { deleteTask, getTaskCategories, getTasks, updateTask } from './db.js'
+import { deleteTask, getHiddenTaskIds, getTaskCategories, getTasks, hideTask, unhideTask, updateTask } from './db.js'
 import TaskSheet from './TaskSheet.jsx'
 
 const isoDate = (date) => new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 10)
@@ -20,13 +20,6 @@ const formatTime = (value) => {
   return new Intl.DateTimeFormat('en-IN', { hour: 'numeric', minute: '2-digit' }).format(new Date(2000, 0, 1, hours, minutes))
 }
 const initials = (value) => (value || '?').split(' ').map((part) => part[0]).slice(0, 2).join('').toUpperCase()
-const canDeleteCompletedTask = (task) => {
-  if (!task.is_done) return false
-  const completedAt = task.completed_at ? new Date(task.completed_at) : null
-  if (!completedAt) return false
-  return Date.now() - completedAt.getTime() >= 7 * 86400000
-}
-
 const BUCKETS = [
   ['overdue', 'Overdue'],
   ['today', 'Today'],
@@ -65,6 +58,7 @@ const Icon = ({ children }) => (
 
 export default function TasksPanel({ user, members, reloadToken, onAdd }) {
   const [tasks, setTasks] = useState([])
+  const [hiddenTaskIds, setHiddenTaskIds] = useState([])
   const [categories, setCategories] = useState([])
   const [filter, setFilter] = useState('open')
   const [loading, setLoading] = useState(true)
@@ -77,11 +71,12 @@ export default function TasksPanel({ user, members, reloadToken, onAdd }) {
     let active = true
     setLoading(true)
     setError('')
-    Promise.all([getTasks(), getTaskCategories()])
-      .then(([taskRows, categoryRows]) => {
+    Promise.all([getTasks(), getTaskCategories(), getHiddenTaskIds(user.id)])
+      .then(([taskRows, categoryRows, hiddenIds]) => {
         if (!active) return
         setTasks(taskRows)
         setCategories(categoryRows)
+        setHiddenTaskIds(hiddenIds)
       })
       .catch((e) => {
         if (active) setError(e.message || 'Could not load tasks')
@@ -90,7 +85,7 @@ export default function TasksPanel({ user, members, reloadToken, onAdd }) {
         if (active) setLoading(false)
       })
     return () => { active = false }
-  }, [reloadToken])
+  }, [reloadToken, user.id])
 
   async function toggleTask(task) {
     setBusyId(task.id)
@@ -119,13 +114,35 @@ export default function TasksPanel({ user, members, reloadToken, onAdd }) {
     }
   }
 
-  const openTasks = tasks.filter((task) => !task.is_done)
-  const doneCount = tasks.length - openTasks.length
+  async function setTaskHidden(task, hidden) {
+    setBusyId(task.id)
+    setError('')
+    try {
+      if (hidden) {
+        await hideTask(task.id, user.id)
+        setHiddenTaskIds((current) => current.includes(task.id) ? current : [...current, task.id])
+      } else {
+        await unhideTask(task.id, user.id)
+        setHiddenTaskIds((current) => current.filter((id) => id !== task.id))
+      }
+    } catch (e) {
+      setError(e.message || `Could not ${hidden ? 'hide' : 'restore'} task`)
+    } finally {
+      setBusyId('')
+    }
+  }
+
+  const availableTasks = tasks.filter((task) => !hiddenTaskIds.includes(task.id))
+  const hiddenTasks = tasks.filter((task) => hiddenTaskIds.includes(task.id))
+  const openTasks = availableTasks.filter((task) => !task.is_done)
+  const doneCount = availableTasks.length - openTasks.length
   const overdueCount = openTasks.filter((task) => bucketOf(task) === 'overdue').length
   const todayCount = openTasks.filter((task) => bucketOf(task) === 'today').length
-  const percentDone = tasks.length ? Math.round((doneCount / tasks.length) * 100) : 0
+  const percentDone = availableTasks.length ? Math.round((doneCount / availableTasks.length) * 100) : 0
 
-  const visibleTasks = tasks.filter((task) => filter === 'all' || (filter === 'open' ? !task.is_done : task.is_done))
+  const visibleTasks = filter === 'hidden'
+    ? hiddenTasks
+    : availableTasks.filter((task) => filter === 'all' || (filter === 'open' ? !task.is_done : task.is_done))
   const groups = BUCKETS
     .map(([key, label]) => ({ key, label, items: visibleTasks.filter((task) => bucketOf(task) === key) }))
     .filter((group) => group.items.length > 0)
@@ -141,7 +158,7 @@ export default function TasksPanel({ user, members, reloadToken, onAdd }) {
         <h2 id="tasks-title">Tasks</h2>
       </header>
 
-      {!loading && tasks.length > 0 && (
+      {!loading && availableTasks.length > 0 && (
         <section className="card task-hero" aria-label="Task summary">
           <div className="task-hero-top">
             <div>
@@ -164,14 +181,21 @@ export default function TasksPanel({ user, members, reloadToken, onAdd }) {
       <div className="task-filters" role="group" aria-label="Filter tasks">
         {[
           ['open', 'To do', openTasks.length],
-          ['all', 'All', tasks.length],
+          ['all', 'All', availableTasks.length],
           ['done', 'Completed', doneCount],
+          ['hidden', 'Hidden', hiddenTasks.length],
         ].map(([value, label, count]) => (
           <button type="button" key={value} className={`task-filter${filter === value ? ' selected' : ''}`} aria-pressed={filter === value} onClick={() => setFilter(value)}>
             {label}<span className="task-filter-count">{count}</span>
           </button>
         ))}
       </div>
+
+      {(filter === 'done' || filter === 'hidden') && (
+        <p className="task-retention-note">
+          Completed tasks are automatically deleted 30 days after completion. Hiding a task only removes it from your view.
+        </p>
+      )}
 
       {error && <p className="error" role="alert">{error}</p>}
       {loading ? (
@@ -184,9 +208,9 @@ export default function TasksPanel({ user, members, reloadToken, onAdd }) {
         <section className="card empty-state task-empty">
           <Icon><circle cx="12" cy="12" r="9" /><path d="m8 12.5 2.8 2.8L16.2 9.5" /></Icon>
           <p className="muted">
-            {filter === 'done' ? 'No completed tasks yet.' : filter === 'open' && tasks.length > 0 ? 'You’re all caught up.' : 'No tasks yet.'}
+            {filter === 'done' ? 'No completed tasks yet.' : filter === 'hidden' ? 'No hidden tasks.' : filter === 'open' && tasks.length > 0 ? 'You’re all caught up.' : 'No tasks yet.'}
           </p>
-          {filter !== 'done' && onAdd && <button type="button" className="mini" onClick={onAdd}>Add a task</button>}
+          {filter === 'open' && onAdd && <button type="button" className="mini" onClick={onAdd}>Add a task</button>}
         </section>
       ) : (
         <div className="task-groups">
@@ -203,7 +227,7 @@ export default function TasksPanel({ user, members, reloadToken, onAdd }) {
                   const categoryName = categories.find((category) => category.id === task.category_id)?.name ?? 'Other'
                   const mine = task.created_by === user.id
                   const assignee = members.find((member) => member.id === task.assignee_id)
-                  const canDelete = canDeleteCompletedTask(task) && (mine || task.assignee_id === user.id)
+                  const hidden = hiddenTaskIds.includes(task.id)
                   return (
                     <li className={`task-card ${bucket}${task.is_done ? ' done' : ''}`} key={task.id}>
                       <div className="task-main">
@@ -212,7 +236,8 @@ export default function TasksPanel({ user, members, reloadToken, onAdd }) {
                           className="task-check"
                           aria-label={task.is_done ? `Mark ${task.title} incomplete` : `Mark ${task.title} complete`}
                           aria-pressed={task.is_done}
-                          disabled={busyId === task.id}
+                          disabled={busyId === task.id || hidden}
+                          title={hidden ? 'Restore the task to your view first' : undefined}
                           onClick={() => toggleTask(task)}
                         >
                           {task.is_done && (
@@ -250,12 +275,17 @@ export default function TasksPanel({ user, members, reloadToken, onAdd }) {
                             </span>
                           )}
                         </div>
-                        {(mine || canDelete) && confirmId !== task.id && (
+                        {(mine || task.is_done) && confirmId !== task.id && (
                           <div className="task-actions">
                             {mine && <button type="button" className="icon-action" aria-label={`Edit ${task.title}`} title="Edit task" disabled={busyId === task.id} onClick={() => setEditingTask(task)}>
                               <Icon><path d="m15 5 4 4" /><path d="M4 20h4l11-11a2.8 2.8 0 0 0-4-4L4 16v4Z" /></Icon>
                             </button>}
-                            {(mine || canDelete) && <button type="button" className="icon-action danger" aria-label={`Delete ${task.title}`} title={task.is_done && !canDelete ? 'Completed tasks can be deleted after 7 days' : 'Delete task'} disabled={busyId === task.id || (task.is_done && !canDelete)} onClick={() => setConfirmId(task.id)}>
+                            {task.is_done && <button type="button" className="icon-action" aria-label={`${hidden ? 'Restore' : 'Hide'} ${task.title} ${hidden ? 'to' : 'from'} your view`} title={hidden ? 'Restore to your view' : 'Hide from your view'} disabled={busyId === task.id} onClick={() => setTaskHidden(task, !hidden)}>
+                              {hidden
+                                ? <Icon><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6Z" /><circle cx="12" cy="12" r="2.5" /></Icon>
+                                : <Icon><path d="m3 3 18 18" /><path d="M10.6 6.2A10.7 10.7 0 0 1 12 6c6.5 0 10 6 10 6a17 17 0 0 1-3.1 3.7M6.2 6.2C3.5 8 2 12 2 12s3.5 6 10 6c1.3 0 2.4-.3 3.4-.7" /><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2" /></Icon>}
+                            </button>}
+                            {mine && !task.is_done && <button type="button" className="icon-action danger" aria-label={`Delete ${task.title}`} title="Delete task" disabled={busyId === task.id} onClick={() => setConfirmId(task.id)}>
                               <Icon><path d="M3 6h18" /><path d="M8 6V4h8v2" /><path d="m19 6-1 14H6L5 6" /><path d="M10 11v5M14 11v5" /></Icon>
                             </button>}
                           </div>

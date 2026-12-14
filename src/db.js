@@ -137,6 +137,22 @@ export async function getTasks() {
   return data
 }
 
+export async function getHiddenTaskIds(userId) {
+  const { data, error } = await supabase.from('task_hides').select('task_id').eq('user_id', userId)
+  if (error) throw error
+  return data.map(({ task_id }) => task_id)
+}
+
+export async function hideTask(taskId, userId) {
+  const { error } = await supabase.from('task_hides').insert({ task_id: taskId, user_id: userId })
+  if (error && error.code !== '23505') throw error
+}
+
+export async function unhideTask(taskId, userId) {
+  const { error } = await supabase.from('task_hides').delete().eq('task_id', taskId).eq('user_id', userId)
+  if (error) throw error
+}
+
 export async function updateTask(id, values) {
   const { data, error } = await supabase.from('tasks').update(values).eq('id', id).select().single()
   if (error) throw error
