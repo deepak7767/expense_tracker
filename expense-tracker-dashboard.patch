@@ -1,0 +1,399 @@
+diff --git a/src/Home.jsx b/src/Home.jsx
+index d9267c2..1117958 100644
+--- a/src/Home.jsx
++++ b/src/Home.jsx
+@@ -61,6 +61,81 @@ function BreakdownRow({ label, amount, share, color }) {
+   )
+ }
+ 
++const polar = (angle, radius) => {
++  const rad = (angle - 90) * (Math.PI / 180)
++  return [100 + radius * Math.cos(rad), 100 + radius * Math.sin(rad)]
++}
++const arcPath = (from, to, radius) => {
++  const [x1, y1] = polar(from, radius)
++  const [x2, y2] = polar(to, radius)
++  return `M ${x1.toFixed(2)} ${y1.toFixed(2)} A ${radius} ${radius} 0 ${to - from > 180 ? 1 : 0} 1 ${x2.toFixed(2)} ${y2.toFixed(2)}`
++}
++
++function CategoryDonut({ rows, total, centerLabel = 'Total spent', colorFor, selectedId, hoverId, onSelect, onHover }) {
++  const RADIUS = 74
++  let cursor = 0
++  const slices = rows.map((row) => {
++    const sweep = total ? (row.total / total) * 360 : 0
++    const start = cursor
++    cursor += sweep
++    return { row, start, sweep }
++  })
++  const activeId = hoverId || selectedId
++  const active = rows.find((row) => row.id === activeId)
++  const hasSelection = Boolean(selectedId)
++  const centerAmount = fmt(active ? active.total : total)
++  const centerSize = centerAmount.length > 11 ? '.85rem' : centerAmount.length > 8 ? '1rem' : '1.25rem'
++
++  return (
++    <div className="donut">
++      <svg viewBox="0 0 200 200" role="group" aria-label={`Category spending breakdown totaling ${fmt(total)}`}>
++        <circle className="donut-track" cx="100" cy="100" r={RADIUS} />
++        {slices.map(({ row, start, sweep }) => {
++          const color = colorFor(row.id)
++          const isSelected = selectedId === row.id
++          const isActive = activeId === row.id
++          const dimmed = (hasSelection || hoverId) && !isActive
++          const pct = Math.round((row.total / total) * 100)
++          const props = {
++            className: `donut-slice${isSelected ? ' selected' : ''}${isActive ? ' active' : ''}${dimmed ? ' dimmed' : ''}`,
++            stroke: color,
++            role: 'button',
++            tabIndex: 0,
++            'aria-pressed': isSelected,
++            'aria-label': `${row.name}: ${fmt(row.total)}, ${pct}%`,
++            onClick: () => onSelect(row.id),
++            onKeyDown: (e) => {
++              if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelect(row.id) }
++            },
++            onMouseEnter: () => onHover(row.id),
++            onMouseLeave: () => onHover(''),
++            onFocus: () => onHover(row.id),
++            onBlur: () => onHover(''),
++          }
++          if (sweep >= 359.9) return <circle key={row.id} cx="100" cy="100" r={RADIUS} {...props} />
++          const gap = Math.min(2.4, sweep * 0.3)
++          return <path key={row.id} d={arcPath(start + gap / 2, start + sweep - gap / 2, RADIUS)} {...props} />
++        })}
++      </svg>
++      <div className="donut-center" aria-live="polite">
++        {active ? (
++          <>
++            <span className="donut-center-label">{active.name}</span>
++            <strong style={{ fontSize: centerSize }}>{centerAmount}</strong>
++            <small>{Math.round((active.total / total) * 100)}% of spend</small>
++          </>
++        ) : (
++          <>
++            <span className="donut-center-label">{centerLabel}</span>
++            <strong style={{ fontSize: centerSize }}>{centerAmount}</strong>
++            <small>{rows.length} {rows.length === 1 ? 'category' : 'categories'}</small>
++          </>
++        )}
++      </div>
++    </div>
++  )
++}
++
+ function periodStart(period, today, customStart) {
+   if (period === 'month') return monthStart(today)
+   if (period === 'custom') return customStart || today
+@@ -136,6 +211,7 @@ export default function Home({ user, inviteNotice }) {
+   const [expenses, setExpenses] = useState([])
+   const [goals, setGoals] = useState([])
+   const [categoryFilter, setCategoryFilter] = useState('')
++  const [hoverCategory, setHoverCategory] = useState('')
+   const [paidByFilter, setPaidByFilter] = useState([])
+   const [period, setPeriod] = useState('month')
+   const [customStart, setCustomStart] = useState('')
+@@ -212,12 +288,6 @@ export default function Home({ user, inviteNotice }) {
+   const hasCategoryGoals = goals.some((goal) => goal.goal_type === 'category')
+   const categoryPieRows = categoryRows.filter((category) => category.total > 0)
+   const categoryChartTotal = categoryPieRows.reduce((total, category) => total + category.total, 0)
+-  let categoryPieProgress = 0
+-  const categoryPieGradient = categoryPieRows.map((category) => {
+-    const start = categoryPieProgress
+-    categoryPieProgress += categoryChartTotal ? (category.total / categoryChartTotal) * 100 : 0
+-    return `${categoryColor(category.id, lookups.categories)} ${start}% ${categoryPieProgress}%`
+-  }).join(', ')
+ 
+   const chartDays = []
+   for (let date = new Date(`${startDate}T00:00:00`); localISODate(date) <= endDate; date.setDate(date.getDate() + 1)) {
+@@ -576,22 +646,21 @@ export default function Home({ user, inviteNotice }) {
+         {activeView === 'expenses' && error && <p className="error">{error}</p>}
+ 
+         <section className={`dashboard${loading ? ' is-loading' : ''}`} hidden={activeView !== 'expenses'}>
+-          <section className="card hero-card">
+-            <div className="hero-top">
+-              <div className="hero-main">
+-              <span className="hero-label">{period === 'month' ? 'Spent this month' : `${dateLabel(startDate)} – ${dateLabel(endDate)}`}</span>
+-              <strong className="hero-total">{fmt(periodTotal)}</strong>
+-              <div className="hero-meta">
+-                {monthDelta !== null && (
+-                  <span className={`delta ${monthDelta > 0 ? 'up' : 'down'}`}>
+-                    {monthDelta > 0 ? '▲' : monthDelta < 0 ? '▼' : '•'} {Math.abs(monthDelta)}% {compareLabel}
+-                  </span>
+-                )}
+-                <span className="muted">{filteredExpenses.length} {filteredExpenses.length === 1 ? 'transaction' : 'transactions'}</span>
+-              </div>
++          <section className="card overview-card">
++            <div className="overview-head">
++              <div className="overview-title">
++                <h2 className="overview-heading">{period === 'month' ? 'This month' : `${dateLabel(startDate)} – ${dateLabel(endDate)}`}</h2>
++                <div className="hero-meta">
++                  {monthDelta !== null && (
++                    <span className={`delta ${monthDelta > 0 ? 'up' : 'down'}`}>
++                      {monthDelta > 0 ? '▲' : monthDelta < 0 ? '▼' : '•'} {Math.abs(monthDelta)}% {compareLabel}
++                    </span>
++                  )}
++                  <span className="muted">{filteredExpenses.length} {filteredExpenses.length === 1 ? 'transaction' : 'transactions'}</span>
++                </div>
+               </div>
+-              <div className="hero-actions">
+-                <button className="history-btn" onClick={() => setGoalsOpen(true)}>
++              <div className="overview-actions">
++                <button className="history-btn" onClick={() => setGoalsOpen(true)} aria-label="Goals" title="Goals">
+                   <svg className="action-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                     <circle cx="12" cy="12" r="8.5" />
+                     <circle cx="12" cy="12" r="4.5" />
+@@ -599,7 +668,7 @@ export default function Home({ user, inviteNotice }) {
+                   </svg>
+                   <span>Goals</span>
+                 </button>
+-                <button className="history-btn" onClick={showHistory}>
++                <button className="history-btn" onClick={showHistory} aria-label="History" title="History">
+                   <svg className="action-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                     <circle cx="12" cy="12" r="9" />
+                     <path d="M12 7v5l3 2" />
+@@ -608,41 +677,8 @@ export default function Home({ user, inviteNotice }) {
+                 </button>
+               </div>
+             </div>
+-            {heroGoal && (
+-              <Progress spent={goalSpent(heroGoal)} target={Number(heroGoal.amount)} label={`Monthly goal · ${goalLabel(heroGoal)}`} pace={paceFraction} />
+-            )}
+-          </section>
+-          <div className="skeleton sk-lg" aria-hidden="true" />
+-          <div className="skeleton sk-md" aria-hidden="true" />
+-          <div className="dashboard-filters" aria-label="Filter dashboard expenses">
+-            <div className="field paid-by-filter">
+-              <div className="chips" role="group" aria-label="Filter by person">
+-                <button
+-                  type="button"
+-                  className={`chip${paidByFilter.length === 0 ? ' on' : ''}`}
+-                  aria-pressed={paidByFilter.length === 0}
+-                  onClick={() => setPaidByFilter([])}
+-                >
+-                  All
+-                </button>
+-                {lookups.members.map((member) => (
+-                  <button
+-                    type="button"
+-                    key={member.id}
+-                    className={`chip${paidByFilter.includes(member.id) ? ' on' : ''}`}
+-                    aria-pressed={paidByFilter.includes(member.id)}
+-                    onClick={() => setPaidByFilter((current) =>
+-                      current.includes(member.id)
+-                        ? current.filter((id) => id !== member.id)
+-                        : [...current, member.id]
+-                    )}
+-                  >
+-                    <span className="avatar" aria-hidden="true">{initials(member.name)}</span>
+-                    {member.name}
+-                  </button>
+-                ))}
+-              </div>
+-            </div>
++
++            <div className="dashboard-filters" aria-label="Filter dashboard expenses">
+             <div className="field date-range-filter">
+               <div className="date-range-buttons" role="group" aria-label="Date range">
+                 <button
+@@ -694,24 +730,43 @@ export default function Home({ user, inviteNotice }) {
+                 </label>
+               </div>
+             )}
+-          </div>
+-
+-          <section className="card dashboard-card">
+-            <div className="dashboard-card-heading dashboard-view-heading">
+-              <div>
+-                <h2>{showCategoryGoals ? 'Goals by category' : 'Category-wise expenses'}</h2>
+-                {showCategoryGoals && <p className="muted">Month-to-date progress</p>}
+-                {!showCategoryGoals && <p className="muted">Select a category to filter the dashboard, or select another to switch.</p>}
+-              </div>
+-              {hasCategoryGoals && (
++            <div className="field paid-by-filter">
++              <div className="chips" role="group" aria-label="Filter by person">
+                 <button
+                   type="button"
+-                  className="dashboard-view-toggle"
+-                  onClick={() => setShowCategoryGoals((show) => !show)}
+-                  aria-pressed={showCategoryGoals}
++                  className={`chip${paidByFilter.length === 0 ? ' on' : ''}`}
++                  aria-pressed={paidByFilter.length === 0}
++                  onClick={() => setPaidByFilter([])}
+                 >
+-                  {showCategoryGoals ? 'Expenses' : 'Goals'}
++                  All
+                 </button>
++                {lookups.members.map((member) => (
++                  <button
++                    type="button"
++                    key={member.id}
++                    className={`chip${paidByFilter.includes(member.id) ? ' on' : ''}`}
++                    aria-pressed={paidByFilter.includes(member.id)}
++                    onClick={() => setPaidByFilter((current) =>
++                      current.includes(member.id)
++                        ? current.filter((id) => id !== member.id)
++                        : [...current, member.id]
++                    )}
++                  >
++                    <span className="avatar" aria-hidden="true">{initials(member.name)}</span>
++                    {member.name}
++                  </button>
++                ))}
++              </div>
++            </div>
++            </div>
++
++            <div className="overview-section-head">
++              <h3>{showCategoryGoals ? 'Goal progress' : 'By category'}</h3>
++              {hasCategoryGoals && (
++                <div className="date-range-buttons compact" role="group" aria-label="Category view">
++                  <button type="button" className={`date-range-button${!showCategoryGoals ? ' selected' : ''}`} aria-pressed={!showCategoryGoals} onClick={() => setShowCategoryGoals(false)}>Spending</button>
++                  <button type="button" className={`date-range-button${showCategoryGoals ? ' selected' : ''}`} aria-pressed={showCategoryGoals} onClick={() => setShowCategoryGoals(true)}>Progress</button>
++                </div>
+               )}
+             </div>
+             <div key={showCategoryGoals ? 'category-goals' : 'category-expenses'} className="dashboard-view-content">
+@@ -739,11 +794,15 @@ export default function Home({ user, inviteNotice }) {
+                 <EmptyState text="No expenses for this selection yet." onAction={() => setOpen(true)} />
+               ) : (
+                 <div className="category-pie-layout">
+-                  <div
+-                    className="category-pie"
+-                    role="img"
+-                    aria-label={`Category spending breakdown totaling ${fmt(categoryChartTotal)}`}
+-                    style={{ background: `conic-gradient(${categoryPieGradient})` }}
++                  <CategoryDonut
++                    rows={categoryPieRows}
++                    total={categoryChartTotal}
++                    centerLabel={period === 'month' ? 'Spent this month' : 'Spent'}
++                    colorFor={(id) => categoryColor(id, lookups.categories)}
++                    selectedId={categoryFilter}
++                    hoverId={hoverCategory}
++                    onSelect={(id) => setCategoryFilter(categoryFilter === id ? '' : id)}
++                    onHover={setHoverCategory}
+                   />
+                   <ul className="category-pie-legend" aria-label="Spending by category">
+                     {categoryPieRows.map((category) => {
+@@ -757,6 +816,8 @@ export default function Home({ user, inviteNotice }) {
+                             type="button"
+                             className={`category-pie-legend-button${categoryFilter === category.id ? ' selected' : ''}`}
+                             onClick={() => setCategoryFilter(categoryFilter === category.id ? '' : category.id)}
++                            onMouseEnter={() => setHoverCategory(category.id)}
++                            onMouseLeave={() => setHoverCategory('')}
+                             aria-pressed={categoryFilter === category.id}
+                           >
+                             <span className="category-pie-legend-name">
+@@ -776,7 +837,16 @@ export default function Home({ user, inviteNotice }) {
+                 </div>
+               )}
+             </div>
++            {!showCategoryGoals && categoryPieRows.length > 0 && <p className="muted overview-hint">Tap a slice or a category to filter the dashboard.</p>}
++
++            {heroGoal && (
++              <div className="overview-goal">
++                <Progress spent={goalSpent(heroGoal)} target={Number(heroGoal.amount)} label={`Monthly goal · ${goalLabel(heroGoal)}`} pace={paceFraction} />
++              </div>
++            )}
+           </section>
++          <div className="skeleton sk-lg" aria-hidden="true" />
++          <div className="skeleton sk-md" aria-hidden="true" />
+ 
+           <section className="card dashboard-card">
+             <div className="dashboard-card-heading dashboard-view-heading">
+diff --git a/src/styles.css b/src/styles.css
+index 60dfd1b..e9bd2c3 100644
+--- a/src/styles.css
++++ b/src/styles.css
+@@ -233,9 +233,11 @@ input.big { font-size:1.6rem; font-weight:600 }
+ .dashboard-filters .field { min-width:0 }
+ .dashboard-filters > .paid-by-filter, .dashboard-filters > .date-range-filter { grid-column:1/-1 }
+ .dashboard-filters .field > span { font-size:.8rem }
+-.date-range-buttons { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; width:100% }
+-.date-range-button { min-height:40px; padding:0 14px; border:1px solid var(--line); border-radius:9px; background:var(--card); color:var(--muted); font:inherit; font-size:.85rem; cursor:pointer; transition:background-color .15s ease,color .15s ease }
+-.date-range-button.selected { background:var(--brand); color:var(--brand-ink); font-weight:600 }
++.date-range-buttons { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:2px; width:100%; padding:3px; border:1px solid var(--line); border-radius:12px; background:var(--bg) }
++.date-range-buttons.compact { width:auto; grid-template-columns:repeat(2,auto) }
++.date-range-buttons.compact .date-range-button { min-height:30px; padding:0 12px; font-size:.78rem }
++.date-range-button { min-height:34px; padding:0 14px; border:0; border-radius:9px; background:transparent; color:var(--muted); font:inherit; font-size:.85rem; cursor:pointer; transition:background-color .15s ease,color .15s ease,box-shadow .15s ease }
++.date-range-button.selected { background:var(--card); color:var(--brand); font-weight:650; box-shadow:0 1px 3px rgba(20,32,29,.16) }
+ .date-range-button:focus-visible { outline:2px solid var(--brand); outline-offset:2px }
+ .custom-date-range { grid-column:1/-1; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px }
+ .custom-date-range input { width:100%; min-height:44px; padding:8px; border:1px solid var(--line); border-radius:9px; background:var(--card); color:var(--ink); font:inherit; font-size:.9rem }
+@@ -250,16 +252,29 @@ input.big { font-size:1.6rem; font-weight:600 }
+ .category-chart { list-style:none; margin:0; padding:0 }
+ .category-chart > li { padding:12px 0; border-top:1px solid var(--line) }
+ .category-chart > li:first-child { border-top:0; padding-top:0 }
+-.category-pie-layout { display:grid; grid-template-columns:minmax(150px,.8fr) minmax(0,1.2fr); align-items:center; gap:18px }
+-.category-pie { width:min(100%,220px); aspect-ratio:1; justify-self:center; border:4px solid var(--card); border-radius:50%; box-shadow:0 6px 20px rgba(0,0,0,.12) }
++.category-pie-layout { display:grid; grid-template-columns:190px minmax(0,1fr); align-items:center; gap:18px }
++.donut { position:relative; width:190px; max-width:100%; aspect-ratio:1; justify-self:center }
++.donut svg { display:block; width:100%; height:100%; overflow:visible }
++.donut-track { fill:none; stroke:var(--line); stroke-width:26; opacity:.5 }
++.donut-slice { fill:none; stroke-width:26; cursor:pointer; outline:none; -webkit-tap-highlight-color:transparent; transition:stroke-width .18s ease, opacity .18s ease, filter .18s ease }
++.donut-slice.active { stroke-width:31 }
++.donut-slice.selected { stroke-width:33; filter:drop-shadow(0 2px 6px rgba(0,0,0,.28)) }
++.donut-slice.dimmed { opacity:.3 }
++.donut-slice:focus-visible { stroke-width:33 }
++.donut-center { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:1px; padding:0 13%; text-align:center; pointer-events:none }
++.donut-center-label { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--muted); font-size:.72rem }
++.donut-center strong { font-size:1.25rem; font-variant-numeric:tabular-nums; line-height:1.2 }
++.donut-center small { color:var(--muted); font-size:.68rem }
++@media (prefers-reduced-motion: reduce) { .donut-slice { transition:none } }
+ .category-pie-legend { display:grid; gap:4px; max-height:280px; overflow:auto; margin:0; padding:2px; list-style:none }
+-.category-pie-legend-button { display:flex; width:100%; min-height:40px; align-items:center; justify-content:space-between; gap:10px; padding:7px 8px; border:1px solid transparent; border-radius:10px; background:transparent; color:var(--ink); text-align:left; font:inherit; cursor:pointer }
++.category-pie-legend-button { display:flex; width:100%; min-height:42px; align-items:center; justify-content:space-between; gap:10px; padding:7px 8px; border:1px solid transparent; border-radius:10px; background:transparent; color:var(--ink); text-align:left; font:inherit; cursor:pointer }
+ .category-pie-legend-button:hover { background:var(--bg) }
+ .category-pie-legend-button:focus-visible { outline:2px solid var(--brand); outline-offset:2px }
+ .category-pie-legend-button.selected { border-color:color-mix(in srgb,var(--brand) 38%,transparent); background:var(--select-focus); color:var(--brand) }
+ .category-pie-legend-name { display:flex; min-width:0; align-items:center; gap:4px; font-size:.85rem }
+ .category-pie-legend-name > span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+-.category-pie-legend-value { display:grid; flex:none; justify-items:end; font-variant-numeric:tabular-nums }
++.category-pie-legend-value { display:flex; flex:none; align-items:baseline; justify-content:flex-end; gap:8px; font-variant-numeric:tabular-nums }
++.category-pie-legend-value small { min-width:2.4em; text-align:right }
+ .category-pie-legend-value strong { font-size:.82rem }
+ .category-pie-legend-value small { color:var(--muted); font-size:.7rem }
+ .category-bar-row { width:100%; display:grid; grid-template-columns:96px minmax(36px,1fr) 84px; align-items:center; gap:10px; padding:0; border:0; background:none; color:var(--ink); text-align:left; font:inherit; cursor:pointer }
+@@ -311,26 +326,31 @@ input.big { font-size:1.6rem; font-weight:600 }
+ }
+ @media (max-width:480px) {
+   .category-pie-layout { grid-template-columns:1fr; gap:12px }
+-  .category-pie { width:180px }
++  .donut { width:220px }
+ }
+ @media (prefers-reduced-motion:reduce) {
+   .category-bar-fill, .daily-bar, .dropdown-menu { animation:none; transition:none }
+   .dashboard-view-content { animation:none }
+ }
+ 
+-.hero-card { display:grid; gap:6px; padding:20px 16px }
+-.hero-top { display:flex; align-items:center; justify-content:space-between; gap:12px }
+-.hero-main { display:grid; gap:6px; min-width:0 }
+-.hero-actions { display:grid; flex:none; gap:8px }
+-.hero-actions .history-btn { min-height:38px; padding:0 14px; gap:6px; border-radius:99px; background:var(--bg); font-size:.85rem; box-shadow:none }
+-.hero-actions .action-icon { width:16px; height:16px }
+-.hero-label { color:var(--muted); font-size:.85rem }
+-.hero-total { font-size:2.2rem; line-height:1.1; font-weight:700; letter-spacing:-.02em; font-variant-numeric:tabular-nums }
+-.hero-meta { display:flex; flex-wrap:wrap; align-items:center; gap:4px 12px; font-size:.85rem }
+-.delta { font-weight:600 }
++.overview-card { display:grid; gap:16px; padding:18px 16px }
++.overview-head { display:flex; align-items:flex-start; justify-content:space-between; gap:12px }
++.overview-title { display:grid; gap:6px; min-width:0 }
++.card .overview-heading { margin:0; font-size:1.2rem; line-height:1.2; letter-spacing:-.01em }
++.overview-actions { display:flex; flex:none; gap:6px }
++.overview-actions .history-btn { width:40px; min-height:40px; padding:0; border-radius:50%; background:var(--bg); box-shadow:none; color:var(--brand) }
++.overview-actions .history-btn span { display:none }
++.overview-actions .action-icon { width:19px; height:19px }
++.overview-card .dashboard-filters { gap:10px; padding:14px 0; border-block:1px solid var(--line) }
++.overview-section-head { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:-4px }
++.overview-section-head h3 { margin:0; font-size:.95rem; font-weight:700 }
++.overview-hint { margin:-6px 0 0; font-size:.75rem; text-align:center }
++.overview-goal { padding-top:16px; border-top:1px solid var(--line) }
++.overview-goal .dashboard-goal { margin:0; padding-left:0; border-left:0 }
++.hero-meta { display:flex; flex-wrap:wrap; align-items:center; gap:4px 10px; min-height:26px; font-size:.82rem }
++.delta { white-space:nowrap; padding:2px 9px; border-radius:99px; background:color-mix(in srgb,currentColor 12%,transparent); font-size:.78rem; font-weight:650 }
+ .delta.up { color:var(--up) }
+ .delta.down { color:var(--down) }
+-.hero-card .dashboard-goal { margin:8px 0 0 }
+ .empty-state { display:grid; justify-items:center; gap:10px; padding:20px 0 8px; text-align:center }
+ .empty-state svg { width:40px; height:40px; color:var(--muted) }
+ .skeleton { display:none; border-radius:16px; background:linear-gradient(90deg,var(--card) 25%,var(--line) 50%,var(--card) 75%); background-size:200% 100%; animation:skeleton-shimmer 1.3s linear infinite }

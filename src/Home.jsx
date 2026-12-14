@@ -71,7 +71,7 @@ const arcPath = (from, to, radius) => {
   return `M ${x1.toFixed(2)} ${y1.toFixed(2)} A ${radius} ${radius} 0 ${to - from > 180 ? 1 : 0} 1 ${x2.toFixed(2)} ${y2.toFixed(2)}`
 }
 
-function CategoryDonut({ rows, total, colorFor, selectedId, hoverId, onSelect, onHover }) {
+function CategoryDonut({ rows, total, centerLabel = 'Total spent', colorFor, selectedId, hoverId, onSelect, onHover }) {
   const RADIUS = 74
   let cursor = 0
   const slices = rows.map((row) => {
@@ -83,6 +83,8 @@ function CategoryDonut({ rows, total, colorFor, selectedId, hoverId, onSelect, o
   const activeId = hoverId || selectedId
   const active = rows.find((row) => row.id === activeId)
   const hasSelection = Boolean(selectedId)
+  const centerAmount = fmt(active ? active.total : total)
+  const centerSize = centerAmount.length > 11 ? '.85rem' : centerAmount.length > 8 ? '1rem' : '1.25rem'
 
   return (
     <div className="donut">
@@ -119,13 +121,13 @@ function CategoryDonut({ rows, total, colorFor, selectedId, hoverId, onSelect, o
         {active ? (
           <>
             <span className="donut-center-label">{active.name}</span>
-            <strong>{fmt(active.total)}</strong>
+            <strong style={{ fontSize: centerSize }}>{centerAmount}</strong>
             <small>{Math.round((active.total / total) * 100)}% of spend</small>
           </>
         ) : (
           <>
-            <span className="donut-center-label">Total spent</span>
-            <strong>{fmt(total)}</strong>
+            <span className="donut-center-label">{centerLabel}</span>
+            <strong style={{ fontSize: centerSize }}>{centerAmount}</strong>
             <small>{rows.length} {rows.length === 1 ? 'category' : 'categories'}</small>
           </>
         )}
@@ -644,22 +646,21 @@ export default function Home({ user, inviteNotice }) {
         {activeView === 'expenses' && error && <p className="error">{error}</p>}
 
         <section className={`dashboard${loading ? ' is-loading' : ''}`} hidden={activeView !== 'expenses'}>
-          <section className="card hero-card">
-            <div className="hero-top">
-              <div className="hero-main">
-              <span className="hero-label">{period === 'month' ? 'Spent this month' : `${dateLabel(startDate)} – ${dateLabel(endDate)}`}</span>
-              <strong className="hero-total">{fmt(periodTotal)}</strong>
-              <div className="hero-meta">
-                {monthDelta !== null && (
-                  <span className={`delta ${monthDelta > 0 ? 'up' : 'down'}`}>
-                    {monthDelta > 0 ? '▲' : monthDelta < 0 ? '▼' : '•'} {Math.abs(monthDelta)}% {compareLabel}
-                  </span>
-                )}
-                <span className="muted">{filteredExpenses.length} {filteredExpenses.length === 1 ? 'transaction' : 'transactions'}</span>
+          <section className="card overview-card">
+            <div className="overview-head">
+              <div className="overview-title">
+                <h2 className="overview-heading">{period === 'month' ? 'This month' : `${dateLabel(startDate)} – ${dateLabel(endDate)}`}</h2>
+                <div className="hero-meta">
+                  {monthDelta !== null && (
+                    <span className={`delta ${monthDelta > 0 ? 'up' : 'down'}`}>
+                      {monthDelta > 0 ? '▲' : monthDelta < 0 ? '▼' : '•'} {Math.abs(monthDelta)}% {compareLabel}
+                    </span>
+                  )}
+                  <span className="muted">{filteredExpenses.length} {filteredExpenses.length === 1 ? 'transaction' : 'transactions'}</span>
+                </div>
               </div>
-              </div>
-              <div className="hero-actions">
-                <button className="history-btn" onClick={() => setGoalsOpen(true)}>
+              <div className="overview-actions">
+                <button className="history-btn" onClick={() => setGoalsOpen(true)} aria-label="Goals" title="Goals">
                   <svg className="action-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                     <circle cx="12" cy="12" r="8.5" />
                     <circle cx="12" cy="12" r="4.5" />
@@ -667,7 +668,7 @@ export default function Home({ user, inviteNotice }) {
                   </svg>
                   <span>Goals</span>
                 </button>
-                <button className="history-btn" onClick={showHistory}>
+                <button className="history-btn" onClick={showHistory} aria-label="History" title="History">
                   <svg className="action-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                     <circle cx="12" cy="12" r="9" />
                     <path d="M12 7v5l3 2" />
@@ -676,41 +677,8 @@ export default function Home({ user, inviteNotice }) {
                 </button>
               </div>
             </div>
-            {heroGoal && (
-              <Progress spent={goalSpent(heroGoal)} target={Number(heroGoal.amount)} label={`Monthly goal · ${goalLabel(heroGoal)}`} pace={paceFraction} />
-            )}
-          </section>
-          <div className="skeleton sk-lg" aria-hidden="true" />
-          <div className="skeleton sk-md" aria-hidden="true" />
-          <div className="dashboard-filters" aria-label="Filter dashboard expenses">
-            <div className="field paid-by-filter">
-              <div className="chips" role="group" aria-label="Filter by person">
-                <button
-                  type="button"
-                  className={`chip${paidByFilter.length === 0 ? ' on' : ''}`}
-                  aria-pressed={paidByFilter.length === 0}
-                  onClick={() => setPaidByFilter([])}
-                >
-                  All
-                </button>
-                {lookups.members.map((member) => (
-                  <button
-                    type="button"
-                    key={member.id}
-                    className={`chip${paidByFilter.includes(member.id) ? ' on' : ''}`}
-                    aria-pressed={paidByFilter.includes(member.id)}
-                    onClick={() => setPaidByFilter((current) =>
-                      current.includes(member.id)
-                        ? current.filter((id) => id !== member.id)
-                        : [...current, member.id]
-                    )}
-                  >
-                    <span className="avatar" aria-hidden="true">{initials(member.name)}</span>
-                    {member.name}
-                  </button>
-                ))}
-              </div>
-            </div>
+
+            <div className="dashboard-filters" aria-label="Filter dashboard expenses">
             <div className="field date-range-filter">
               <div className="date-range-buttons" role="group" aria-label="Date range">
                 <button
@@ -762,24 +730,43 @@ export default function Home({ user, inviteNotice }) {
                 </label>
               </div>
             )}
-          </div>
-
-          <section className="card dashboard-card">
-            <div className="dashboard-card-heading dashboard-view-heading">
-              <div>
-                <h2>{showCategoryGoals ? 'Goals by category' : 'Category-wise expenses'}</h2>
-                {showCategoryGoals && <p className="muted">Month-to-date progress</p>}
-                {!showCategoryGoals && <p className="muted">Select a category to filter the dashboard, or select another to switch.</p>}
-              </div>
-              {hasCategoryGoals && (
+            <div className="field paid-by-filter">
+              <div className="chips" role="group" aria-label="Filter by person">
                 <button
                   type="button"
-                  className="dashboard-view-toggle"
-                  onClick={() => setShowCategoryGoals((show) => !show)}
-                  aria-pressed={showCategoryGoals}
+                  className={`chip${paidByFilter.length === 0 ? ' on' : ''}`}
+                  aria-pressed={paidByFilter.length === 0}
+                  onClick={() => setPaidByFilter([])}
                 >
-                  {showCategoryGoals ? 'Expenses' : 'Goals'}
+                  All
                 </button>
+                {lookups.members.map((member) => (
+                  <button
+                    type="button"
+                    key={member.id}
+                    className={`chip${paidByFilter.includes(member.id) ? ' on' : ''}`}
+                    aria-pressed={paidByFilter.includes(member.id)}
+                    onClick={() => setPaidByFilter((current) =>
+                      current.includes(member.id)
+                        ? current.filter((id) => id !== member.id)
+                        : [...current, member.id]
+                    )}
+                  >
+                    <span className="avatar" aria-hidden="true">{initials(member.name)}</span>
+                    {member.name}
+                  </button>
+                ))}
+              </div>
+            </div>
+            </div>
+
+            <div className="overview-section-head">
+              <h3>{showCategoryGoals ? 'Goal progress' : 'By category'}</h3>
+              {hasCategoryGoals && (
+                <div className="date-range-buttons compact" role="group" aria-label="Category view">
+                  <button type="button" className={`date-range-button${!showCategoryGoals ? ' selected' : ''}`} aria-pressed={!showCategoryGoals} onClick={() => setShowCategoryGoals(false)}>Spending</button>
+                  <button type="button" className={`date-range-button${showCategoryGoals ? ' selected' : ''}`} aria-pressed={showCategoryGoals} onClick={() => setShowCategoryGoals(true)}>Progress</button>
+                </div>
               )}
             </div>
             <div key={showCategoryGoals ? 'category-goals' : 'category-expenses'} className="dashboard-view-content">
@@ -810,6 +797,7 @@ export default function Home({ user, inviteNotice }) {
                   <CategoryDonut
                     rows={categoryPieRows}
                     total={categoryChartTotal}
+                    centerLabel={period === 'month' ? 'Spent this month' : 'Spent'}
                     colorFor={(id) => categoryColor(id, lookups.categories)}
                     selectedId={categoryFilter}
                     hoverId={hoverCategory}
@@ -849,7 +837,16 @@ export default function Home({ user, inviteNotice }) {
                 </div>
               )}
             </div>
+            {!showCategoryGoals && categoryPieRows.length > 0 && <p className="muted overview-hint">Tap a slice or a category to filter the dashboard.</p>}
+
+            {heroGoal && (
+              <div className="overview-goal">
+                <Progress spent={goalSpent(heroGoal)} target={Number(heroGoal.amount)} label={`Monthly goal · ${goalLabel(heroGoal)}`} pace={paceFraction} />
+              </div>
+            )}
           </section>
+          <div className="skeleton sk-lg" aria-hidden="true" />
+          <div className="skeleton sk-md" aria-hidden="true" />
 
           <section className="card dashboard-card">
             <div className="dashboard-card-heading dashboard-view-heading">
