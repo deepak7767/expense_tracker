@@ -99,8 +99,11 @@ create table if not exists tasks (
   created_at timestamptz not null default now()
 );
 alter table tasks add column if not exists due_time time;
+alter table tasks add column if not exists assignee_id uuid references members(id) on delete set null;
+alter table tasks add column if not exists completed_at timestamptz;
 create index if not exists tasks_due_on_idx on tasks (due_on asc);
 create index if not exists tasks_created_by_idx on tasks (created_by);
+create index if not exists tasks_assignee_id_idx on tasks (assignee_id);
 alter table tasks enable row level security;
 grant select, insert, update, delete on public.tasks to authenticated;
 grant select, insert on public.task_categories to authenticated;
@@ -176,24 +179,72 @@ drop policy if exists "tasks read own and shared" on tasks;
 create policy "tasks read own and shared" on tasks for select to authenticated
   using (
     created_by = auth.uid()
+    or assignee_id = auth.uid()
     or (visibility = 'shared' and public.can_access_member(created_by))
   );
 drop policy if exists "tasks create own" on tasks;
 create policy "tasks create own" on tasks for insert to authenticated
-  with check (created_by = auth.uid());
+  with check (
+    created_by = auth.uid()
+    and (
+      assignee_id is null
+      or assignee_id = auth.uid()
+      or (visibility = 'shared' and public.can_access_member(assignee_id))
+    )
+  );
 drop policy if exists "tasks update own and shared" on tasks;
 create policy "tasks update own and shared" on tasks for update to authenticated
   using (
     created_by = auth.uid()
+    or assignee_id = auth.uid()
     or (visibility = 'shared' and public.can_access_member(created_by))
   )
   with check (
     created_by = auth.uid()
+    or assignee_id = auth.uid()
     or (visibility = 'shared' and public.can_access_member(created_by))
   );
 drop policy if exists "tasks delete own" on tasks;
 create policy "tasks delete own" on tasks for delete to authenticated
-  using (created_by = auth.uid());
+  using (
+    (not is_done and created_by = auth.uid())
+    or (
+      is_done
+      and completed_at <= now() - interval '7 days'
+      and (created_by = auth.uid() or assignee_id = auth.uid())
+    )
+  );
+
+update public.tasks
+set completed_at = created_at
+where is_done and completed_at is null;
+
+create or replace function public.prepare_task_assignment() returns trigger
+language plpgsql set search_path = public, pg_temp as $$
+begin
+  if new.assignee_id is not null
+     and new.assignee_id <> auth.uid()
+     and (new.visibility <> 'shared' or not public.can_access_member(new.assignee_id)) then
+    raise exception 'Tasks can only be assigned to you or a connected member';
+  end if;
+  if TG_OP = 'INSERT' then
+    if new.is_done then
+      new.completed_at := now();
+    else
+      new.completed_at := null;
+    end if;
+  else
+    if new.is_done and not old.is_done then
+      new.completed_at := now();
+    elsif not new.is_done then
+      new.completed_at := null;
+    end if;
+  end if;
+  return new;
+end $$;
+drop trigger if exists prepare_task_assignment on tasks;
+create trigger prepare_task_assignment before insert or update of assignee_id, visibility, is_done on tasks
+  for each row execute function public.prepare_task_assignment();
 
 create or replace function public.prevent_task_owner_change() returns trigger
 language plpgsql set search_path = public, pg_temp as $$

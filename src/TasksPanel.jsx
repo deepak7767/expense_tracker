@@ -20,6 +20,12 @@ const formatTime = (value) => {
   return new Intl.DateTimeFormat('en-IN', { hour: 'numeric', minute: '2-digit' }).format(new Date(2000, 0, 1, hours, minutes))
 }
 const initials = (value) => (value || '?').split(' ').map((part) => part[0]).slice(0, 2).join('').toUpperCase()
+const canDeleteCompletedTask = (task) => {
+  if (!task.is_done) return false
+  const completedAt = task.completed_at ? new Date(task.completed_at) : null
+  if (!completedAt) return false
+  return Date.now() - completedAt.getTime() >= 7 * 86400000
+}
 
 const BUCKETS = [
   ['overdue', 'Overdue'],
@@ -196,6 +202,8 @@ export default function TasksPanel({ user, members, reloadToken, onAdd }) {
                   const creator = members.find((member) => member.id === task.created_by)
                   const categoryName = categories.find((category) => category.id === task.category_id)?.name ?? 'Other'
                   const mine = task.created_by === user.id
+                  const assignee = members.find((member) => member.id === task.assignee_id)
+                  const canDelete = canDeleteCompletedTask(task) && (mine || task.assignee_id === user.id)
                   return (
                     <li className={`task-card ${bucket}${task.is_done ? ' done' : ''}`} key={task.id}>
                       <div className="task-main">
@@ -220,6 +228,12 @@ export default function TasksPanel({ user, members, reloadToken, onAdd }) {
                               {dueText(task)}
                             </span>
                             <span className="task-tag">{categoryName}</span>
+                            {task.assignee_id && (
+                              <span className="task-tag">
+                                <Icon><circle cx="12" cy="8" r="3.5" /><path d="M5.5 20a6.5 6.5 0 0 1 13 0" /></Icon>
+                                {task.assignee_id === user.id ? 'Assigned to you' : `Assigned to ${assignee?.name ?? 'a connected person'}`}
+                              </span>
+                            )}
                             <span className="task-tag">
                               {task.visibility === 'shared' ? (
                                 <Icon><path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" /><circle cx="10" cy="7" r="4" /><path d="M20 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" /></Icon>
@@ -236,14 +250,14 @@ export default function TasksPanel({ user, members, reloadToken, onAdd }) {
                             </span>
                           )}
                         </div>
-                        {mine && confirmId !== task.id && (
+                        {(mine || canDelete) && confirmId !== task.id && (
                           <div className="task-actions">
-                            <button type="button" className="icon-action" aria-label={`Edit ${task.title}`} title="Edit task" disabled={busyId === task.id} onClick={() => setEditingTask(task)}>
+                            {mine && <button type="button" className="icon-action" aria-label={`Edit ${task.title}`} title="Edit task" disabled={busyId === task.id} onClick={() => setEditingTask(task)}>
                               <Icon><path d="m15 5 4 4" /><path d="M4 20h4l11-11a2.8 2.8 0 0 0-4-4L4 16v4Z" /></Icon>
-                            </button>
-                            <button type="button" className="icon-action danger" aria-label={`Delete ${task.title}`} title="Delete task" disabled={busyId === task.id} onClick={() => setConfirmId(task.id)}>
+                            </button>}
+                            {(mine || canDelete) && <button type="button" className="icon-action danger" aria-label={`Delete ${task.title}`} title={task.is_done && !canDelete ? 'Completed tasks can be deleted after 7 days' : 'Delete task'} disabled={busyId === task.id || (task.is_done && !canDelete)} onClick={() => setConfirmId(task.id)}>
                               <Icon><path d="M3 6h18" /><path d="M8 6V4h8v2" /><path d="m19 6-1 14H6L5 6" /><path d="M10 11v5M14 11v5" /></Icon>
-                            </button>
+                            </button>}
                           </div>
                         )}
                       </div>
@@ -267,6 +281,8 @@ export default function TasksPanel({ user, members, reloadToken, onAdd }) {
       {editingTask && (
         <TaskSheet
           task={editingTask}
+          user={user}
+          members={members}
           onClose={() => setEditingTask(null)}
           onSaved={(updatedTask) => {
             setTasks((current) => current.map((item) => item.id === updatedTask.id ? updatedTask : item))

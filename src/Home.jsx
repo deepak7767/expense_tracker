@@ -520,7 +520,7 @@ export default function Home({ user, inviteNotice }) {
         <div className="topbar-title">
           <span className="eyebrow">Spendly</span>
           <h1>Hi, {firstName}</h1>
-          <span className="topbar-sub">{activeView === 'expenses' ? monthLabel : 'Personal and shared tasks'}</span>
+          <span className="topbar-sub">{activeView === 'expenses' ? monthLabel : 'Tasks'}</span>
         </div>
         <div className="top-actions">
           <button className="invite-btn" aria-label="People and invites" onClick={showInvite}>
@@ -990,7 +990,7 @@ export default function Home({ user, inviteNotice }) {
             </button>
             <button type="button" className="add-choice-option" onClick={() => { setAddChoiceOpen(false); setActiveView('reminders'); setTaskAddOpen(true) }}>
               <span className="add-choice-icon" aria-hidden="true">✓</span>
-              <span><strong>Add task</strong><small>Create a personal or shared task</small></span>
+              <span><strong>Add task</strong><small>Create or assign a task</small></span>
               <span aria-hidden="true">›</span>
             </button>
           </section>
@@ -1018,6 +1018,8 @@ export default function Home({ user, inviteNotice }) {
       )}
       {taskAddOpen && (
         <TaskSheet
+          user={user}
+          members={lookups.members}
           onClose={() => setTaskAddOpen(false)}
           onSaved={() => {
             setTaskAddOpen(false)

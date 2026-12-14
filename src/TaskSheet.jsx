@@ -12,7 +12,7 @@ const shortDate = (value) => {
   return new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short' }).format(new Date(year, month - 1, day))
 }
 
-export default function TaskSheet({ task, onClose, onSaved }) {
+export default function TaskSheet({ task, user, members = [], onClose, onSaved }) {
   const [title, setTitle] = useState(task?.title ?? '')
   const [description, setDescription] = useState(task?.description ?? '')
   const [dueOn, setDueOn] = useState(task?.due_on ?? '')
@@ -20,6 +20,7 @@ export default function TaskSheet({ task, onClose, onSaved }) {
   const [showDate, setShowDate] = useState(Boolean(task?.due_on))
   const [category, setCategory] = useState(task?.category_id ?? '')
   const [visibility, setVisibility] = useState(task?.visibility ?? 'personal')
+  const [assigneeId, setAssigneeId] = useState(task?.assignee_id ?? user?.id ?? '')
   const [categories, setCategories] = useState([])
   const [categoriesLoading, setCategoriesLoading] = useState(true)
   const [categoryDraft, setCategoryDraft] = useState('')
@@ -74,6 +75,10 @@ export default function TaskSheet({ task, onClose, onSaved }) {
       setError('Choose a category')
       return
     }
+    if (visibility === 'personal' && assigneeId && assigneeId !== user?.id) {
+      setError('Personal tasks can only be assigned to you')
+      return
+    }
     setSaving(true)
     setError('')
     try {
@@ -84,6 +89,7 @@ export default function TaskSheet({ task, onClose, onSaved }) {
         due_on: dueOn || null,
         due_time: dueOn ? dueTime || null : null,
         visibility,
+        assignee_id: assigneeId || null,
       }
       const savedTask = task ? await updateTask(task.id, values) : await addTask(values)
       onSaved(savedTask)
@@ -159,10 +165,31 @@ export default function TaskSheet({ task, onClose, onSaved }) {
         <div className="field">
           <span>Task visibility</span>
           <div className="segmented" role="group" aria-label="Task visibility">
-            <button type="button" className={visibility === 'personal' ? 'on' : ''} aria-pressed={visibility === 'personal'} onClick={() => setVisibility('personal')}>Personal</button>
+            <button type="button" className={visibility === 'personal' ? 'on' : ''} aria-pressed={visibility === 'personal'} onClick={() => { setVisibility('personal'); setAssigneeId(user?.id ?? '') }}>Personal</button>
             <button type="button" className={visibility === 'shared' ? 'on' : ''} aria-pressed={visibility === 'shared'} onClick={() => setVisibility('shared')}>Shared</button>
           </div>
           <small className="muted">{visibility === 'shared' ? 'Visible to all your connected people.' : 'Only visible to you.'}</small>
+        </div>
+
+        <div className="field">
+          <span>Assign to</span>
+          <div className="chips" role="group" aria-label="Task assignee">
+            {(visibility === 'shared' ? members : members.filter((member) => member.id === user?.id)).map((member) => (
+              <button
+                type="button"
+                key={member.id}
+                className={`chip pick${assigneeId === member.id ? ' on' : ''}`}
+                aria-pressed={assigneeId === member.id}
+                onClick={() => setAssigneeId(member.id)}
+              >
+                {member.id === user?.id ? 'Me' : member.name}
+              </button>
+            ))}
+            {visibility === 'shared' && (
+              <button type="button" className={`chip pick${!assigneeId ? ' on' : ''}`} aria-pressed={!assigneeId} onClick={() => setAssigneeId('')}>Unassigned</button>
+            )}
+          </div>
+          <small className="muted">{visibility === 'shared' ? 'Choose from people connected to you.' : 'Personal tasks are assigned to you.'}</small>
         </div>
 
         <label className="field">
