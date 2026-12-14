@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { deleteTask, getTaskCategories, getTasks, updateTask } from './db.js'
+import TaskSheet from './TaskSheet.jsx'
 
 const isoDate = (date) => new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 10)
 const todayISO = () => isoDate(new Date())
@@ -12,6 +13,11 @@ const formatDate = (value) => {
   const date = parseDate(value)
   const sameYear = date.getFullYear() === new Date().getFullYear()
   return new Intl.DateTimeFormat('en-IN', sameYear ? { day: 'numeric', month: 'short' } : { day: 'numeric', month: 'short', year: 'numeric' }).format(date)
+}
+const formatTime = (value) => {
+  if (!value) return ''
+  const [hours, minutes] = value.split(':').map(Number)
+  return new Intl.DateTimeFormat('en-IN', { hour: 'numeric', minute: '2-digit' }).format(new Date(2000, 0, 1, hours, minutes))
 }
 const initials = (value) => (value || '?').split(' ').map((part) => part[0]).slice(0, 2).join('').toUpperCase()
 
@@ -37,12 +43,14 @@ const bucketOf = (task) => {
 const dueText = (task) => {
   if (!task.due_on) return 'No deadline'
   const days = daysFromToday(task.due_on)
-  if (task.is_done) return `Due ${formatDate(task.due_on)}`
-  if (days < 0) return `${-days} ${days === -1 ? 'day' : 'days'} overdue`
-  if (days === 0) return 'Due today'
-  if (days === 1) return 'Due tomorrow'
-  if (days <= 7) return `Due in ${days} days`
-  return `Due ${formatDate(task.due_on)}`
+  let text
+  if (task.is_done) text = `Due ${formatDate(task.due_on)}`
+  else if (days < 0) text = `${-days} ${days === -1 ? 'day' : 'days'} overdue`
+  else if (days === 0) text = 'Due today'
+  else if (days === 1) text = 'Due tomorrow'
+  else if (days <= 7) text = `Due in ${days} days`
+  else text = `Due ${formatDate(task.due_on)}`
+  return task.due_time ? `${text} at ${formatTime(task.due_time)}` : text
 }
 
 const Icon = ({ children }) => (
@@ -56,6 +64,7 @@ export default function TasksPanel({ user, members, reloadToken, onAdd }) {
   const [loading, setLoading] = useState(true)
   const [busyId, setBusyId] = useState('')
   const [confirmId, setConfirmId] = useState('')
+  const [editingTask, setEditingTask] = useState(null)
   const [error, setError] = useState('')
 
   useEffect(() => {
@@ -69,7 +78,7 @@ export default function TasksPanel({ user, members, reloadToken, onAdd }) {
         setCategories(categoryRows)
       })
       .catch((e) => {
-        if (active) setError(e.message || 'Could not load reminders')
+        if (active) setError(e.message || 'Could not load tasks')
       })
       .finally(() => {
         if (active) setLoading(false)
@@ -84,7 +93,7 @@ export default function TasksPanel({ user, members, reloadToken, onAdd }) {
       const updated = await updateTask(task.id, { is_done: !task.is_done })
       setTasks((current) => current.map((item) => item.id === task.id ? updated : item))
     } catch (e) {
-      setError(e.message || 'Could not update reminder')
+      setError(e.message || 'Could not update task')
     } finally {
       setBusyId('')
     }
@@ -98,7 +107,7 @@ export default function TasksPanel({ user, members, reloadToken, onAdd }) {
       setTasks((current) => current.filter((item) => item.id !== task.id))
       setConfirmId('')
     } catch (e) {
-      setError(e.message || 'Could not delete reminder')
+      setError(e.message || 'Could not delete task')
     } finally {
       setBusyId('')
     }
@@ -123,30 +132,30 @@ export default function TasksPanel({ user, members, reloadToken, onAdd }) {
   return (
     <section className="tasks-panel" aria-labelledby="tasks-title">
       <header className="tasks-heading">
-        <h2 id="tasks-title">Reminders</h2>
+        <h2 id="tasks-title">Tasks</h2>
       </header>
 
       {!loading && tasks.length > 0 && (
-        <section className="card task-hero" aria-label="Reminder summary">
+        <section className="card task-hero" aria-label="Task summary">
           <div className="task-hero-top">
             <div>
               <strong className="task-hero-count">{openTasks.length}</strong>
-              <span className="task-hero-label">{openTasks.length === 1 ? 'reminder to do' : 'reminders to do'}</span>
+              <span className="task-hero-label">{openTasks.length === 1 ? 'task to do' : 'tasks to do'}</span>
             </div>
             {summaryParts.length > 0 ? (
               <span className={`task-hero-flag${overdueCount > 0 ? ' overdue' : ' today'}`}>{summaryParts.join(' · ')}</span>
             ) : (
-              <span className="task-hero-flag ok">{openTasks.length === 0 ? 'All caught up' : 'Nothing urgent'}</span>
+              <span className="task-hero-flag ok">{openTasks.length === 0 ? 'All caught up' : 'Nothing for today'}</span>
             )}
           </div>
-          <div className="goal-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow={percentDone} aria-label="Completed reminders">
+          <div className="goal-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow={percentDone} aria-label="Completed tasks">
             <span style={{ width: `${percentDone}%` }} />
           </div>
           <span className="task-hero-foot">{doneCount} of {tasks.length} completed</span>
         </section>
       )}
 
-      <div className="task-filters" role="group" aria-label="Filter reminders">
+      <div className="task-filters" role="group" aria-label="Filter tasks">
         {[
           ['open', 'To do', openTasks.length],
           ['all', 'All', tasks.length],
@@ -161,7 +170,7 @@ export default function TasksPanel({ user, members, reloadToken, onAdd }) {
       {error && <p className="error" role="alert">{error}</p>}
       {loading ? (
         <>
-          <div className="skeleton show sk-lg" aria-label="Loading reminders" />
+          <div className="skeleton show sk-lg" aria-label="Loading tasks" />
           <div className="skeleton show sk-sm" aria-hidden="true" />
           <div className="skeleton show sk-sm" aria-hidden="true" />
         </>
@@ -169,9 +178,9 @@ export default function TasksPanel({ user, members, reloadToken, onAdd }) {
         <section className="card empty-state task-empty">
           <Icon><circle cx="12" cy="12" r="9" /><path d="m8 12.5 2.8 2.8L16.2 9.5" /></Icon>
           <p className="muted">
-            {filter === 'done' ? 'No completed reminders yet.' : filter === 'open' && tasks.length > 0 ? 'You’re all caught up.' : 'No reminders yet.'}
+            {filter === 'done' ? 'No completed tasks yet.' : filter === 'open' && tasks.length > 0 ? 'You’re all caught up.' : 'No tasks yet.'}
           </p>
-          {filter !== 'done' && onAdd && <button type="button" className="mini" onClick={onAdd}>Add a reminder</button>}
+          {filter !== 'done' && onAdd && <button type="button" className="mini" onClick={onAdd}>Add a task</button>}
         </section>
       ) : (
         <div className="task-groups">
@@ -228,14 +237,19 @@ export default function TasksPanel({ user, members, reloadToken, onAdd }) {
                           )}
                         </div>
                         {mine && confirmId !== task.id && (
-                          <button type="button" className="icon-action danger" aria-label={`Delete ${task.title}`} title="Delete reminder" disabled={busyId === task.id} onClick={() => setConfirmId(task.id)}>
-                            <Icon><path d="M3 6h18" /><path d="M8 6V4h8v2" /><path d="m19 6-1 14H6L5 6" /><path d="M10 11v5M14 11v5" /></Icon>
-                          </button>
+                          <div className="task-actions">
+                            <button type="button" className="icon-action" aria-label={`Edit ${task.title}`} title="Edit task" disabled={busyId === task.id} onClick={() => setEditingTask(task)}>
+                              <Icon><path d="m15 5 4 4" /><path d="M4 20h4l11-11a2.8 2.8 0 0 0-4-4L4 16v4Z" /></Icon>
+                            </button>
+                            <button type="button" className="icon-action danger" aria-label={`Delete ${task.title}`} title="Delete task" disabled={busyId === task.id} onClick={() => setConfirmId(task.id)}>
+                              <Icon><path d="M3 6h18" /><path d="M8 6V4h8v2" /><path d="m19 6-1 14H6L5 6" /><path d="M10 11v5M14 11v5" /></Icon>
+                            </button>
+                          </div>
                         )}
                       </div>
                       {confirmId === task.id && (
                         <div className="confirm-box" role="alertdialog" aria-label={`Delete ${task.title}`}>
-                          <p>Delete this reminder?{task.visibility === 'shared' ? ' It will disappear for everyone you share it with.' : ''}</p>
+                          <p>Delete this task?{task.visibility === 'shared' ? ' It will disappear for everyone you share it with.' : ''}</p>
                           <div className="invite-actions">
                             <button type="button" className="mini ghost" onClick={() => setConfirmId('')}>Cancel</button>
                             <button type="button" className="mini danger-btn" disabled={busyId === task.id} onClick={() => removeTask(task)}>{busyId === task.id ? 'Deleting…' : 'Delete'}</button>
@@ -249,6 +263,16 @@ export default function TasksPanel({ user, members, reloadToken, onAdd }) {
             </section>
           ))}
         </div>
+      )}
+      {editingTask && (
+        <TaskSheet
+          task={editingTask}
+          onClose={() => setEditingTask(null)}
+          onSaved={(updatedTask) => {
+            setTasks((current) => current.map((item) => item.id === updatedTask.id ? updatedTask : item))
+            setEditingTask(null)
+          }}
+        />
       )}
     </section>
   )

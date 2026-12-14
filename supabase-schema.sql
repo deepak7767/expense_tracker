@@ -98,6 +98,7 @@ create table if not exists tasks (
   created_by uuid not null default auth.uid() references members(id) on delete cascade,
   created_at timestamptz not null default now()
 );
+alter table tasks add column if not exists due_time time;
 create index if not exists tasks_due_on_idx on tasks (due_on asc);
 create index if not exists tasks_created_by_idx on tasks (created_by);
 alter table tasks enable row level security;

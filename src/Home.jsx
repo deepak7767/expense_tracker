@@ -496,8 +496,8 @@ export default function Home({ user, inviteNotice }) {
   async function shareInvite() {
     try {
       await navigator.share({
-        title: 'Join my shared expenses and reminders',
-        text: 'Create an account to track shared expenses and reminders with me.',
+        title: 'Join my shared expenses and tasks',
+        text: 'Create an account to track shared expenses and tasks with me.',
         url: inviteLink,
       })
     } catch (e) {
@@ -520,7 +520,7 @@ export default function Home({ user, inviteNotice }) {
         <div className="topbar-title">
           <span className="eyebrow">Spendly</span>
           <h1>Hi, {firstName}</h1>
-          <span className="topbar-sub">{activeView === 'expenses' ? monthLabel : 'Personal and shared reminders'}</span>
+          <span className="topbar-sub">{activeView === 'expenses' ? monthLabel : 'Personal and shared tasks'}</span>
         </div>
         <div className="top-actions">
           <button className="invite-btn" aria-label="People and invites" onClick={showInvite}>
@@ -549,7 +549,7 @@ export default function Home({ user, inviteNotice }) {
             </svg>
             <span>Expenses</span>
           </button>
-          <button type="button" className="add-btn" aria-label="Add" title="Add expense or reminder" onClick={() => setAddChoiceOpen(true)}>
+          <button type="button" className="add-btn" aria-label="Add" title="Add expense or task" onClick={() => setAddChoiceOpen(true)}>
             <span className="plus" aria-hidden="true">+</span>
           </button>
           <button type="button" className={`bottom-nav-button${activeView === 'reminders' ? ' active' : ''}`} aria-current={activeView === 'reminders' ? 'page' : undefined} onClick={() => setActiveView('reminders')}>
@@ -557,7 +557,7 @@ export default function Home({ user, inviteNotice }) {
               <rect x="4" y="5" width="16" height="16" rx="2" />
               <path d="M8 3v4M16 3v4M8 11h8M8 15h5" />
             </svg>
-            <span>Reminders</span>
+            <span>Tasks</span>
           </button>
         </div>
 
@@ -990,7 +990,7 @@ export default function Home({ user, inviteNotice }) {
             </button>
             <button type="button" className="add-choice-option" onClick={() => { setAddChoiceOpen(false); setActiveView('reminders'); setTaskAddOpen(true) }}>
               <span className="add-choice-icon" aria-hidden="true">✓</span>
-              <span><strong>Add reminder</strong><small>Create a personal or shared task</small></span>
+              <span><strong>Add task</strong><small>Create a personal or shared task</small></span>
               <span aria-hidden="true">›</span>
             </button>
           </section>
@@ -1022,7 +1022,7 @@ export default function Home({ user, inviteNotice }) {
           onSaved={() => {
             setTaskAddOpen(false)
             setTasksReload((current) => current + 1)
-            setToast('Reminder added')
+            setToast('Task added')
             setTimeout(() => setToast(''), 2200)
           }}
         />
@@ -1108,7 +1108,7 @@ export default function Home({ user, inviteNotice }) {
             <section className="people-section" aria-labelledby="connected-members-title">
               <h3 id="connected-members-title">Sharing with</h3>
               {lookups.members.filter((member) => member.id !== user.id).length === 0 ? (
-                <p className="muted people-empty">Not sharing with anyone yet. Invite someone below to track expenses and reminders together.</p>
+                <p className="muted people-empty">Not sharing with anyone yet. Invite someone below to track expenses and tasks together.</p>
               ) : (
                 <ul className="people-list">
                   {lookups.members.filter((member) => member.id !== user.id).map((member) => (
@@ -1117,7 +1117,7 @@ export default function Home({ user, inviteNotice }) {
                         <span className="avatar person-avatar" aria-hidden="true">{initials(member.name)}</span>
                         <div className="person-text">
                           <strong>{member.name}</strong>
-                          <small>Sees shared expenses and reminders</small>
+                          <small>Sees shared expenses and tasks</small>
                         </div>
                         {confirmRemoveId !== member.id && (
                           <button
@@ -1132,7 +1132,7 @@ export default function Home({ user, inviteNotice }) {
                       </div>
                       {confirmRemoveId === member.id && (
                         <div className="confirm-box" role="alertdialog" aria-label={`Stop sharing with ${member.name}`}>
-                          <p>Stop sharing with {member.name}? You won’t see each other’s shared expenses or reminders, or add expenses for one another. Existing expenses and reminders are kept.</p>
+                          <p>Stop sharing with {member.name}? You won’t see each other’s shared expenses or tasks, or add expenses for one another. Existing expenses and tasks are kept.</p>
                           <div className="invite-actions">
                             <button type="button" className="mini ghost" onClick={() => setConfirmRemoveId('')}>Cancel</button>
                             <button type="button" className="mini danger-btn" disabled={Boolean(removingMemberId)} onClick={() => removeMember(member)}>Stop sharing</button>
@@ -1147,7 +1147,7 @@ export default function Home({ user, inviteNotice }) {
 
             <section className="people-section" aria-labelledby="invite-someone-title">
               <h3 id="invite-someone-title">Invite someone</h3>
-              <p className="muted">Share a link with one person. Once they accept, you’ll both see each other’s expenses and shared reminders, and can add expenses for one another.</p>
+              <p className="muted">Share a link with one person. Once they accept, you’ll both see each other’s expenses and shared tasks, and can add expenses for one another.</p>
               <div className="link-box">
                 <input aria-label="Signup invite link" value={inviteLoading ? 'Creating invite…' : inviteLink} readOnly onFocus={(e) => e.target.select()} />
                 <button type="button" className="copy-btn" aria-label="Copy invite link" disabled={!inviteLink || Boolean(removingMemberId)} onClick={copyInvite}>

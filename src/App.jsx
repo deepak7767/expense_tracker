@@ -25,7 +25,7 @@ export default function App() {
       if (inviteToken) {
         try {
           await acceptMemberInvite(inviteToken)
-          notice = 'Invite accepted. You can now see each other’s expenses and shared reminders.'
+          notice = 'Invite accepted. You can now see each other’s expenses and shared tasks.'
         } catch (e) {
           notice = e.message || 'Could not accept invite'
         }

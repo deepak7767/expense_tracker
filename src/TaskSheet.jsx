@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { addLookup, addTask, getTaskCategories } from './db.js'
+import { addLookup, addTask, getTaskCategories, updateTask } from './db.js'
 
 const isoDate = (date) => new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 10)
 const offsetDate = (days) => {
@@ -12,13 +12,14 @@ const shortDate = (value) => {
   return new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short' }).format(new Date(year, month - 1, day))
 }
 
-export default function TaskSheet({ onClose, onSaved }) {
-  const [title, setTitle] = useState('')
-  const [description, setDescription] = useState('')
-  const [dueOn, setDueOn] = useState('')
-  const [showDate, setShowDate] = useState(false)
-  const [category, setCategory] = useState('')
-  const [visibility, setVisibility] = useState('personal')
+export default function TaskSheet({ task, onClose, onSaved }) {
+  const [title, setTitle] = useState(task?.title ?? '')
+  const [description, setDescription] = useState(task?.description ?? '')
+  const [dueOn, setDueOn] = useState(task?.due_on ?? '')
+  const [dueTime, setDueTime] = useState(task?.due_time?.slice(0, 5) ?? '')
+  const [showDate, setShowDate] = useState(Boolean(task?.due_on))
+  const [category, setCategory] = useState(task?.category_id ?? '')
+  const [visibility, setVisibility] = useState(task?.visibility ?? 'personal')
   const [categories, setCategories] = useState([])
   const [categoriesLoading, setCategoriesLoading] = useState(true)
   const [categoryDraft, setCategoryDraft] = useState('')
@@ -33,10 +34,10 @@ export default function TaskSheet({ onClose, onSaved }) {
       .then((rows) => {
         if (!active) return
         setCategories(rows)
-        if (rows.length) setCategory(rows[0].id)
+        if (!task?.category_id && rows.length) setCategory(rows[0].id)
       })
       .catch((e) => {
-        if (active) setError(e.message || 'Could not load reminder categories')
+        if (active) setError(e.message || 'Could not load task categories')
       })
       .finally(() => {
         if (active) setCategoriesLoading(false)
@@ -66,7 +67,7 @@ export default function TaskSheet({ onClose, onSaved }) {
     event.preventDefault()
     const cleanTitle = title.trim()
     if (!cleanTitle) {
-      setError('Enter a reminder')
+      setError('Enter a task')
       return
     }
     if (!category) {
@@ -76,16 +77,18 @@ export default function TaskSheet({ onClose, onSaved }) {
     setSaving(true)
     setError('')
     try {
-      await addTask({
+      const values = {
         title: cleanTitle,
         description: description.trim() || null,
         category_id: category,
         due_on: dueOn || null,
+        due_time: dueOn ? dueTime || null : null,
         visibility,
-      })
-      onSaved()
+      }
+      const savedTask = task ? await updateTask(task.id, values) : await addTask(values)
+      onSaved(savedTask)
     } catch (e) {
-      setError(e.message || 'Could not save reminder')
+      setError(e.message || 'Could not save task')
       setSaving(false)
     }
   }
@@ -95,12 +98,12 @@ export default function TaskSheet({ onClose, onSaved }) {
       <form className="sheet" onClick={(event) => event.stopPropagation()} onSubmit={submit}>
         <div className="grab" aria-hidden="true" />
         <div className="sheet-head">
-          <h2>Add reminder</h2>
+          <h2>{task ? 'Edit task' : 'Add task'}</h2>
           <button type="button" className="x" onClick={onClose} aria-label="Close">×</button>
         </div>
 
         <label className="field">
-          <span>Reminder</span>
+          <span>Task</span>
           <input className="task-title-input" autoFocus value={title} maxLength={160} onChange={(event) => setTitle(event.target.value)} placeholder="What needs to be done?" required />
         </label>
 
@@ -109,7 +112,7 @@ export default function TaskSheet({ onClose, onSaved }) {
           {categoriesLoading ? (
             <p className="muted">Loading categories…</p>
           ) : (
-            <div className="chips" role="group" aria-label="Reminder category">
+            <div className="chips" role="group" aria-label="Task category">
               {categories.map((item) => (
                 <button type="button" key={item.id} className={`chip pick${category === item.id ? ' on' : ''}`} aria-pressed={category === item.id} onClick={() => setCategory(item.id)}>
                   {item.name}
@@ -136,7 +139,7 @@ export default function TaskSheet({ onClose, onSaved }) {
               ['Tomorrow', offsetDate(1)],
               ['Next week', offsetDate(7)],
             ].map(([label, value]) => (
-              <button type="button" key={label} className={`chip pick${dueOn === value && !showDate ? ' on' : ''}`} aria-pressed={dueOn === value && !showDate} onClick={() => { setDueOn(value); setShowDate(false) }}>
+              <button type="button" key={label} className={`chip pick${dueOn === value && !showDate ? ' on' : ''}`} aria-pressed={dueOn === value && !showDate} onClick={() => { setDueOn(value); setDueTime(value ? dueTime : ''); setShowDate(false) }}>
                 {label}
               </button>
             ))}
@@ -144,12 +147,18 @@ export default function TaskSheet({ onClose, onSaved }) {
               {showDate && dueOn ? shortDate(dueOn) : 'Pick date'}
             </button>
           </div>
-          {showDate && <input type="date" aria-label="Deadline date" value={dueOn} min={offsetDate(0)} onChange={(event) => setDueOn(event.target.value)} />}
+          {showDate && <input type="date" aria-label="Deadline date" value={dueOn} min={task ? undefined : offsetDate(0)} onChange={(event) => setDueOn(event.target.value)} />}
+          {dueOn && (
+            <label className="field">
+              <span>Time (optional)</span>
+              <input type="time" aria-label="Task time" value={dueTime} onChange={(event) => setDueTime(event.target.value)} />
+            </label>
+          )}
         </div>
 
         <div className="field">
-          <span>Reminder visibility</span>
-          <div className="segmented" role="group" aria-label="Reminder visibility">
+          <span>Task visibility</span>
+          <div className="segmented" role="group" aria-label="Task visibility">
             <button type="button" className={visibility === 'personal' ? 'on' : ''} aria-pressed={visibility === 'personal'} onClick={() => setVisibility('personal')}>Personal</button>
             <button type="button" className={visibility === 'shared' ? 'on' : ''} aria-pressed={visibility === 'shared'} onClick={() => setVisibility('shared')}>Shared</button>
           </div>
@@ -164,7 +173,7 @@ export default function TaskSheet({ onClose, onSaved }) {
         {error && <p className="error" role="alert">{error}</p>}
         <div className="save-bar">
           <button className="save" disabled={saving || categoriesLoading || !category || !title.trim()}>
-            {saving ? 'Saving…' : 'Save reminder'}
+            {saving ? 'Saving…' : task ? 'Save changes' : 'Save task'}
           </button>
         </div>
       </form>

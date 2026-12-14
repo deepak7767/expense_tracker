@@ -185,6 +185,7 @@ input.big { font-size:1.6rem; font-weight:600 }
 .task-card.overdue { border-left:4px solid var(--danger) }
 .task-card.today { border-left:4px solid #f59e0b }
 .task-main { display:flex; align-items:flex-start; gap:12px }
+.task-actions { display:flex; flex:none; gap:4px }
 .task-card.done { opacity:.7 }
 .task-card.done .task-copy > strong { color:var(--muted); text-decoration:line-through }
 .task-check { display:grid; flex:none; width:28px; height:28px; place-items:center; margin-top:0; padding:0; border:2px solid var(--muted); border-radius:50%; background:transparent; color:var(--brand-ink); cursor:pointer; transition:background-color .15s ease,border-color .15s ease,transform .15s ease }
