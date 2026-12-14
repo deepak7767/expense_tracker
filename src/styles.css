@@ -245,12 +245,23 @@ input.big { font-size:1.6rem; font-weight:600 }
 @keyframes dashboard-view-enter { from { opacity:0 } to { opacity:1 } }
 .dashboard-card-heading h2 { margin:0; font-size:1rem }
 .dashboard-view-heading { display:flex; align-items:flex-start; justify-content:space-between; gap:12px }
-.dashboard-view-actions { display:flex; flex:none; gap:8px }
 .dashboard-view-toggle { flex:none; min-height:36px; padding:0 12px; border:1px solid var(--line); border-radius:9px; background:var(--card); color:var(--brand); font:inherit; font-size:.8rem; font-weight:600; cursor:pointer }
 .category-goal-name { font-size:.9rem }
 .category-chart { list-style:none; margin:0; padding:0 }
 .category-chart > li { padding:12px 0; border-top:1px solid var(--line) }
 .category-chart > li:first-child { border-top:0; padding-top:0 }
+.category-pie-layout { display:grid; grid-template-columns:minmax(150px,.8fr) minmax(0,1.2fr); align-items:center; gap:18px }
+.category-pie { width:min(100%,220px); aspect-ratio:1; justify-self:center; border:4px solid var(--card); border-radius:50%; box-shadow:0 6px 20px rgba(0,0,0,.12) }
+.category-pie-legend { display:grid; gap:4px; max-height:280px; overflow:auto; margin:0; padding:2px; list-style:none }
+.category-pie-legend-button { display:flex; width:100%; min-height:40px; align-items:center; justify-content:space-between; gap:10px; padding:7px 8px; border:1px solid transparent; border-radius:10px; background:transparent; color:var(--ink); text-align:left; font:inherit; cursor:pointer }
+.category-pie-legend-button:hover { background:var(--bg) }
+.category-pie-legend-button:focus-visible { outline:2px solid var(--brand); outline-offset:2px }
+.category-pie-legend-button.selected { border-color:color-mix(in srgb,var(--brand) 38%,transparent); background:var(--select-focus); color:var(--brand) }
+.category-pie-legend-name { display:flex; min-width:0; align-items:center; gap:4px; font-size:.85rem }
+.category-pie-legend-name > span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.category-pie-legend-value { display:grid; flex:none; justify-items:end; font-variant-numeric:tabular-nums }
+.category-pie-legend-value strong { font-size:.82rem }
+.category-pie-legend-value small { color:var(--muted); font-size:.7rem }
 .category-bar-row { width:100%; display:grid; grid-template-columns:96px minmax(36px,1fr) 84px; align-items:center; gap:10px; padding:0; border:0; background:none; color:var(--ink); text-align:left; font:inherit; cursor:pointer }
 .category-bar-row strong { display:grid; justify-items:end; font-size:.85rem; font-variant-numeric:tabular-nums }
 .category-bar-row strong small { color:var(--muted); font-size:.7rem; font-weight:500 }
@@ -297,6 +308,10 @@ input.big { font-size:1.6rem; font-weight:600 }
 .daily-chart-legend i { width:9px; height:9px; flex:none; border-radius:2px }
 @media (max-width:380px) {
   .dashboard-filters { grid-template-columns:1fr 1fr }
+}
+@media (max-width:480px) {
+  .category-pie-layout { grid-template-columns:1fr; gap:12px }
+  .category-pie { width:180px }
 }
 @media (prefers-reduced-motion:reduce) {
   .category-bar-fill, .daily-bar, .dropdown-menu { animation:none; transition:none }

@@ -210,8 +210,14 @@ export default function Home({ user, inviteNotice }) {
     category.goals.length > 0 && (!categoryFilter || category.id === categoryFilter)
   )
   const hasCategoryGoals = goals.some((goal) => goal.goal_type === 'category')
-  const maxCategoryTotal = Math.max(0, ...categoryRows.map((category) => category.total))
-  const categoryChartTotal = categoryRows.reduce((total, category) => total + category.total, 0)
+  const categoryPieRows = categoryRows.filter((category) => category.total > 0)
+  const categoryChartTotal = categoryPieRows.reduce((total, category) => total + category.total, 0)
+  let categoryPieProgress = 0
+  const categoryPieGradient = categoryPieRows.map((category) => {
+    const start = categoryPieProgress
+    categoryPieProgress += categoryChartTotal ? (category.total / categoryChartTotal) * 100 : 0
+    return `${categoryColor(category.id, lookups.categories)} ${start}% ${categoryPieProgress}%`
+  }).join(', ')
 
   const chartDays = []
   for (let date = new Date(`${startDate}T00:00:00`); localISODate(date) <= endDate; date.setDate(date.getDate() + 1)) {
@@ -697,23 +703,16 @@ export default function Home({ user, inviteNotice }) {
                 {showCategoryGoals && <p className="muted">Month-to-date progress</p>}
                 {!showCategoryGoals && <p className="muted">Select a category to filter the dashboard, or select another to switch.</p>}
               </div>
-              <div className="dashboard-view-actions">
-                {categoryFilter && !showCategoryGoals && (
-                  <button type="button" className="dashboard-view-toggle" onClick={() => setCategoryFilter('')}>
-                    All categories
-                  </button>
-                )}
-                {hasCategoryGoals && (
-                  <button
-                    type="button"
-                    className="dashboard-view-toggle"
-                    onClick={() => setShowCategoryGoals((show) => !show)}
-                    aria-pressed={showCategoryGoals}
-                  >
-                    {showCategoryGoals ? 'Expenses' : 'Goals'}
-                  </button>
-                )}
-              </div>
+              {hasCategoryGoals && (
+                <button
+                  type="button"
+                  className="dashboard-view-toggle"
+                  onClick={() => setShowCategoryGoals((show) => !show)}
+                  aria-pressed={showCategoryGoals}
+                >
+                  {showCategoryGoals ? 'Expenses' : 'Goals'}
+                </button>
+              )}
             </div>
             <div key={showCategoryGoals ? 'category-goals' : 'category-expenses'} className="dashboard-view-content">
               {showCategoryGoals ? (
@@ -736,45 +735,45 @@ export default function Home({ user, inviteNotice }) {
                     ))}
                   </ul>
                 )
-              ) : categoryRows.length === 0 ? (
+              ) : categoryPieRows.length === 0 ? (
                 <EmptyState text="No expenses for this selection yet." onAction={() => setOpen(true)} />
               ) : (
-                <ul className="category-chart">
-                  {categoryRows.map((category) => (
-                    <li key={category.id}>
-                      <button
-                        type="button"
-                        className={`category-bar-row${categoryFilter === category.id ? ' selected' : ''}`}
-                        onClick={() => setCategoryFilter(categoryFilter === category.id ? '' : category.id)}
-                        aria-pressed={categoryFilter === category.id}
-                      >
-                        <span className="category-bar-label">
-                          <span className="category-name">
-                            <i className="cat-dot" style={{ backgroundColor: categoryColor(category.id, lookups.categories) }} />
-                            {category.name}
-                          </span>
-                          {(() => {
-                            const trend = trendFor(category.id, category.total)
-                            return trend ? <small className={`trend ${trend.dir}`}>{trend.text}</small> : null
-                          })()}
-                        </span>
-                        <span className="category-bar-track">
-                          <span
-                            className="category-bar-fill"
-                            style={{
-                              width: `${categoryChartTotal ? Math.max(2, (category.total / categoryChartTotal) * 100) : 0}%`,
-                              backgroundColor: categoryColor(category.id, lookups.categories),
-                            }}
-                          />
-                        </span>
-                        <strong>
-                          <span>{fmt(category.total)}</span>
-                          <small>{categoryChartTotal ? Math.round((category.total / categoryChartTotal) * 100) : 0}%</small>
-                        </strong>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
+                <div className="category-pie-layout">
+                  <div
+                    className="category-pie"
+                    role="img"
+                    aria-label={`Category spending breakdown totaling ${fmt(categoryChartTotal)}`}
+                    style={{ background: `conic-gradient(${categoryPieGradient})` }}
+                  />
+                  <ul className="category-pie-legend" aria-label="Spending by category">
+                    {categoryPieRows.map((category) => {
+                      const percentage = categoryChartTotal
+                        ? Math.round((category.total / categoryChartTotal) * 100)
+                        : 0
+                      const trend = trendFor(category.id, category.total)
+                      return (
+                        <li key={category.id}>
+                          <button
+                            type="button"
+                            className={`category-pie-legend-button${categoryFilter === category.id ? ' selected' : ''}`}
+                            onClick={() => setCategoryFilter(categoryFilter === category.id ? '' : category.id)}
+                            aria-pressed={categoryFilter === category.id}
+                          >
+                            <span className="category-pie-legend-name">
+                              <i className="cat-dot" style={{ backgroundColor: categoryColor(category.id, lookups.categories) }} />
+                              <span>{category.name}</span>
+                              {trend && <small className={`trend ${trend.dir}`}>{trend.text}</small>}
+                            </span>
+                            <span className="category-pie-legend-value">
+                              <strong>{fmt(category.total)}</strong>
+                              <small>{percentage}%</small>
+                            </span>
+                          </button>
+                        </li>
+                      )
+                    })}
+                  </ul>
+                </div>
               )}
             </div>
           </section>
