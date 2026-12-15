@@ -8,9 +8,14 @@ export const supabase = createClient(URL, KEY)
 
 export const LOGIN_PAGE = 'index.html'
 
-export async function createMemberInvite(inviterId, maxUses = 1) {
+export async function createMemberInvite(inviterId, maxUses = 1, shareExpenses = true, shareTasks = true) {
   const { data, error } = await supabase.from('member_invites')
-    .insert({ inviter_id: inviterId, max_uses: maxUses })
+    .insert({
+      inviter_id: inviterId,
+      max_uses: maxUses,
+      share_expenses: shareExpenses,
+      share_tasks: shareTasks,
+    })
     .select('token')
     .single()
   if (error) throw error
@@ -19,7 +24,7 @@ export async function createMemberInvite(inviterId, maxUses = 1) {
 
 export async function getMemberInvites(inviterId) {
   const { data, error } = await supabase.from('member_invites')
-    .select('token,created_at,expires_at,max_uses,accepted_count')
+    .select('token,created_at,expires_at,max_uses,accepted_count,share_expenses,share_tasks')
     .eq('inviter_id', inviterId)
     .is('revoked_at', null)
     .gt('expires_at', new Date().toISOString())

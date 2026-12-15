@@ -34,6 +34,8 @@ create table if not exists member_connections (
   primary key (member_one, member_two),
   check (member_one < member_two)
 );
+alter table member_connections add column if not exists share_expenses boolean not null default true;
+alter table member_connections add column if not exists share_tasks boolean not null default true;
 
 create table if not exists member_invites (
   token uuid primary key default gen_random_uuid(),
@@ -49,6 +51,8 @@ alter table member_invites add column if not exists expires_at timestamptz;
 alter table member_invites add column if not exists revoked_at timestamptz;
 alter table member_invites add column if not exists max_uses integer default 1;
 alter table member_invites add column if not exists accepted_count integer not null default 0;
+alter table member_invites add column if not exists share_expenses boolean not null default true;
+alter table member_invites add column if not exists share_tasks boolean not null default true;
 update member_invites
 set expires_at = created_at + interval '7 days'
 where expires_at is null;
@@ -77,12 +81,15 @@ set accepted_count = greatest(i.accepted_count, (
 ));
 alter table member_invites
   drop constraint if exists member_invites_max_uses_check,
-  drop constraint if exists member_invites_accepted_count_check;
+  drop constraint if exists member_invites_accepted_count_check,
+  drop constraint if exists member_invites_share_check;
 alter table member_invites
   add constraint member_invites_max_uses_check
     check (max_uses is null or max_uses in (1, 3, 5, 10)),
   add constraint member_invites_accepted_count_check
-    check (accepted_count >= 0 and (max_uses is null or accepted_count <= max_uses));
+    check (accepted_count >= 0 and (max_uses is null or accepted_count <= max_uses)),
+  add constraint member_invites_share_check
+    check (share_expenses or share_tasks);
 
 -- 2) Expenses ---------------------------------------------------------------
 create table if not exists expenses (
@@ -178,11 +185,35 @@ $$;
 revoke all on function public.can_access_member(uuid) from public, anon;
 grant execute on function public.can_access_member(uuid) to authenticated;
 
+create or replace function public.can_access_expenses(target_member uuid) returns boolean
+language sql stable security definer set search_path = public, pg_temp as $$
+  select coalesce(target_member = auth.uid(), false) or exists (
+    select 1 from public.member_connections
+    where share_expenses
+      and ((member_one = auth.uid() and member_two = target_member)
+        or (member_two = auth.uid() and member_one = target_member))
+  )
+$$;
+revoke all on function public.can_access_expenses(uuid) from public, anon;
+grant execute on function public.can_access_expenses(uuid) to authenticated;
+
+create or replace function public.can_access_tasks(target_member uuid) returns boolean
+language sql stable security definer set search_path = public, pg_temp as $$
+  select coalesce(target_member = auth.uid(), false) or exists (
+    select 1 from public.member_connections
+    where share_tasks
+      and ((member_one = auth.uid() and member_two = target_member)
+        or (member_two = auth.uid() and member_one = target_member))
+  )
+$$;
+revoke all on function public.can_access_tasks(uuid) from public, anon;
+grant execute on function public.can_access_tasks(uuid) to authenticated;
+
 drop policy if exists "goals read own and shared" on goals;
 create policy "goals read own and shared" on goals for select to authenticated
   using (
     created_by = auth.uid()
-    or (visibility = 'shared' and public.can_access_member(created_by))
+    or (visibility = 'shared' and public.can_access_expenses(created_by))
   );
 drop policy if exists "goals create own" on goals;
 create policy "goals create own" on goals for insert to authenticated
@@ -191,11 +222,11 @@ drop policy if exists "goals update own" on goals;
 create policy "goals update own" on goals for update to authenticated
   using (
     created_by = auth.uid()
-    or (visibility = 'shared' and public.can_access_member(created_by))
+    or (visibility = 'shared' and public.can_access_expenses(created_by))
   )
   with check (
     created_by = auth.uid()
-    or (visibility = 'shared' and public.can_access_member(created_by))
+    or (visibility = 'shared' and public.can_access_expenses(created_by))
   );
 drop policy if exists "goals delete own" on goals;
 create policy "goals delete own" on goals for delete to authenticated
@@ -212,7 +243,7 @@ create policy "tasks read own and shared" on tasks for select to authenticated
   using (
     created_by = auth.uid()
     or assignee_id = auth.uid()
-    or (visibility = 'shared' and public.can_access_member(created_by))
+    or (visibility = 'shared' and public.can_access_tasks(created_by))
   );
 drop policy if exists "tasks create own" on tasks;
 create policy "tasks create own" on tasks for insert to authenticated
@@ -221,7 +252,7 @@ create policy "tasks create own" on tasks for insert to authenticated
     and (
       assignee_id is null
       or assignee_id = auth.uid()
-      or (visibility = 'shared' and public.can_access_member(assignee_id))
+      or (visibility = 'shared' and public.can_access_tasks(assignee_id))
     )
   );
 drop policy if exists "tasks update own and shared" on tasks;
@@ -229,12 +260,12 @@ create policy "tasks update own and shared" on tasks for update to authenticated
   using (
     created_by = auth.uid()
     or assignee_id = auth.uid()
-    or (visibility = 'shared' and public.can_access_member(created_by))
+    or (visibility = 'shared' and public.can_access_tasks(created_by))
   )
   with check (
     created_by = auth.uid()
     or assignee_id = auth.uid()
-    or (visibility = 'shared' and public.can_access_member(created_by))
+    or (visibility = 'shared' and public.can_access_tasks(created_by))
   );
 drop policy if exists "tasks delete own" on tasks;
 create policy "tasks delete own" on tasks for delete to authenticated
@@ -354,9 +385,21 @@ begin
     raise exception 'This invite has reached its limit';
   end if;
 
-  insert into public.member_connections (member_one, member_two)
-  values (least(v_invite.inviter_id, v_user), greatest(v_invite.inviter_id, v_user))
-  on conflict do nothing;
+  insert into public.member_connections (
+    member_one,
+    member_two,
+    share_expenses,
+    share_tasks
+  )
+  values (
+    least(v_invite.inviter_id, v_user),
+    greatest(v_invite.inviter_id, v_user),
+    v_invite.share_expenses,
+    v_invite.share_tasks
+  )
+  on conflict (member_one, member_two) do update
+  set share_expenses = member_connections.share_expenses or excluded.share_expenses,
+      share_tasks = member_connections.share_tasks or excluded.share_tasks;
 
   insert into public.member_invite_acceptances (invite_token, member_id)
   values (invite_token, v_user);
@@ -477,18 +520,18 @@ create policy "expenses read connected" on expenses for select to authenticated
   using (
     created_by = auth.uid()
     or paid_by = auth.uid()
-    or (public.can_access_member(created_by) and public.can_access_member(paid_by))
+    or (public.can_access_expenses(created_by) and public.can_access_expenses(paid_by))
   );
 drop policy if exists "expenses insert connected" on expenses;
 create policy "expenses insert connected" on expenses for insert to authenticated
-  with check (created_by = auth.uid() and public.can_access_member(paid_by));
+  with check (created_by = auth.uid() and public.can_access_expenses(paid_by));
 drop policy if exists "expenses update own" on expenses;
 create policy "expenses update own" on expenses for update to authenticated
-  using (created_by = auth.uid() and public.can_access_member(paid_by))
-  with check (created_by = auth.uid() and public.can_access_member(paid_by));
+  using (created_by = auth.uid() and public.can_access_expenses(paid_by))
+  with check (created_by = auth.uid() and public.can_access_expenses(paid_by));
 drop policy if exists "expenses delete own" on expenses;
 create policy "expenses delete own" on expenses for delete to authenticated
-  using (created_by = auth.uid() and public.can_access_member(paid_by));
+  using (created_by = auth.uid() and public.can_access_expenses(paid_by));
 drop policy if exists "auth read" on members;
 drop policy if exists "members read connected" on members;
 create policy "members read connected" on members for select to authenticated

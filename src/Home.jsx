@@ -79,6 +79,8 @@ export default function Home({ user, inviteNotice, onSignOut }) {
   const [inviteRows, setInviteRows] = useState([])
   const [inviteMessage, setInviteMessage] = useState('')
   const [inviteMaxUses, setInviteMaxUses] = useState('1')
+  const [shareExpenses, setShareExpenses] = useState(true)
+  const [shareTasks, setShareTasks] = useState(true)
   const [removingMemberId, setRemovingMemberId] = useState('')
   const [confirmRemoveId, setConfirmRemoveId] = useState('')
   const [confirmRevokeToken, setConfirmRevokeToken] = useState('')
@@ -331,17 +333,21 @@ export default function Home({ user, inviteNotice, onSignOut }) {
     try {
       let invites = await getMemberInvites(user.id)
       if (invites.length === 0) {
-        const token = await createMemberInvite(user.id, 1)
+        const token = await createMemberInvite(user.id, 1, shareExpenses, shareTasks)
         invites = await getMemberInvites(user.id)
         setInviteToken(token)
       } else {
         setInviteToken(invites[0].token)
+        setShareExpenses(invites[0].share_expenses !== false)
+        setShareTasks(invites[0].share_tasks !== false)
       }
       setInviteRows(invites)
       const selectedToken = invites[0]?.token
       const selected = invites.find((invite) => invite.token === selectedToken)
       if (selected) {
         setInviteToken(selected.token)
+        setShareExpenses(selected.share_expenses !== false)
+        setShareTasks(selected.share_tasks !== false)
         const inviteUrl = new URL('./index.html', window.location.href)
         inviteUrl.searchParams.set('invite', selected.token)
         setInviteLink(inviteUrl.href)
@@ -357,11 +363,15 @@ export default function Home({ user, inviteNotice, onSignOut }) {
   }
 
   async function createInvite() {
+    if (!shareExpenses && !shareTasks) {
+      setInviteMessage('Select at least one item to share')
+      return
+    }
     setInviteLoading(true)
     setInviteMessage('')
     try {
       const maxUses = inviteMaxUses === 'unlimited' ? null : Number(inviteMaxUses)
-      const token = await createMemberInvite(user.id, maxUses)
+      const token = await createMemberInvite(user.id, maxUses, shareExpenses, shareTasks)
       const invites = await getMemberInvites(user.id)
       setInviteRows(invites)
       setInviteToken(token)
@@ -377,6 +387,11 @@ export default function Home({ user, inviteNotice, onSignOut }) {
 
   function selectInvite(token) {
     setInviteToken(token)
+    const selected = inviteRows.find((invite) => invite.token === token)
+    if (selected) {
+      setShareExpenses(selected.share_expenses !== false)
+      setShareTasks(selected.share_tasks !== false)
+    }
     const inviteUrl = new URL('./index.html', window.location.href)
     inviteUrl.searchParams.set('invite', token)
     setInviteLink(inviteUrl.href)
@@ -826,8 +841,37 @@ export default function Home({ user, inviteNotice, onSignOut }) {
             </section>
 
             <section className="people-section" aria-labelledby="invite-someone-title">
-              <h3 id="invite-someone-title">Invite someone</h3>
-              <p className="muted">Choose how many people a new link can connect. Each person who accepts can see your shared expenses and tasks, and you can add expenses for one another.</p>
+              <div className="share-section-heading">
+                <h3 id="invite-someone-title">Create a share link</h3>
+                <span>Private invite</span>
+              </div>
+              <p className="share-description">Choose what this link gives someone access to.</p>
+              <div className="share-permissions" role="group" aria-label="Share permissions">
+                <button
+                  type="button"
+                  className={`permission-card${shareExpenses ? ' selected' : ''}`}
+                  aria-pressed={shareExpenses}
+                  onClick={() => setShareExpenses((value) => !value)}
+                >
+                  <span className="permission-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 10h18M7 15h3"/></svg>
+                  </span>
+                  <span className="permission-text"><strong>Expenses</strong><small>View and add shared expenses</small></span>
+                  <span className="permission-check" aria-hidden="true">{shareExpenses ? '✓' : ''}</span>
+                </button>
+                <button
+                  type="button"
+                  className={`permission-card${shareTasks ? ' selected' : ''}`}
+                  aria-pressed={shareTasks}
+                  onClick={() => setShareTasks((value) => !value)}
+                >
+                  <span className="permission-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="m8 12 2.5 2.5L16 9"/></svg>
+                  </span>
+                  <span className="permission-text"><strong>Tasks</strong><small>View and manage shared tasks</small></span>
+                  <span className="permission-check" aria-hidden="true">{shareTasks ? '✓' : ''}</span>
+                </button>
+              </div>
               <div className="link-box">
                 <input aria-label="Signup invite link" value={inviteLoading ? 'Creating invite…' : inviteLink} readOnly onFocus={(e) => e.target.select()} />
                 <button type="button" className="copy-btn" aria-label="Copy invite link" disabled={!inviteLink || Boolean(removingMemberId)} onClick={copyInvite}>
@@ -876,6 +920,13 @@ export default function Home({ user, inviteNotice, onSignOut }) {
                                   ? `${invite.accepted_count} joined · no limit`
                                   : `${invite.accepted_count}/${invite.max_uses} joined · ${invite.max_uses - invite.accepted_count} left`}
                                 {' · '}Expires {new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium' }).format(new Date(invite.expires_at))}
+                              </small>
+                              <small className="invite-permission-label">
+                                {invite.share_expenses && invite.share_tasks
+                                  ? 'Expenses + tasks'
+                                  : invite.share_expenses
+                                    ? 'Expenses only'
+                                    : 'Tasks only'}
                               </small>
                             </div>
                             {confirmRevokeToken !== invite.token && (
