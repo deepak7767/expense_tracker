@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react'
 import { categoryColor, CategoryDonut, EmptyState, fmt, Progress } from './dashboardUtils.jsx'
 
 export default function Overview({
@@ -39,7 +40,39 @@ export default function Overview({
   onAddExpense,
 }) {
   const colorFor = (id) => categoryColor(id, lookups.categories)
+  const [historyPromptCategoryId, setHistoryPromptCategoryId] = useState('')
+  const categoryHoldTimer = useRef(null)
+  const categoryHoldOrigin = useRef(null)
+  const longPressTriggered = useRef(false)
+  const historyPromptCategory = lookups.categories.find((category) => category.id === historyPromptCategoryId)
+
+  useEffect(() => () => window.clearTimeout(categoryHoldTimer.current), [])
+
+  const startCategoryHold = (event) => {
+    if (event.pointerType !== 'touch') return
+    const categoryId = event.target.closest('[data-category-id]')?.dataset.categoryId
+    if (!categoryId) return
+    window.clearTimeout(categoryHoldTimer.current)
+    longPressTriggered.current = false
+    categoryHoldOrigin.current = { x: event.clientX, y: event.clientY }
+    categoryHoldTimer.current = window.setTimeout(() => {
+      longPressTriggered.current = true
+      setHistoryPromptCategoryId(categoryId)
+    }, 550)
+  }
+  const cancelCategoryHold = () => {
+    window.clearTimeout(categoryHoldTimer.current)
+    categoryHoldOrigin.current = null
+  }
+  const moveCategoryHold = (event) => {
+    const origin = categoryHoldOrigin.current
+    if (origin && Math.hypot(event.clientX - origin.x, event.clientY - origin.y) > 10) cancelCategoryHold()
+  }
   const toggleCategoryFilter = (id) => {
+    if (longPressTriggered.current) {
+      longPressTriggered.current = false
+      return
+    }
     const clearing = categoryFilter === id
     setCategoryFilter((current) => current === id ? '' : id)
     if (clearing) setHoverCategory('')
@@ -166,7 +199,14 @@ export default function Overview({
         ) : categoryPieRows.length === 0 ? (
           <EmptyState text="No expenses for this selection yet." onAction={onAddExpense} />
         ) : (
-          <div className="category-pie-layout">
+          <div
+            className="category-pie-layout"
+            onPointerDown={startCategoryHold}
+            onPointerMove={moveCategoryHold}
+            onPointerUp={cancelCategoryHold}
+            onPointerCancel={cancelCategoryHold}
+            onContextMenu={(event) => event.preventDefault()}
+          >
             <CategoryDonut
               rows={categoryPieRows}
               total={categoryChartTotal}
@@ -188,6 +228,7 @@ export default function Overview({
                     <button
                       type="button"
                       className={`category-pie-legend-button${categoryFilter === category.id ? ' selected' : ''}`}
+                      data-category-id={category.id}
                       onClick={() => toggleCategoryFilter(category.id)}
                       onMouseEnter={() => setHoverCategory(category.id)}
                       onMouseLeave={() => setHoverCategory('')}
@@ -210,6 +251,36 @@ export default function Overview({
           </div>
         )}
       </div>
+
+      {historyPromptCategory && (
+        <div className="backdrop category-history-backdrop" onClick={() => setHistoryPromptCategoryId('')}>
+          <section
+            className="sheet category-history-prompt"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="category-history-title"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="grab" aria-hidden="true" />
+            <h2 id="category-history-title">View category history?</h2>
+            <p>See {historyPromptCategory.name} transactions in History, filtered to this category.</p>
+            <div className="category-history-actions">
+              <button type="button" className="mini ghost" onClick={() => setHistoryPromptCategoryId('')}>Cancel</button>
+              <button
+                type="button"
+                className="mini"
+                onClick={() => {
+                  const categoryId = historyPromptCategory.id
+                  setHistoryPromptCategoryId('')
+                  onShowHistory(categoryId)
+                }}
+              >
+                See transactions
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
 
       {heroGoal && (
         <div className="overview-goal">

@@ -118,6 +118,7 @@ export function CategoryDonut({ rows, total, centerLabel = 'Total spent', select
           const pct = Math.round((row.total / total) * 100)
           const props = {
             className: `donut-slice${isSelected ? ' selected' : ''}${isActive ? ' active' : ''}${dimmed ? ' dimmed' : ''}`,
+            'data-category-id': row.id,
             stroke: color,
             role: 'button',
             tabIndex: 0,

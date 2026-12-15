@@ -65,6 +65,7 @@ export default function Home({ user, inviteNotice, onSignOut }) {
   const [editingExpense, setEditingExpense] = useState(null)
   const [historyOpen, setHistoryOpen] = useState(false)
   const [historyDate, setHistoryDate] = useState('')
+  const [historyCategoryId, setHistoryCategoryId] = useState('')
   const [goalsOpen, setGoalsOpen] = useState(false)
   const [showCategoryGoals, setShowCategoryGoals] = useState(false)
   const [showMonthlyGoals, setShowMonthlyGoals] = useState(false)
@@ -267,8 +268,9 @@ export default function Home({ user, inviteNotice, onSignOut }) {
   const trendMax = Math.max(0, ...trendMonths.map((month) => month.total))
   const showTrend = trendMonths.filter((month) => month.total > 0).length >= 2
   const heroGoal = period === 'month' ? monthlyGoals[0] : null
-  async function showHistory(date = '') {
+  async function showHistory(date = '', categoryId = '') {
     setHistoryDate(date)
+    setHistoryCategoryId(categoryId)
     setHistoryOpen(true)
     setHistoryLoading(true)
     setHistoryError('')
@@ -557,7 +559,7 @@ export default function Home({ user, inviteNotice, onSignOut }) {
             prevTotal={prevTotal}
             compareLabel={compareLabel}
             onShowGoals={() => setGoalsOpen(true)}
-            onShowHistory={() => showHistory()}
+            onShowHistory={(categoryId) => showHistory('', categoryId)}
             showCategoryGoals={showCategoryGoals}
             setShowCategoryGoals={setShowCategoryGoals}
             hasCategoryGoals={hasCategoryGoals}
@@ -775,7 +777,7 @@ export default function Home({ user, inviteNotice, onSignOut }) {
       {goalsOpen && <GoalsSheet user={user} lookups={lookups} onClose={() => { setGoalsOpen(false); refresh() }} />}
       {historyOpen && (
         <History
-          key={historyDate || 'all'}
+          key={`${historyDate || 'all'}-${historyCategoryId || 'all'}`}
           history={history}
           loading={historyLoading}
           error={historyError}
@@ -784,6 +786,7 @@ export default function Home({ user, inviteNotice, onSignOut }) {
           userId={user.id}
           today={today}
           initialDate={historyDate}
+          initialCategoryId={historyCategoryId}
           onClose={() => setHistoryOpen(false)}
           onEdit={setEditingExpense}
           onDelete={removeExpense}

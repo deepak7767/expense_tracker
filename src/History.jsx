@@ -43,6 +43,7 @@ export default function History({
   userId,
   today,
   initialDate,
+  initialCategoryId = '',
   onClose,
   onEdit,
   onDelete,
@@ -51,7 +52,7 @@ export default function History({
   const [minimumAmount, setMinimumAmount] = useState('')
   const [maximumAmount, setMaximumAmount] = useState('')
   const [bankId, setBankId] = useState('')
-  const [categoryId, setCategoryId] = useState('')
+  const [categoryId, setCategoryId] = useState(initialCategoryId)
   const [dateFrom, setDateFrom] = useState(initialDate)
   const [dateTo, setDateTo] = useState(initialDate)
   const [panelOpen, setPanelOpen] = useState(false)
