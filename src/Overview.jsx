@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { categoryColor, CategoryDonut, EmptyState, fmt, Progress } from './dashboardUtils.jsx'
 
 export default function Overview({
@@ -41,23 +41,31 @@ export default function Overview({
 }) {
   const colorFor = (id) => categoryColor(id, lookups.categories)
   const categoryHoldTimer = useRef(null)
+  const categoryFeedbackTimer = useRef(null)
   const categoryHoldOrigin = useRef(null)
   const pendingHistoryCategoryId = useRef('')
   const longPressTriggered = useRef(false)
+  const [heldCategoryId, setHeldCategoryId] = useState('')
 
-  useEffect(() => () => window.clearTimeout(categoryHoldTimer.current), [])
+  useEffect(() => () => {
+    window.clearTimeout(categoryHoldTimer.current)
+    window.clearTimeout(categoryFeedbackTimer.current)
+  }, [])
 
   const startCategoryHold = (event) => {
     if (event.pointerType !== 'touch') return
     const categoryId = event.target.closest('[data-category-id]')?.dataset.categoryId
     if (!categoryId) return
     window.clearTimeout(categoryHoldTimer.current)
+    window.clearTimeout(categoryFeedbackTimer.current)
     longPressTriggered.current = false
     pendingHistoryCategoryId.current = ''
+    setHeldCategoryId('')
     categoryHoldOrigin.current = { x: event.clientX, y: event.clientY }
     categoryHoldTimer.current = window.setTimeout(() => {
       longPressTriggered.current = true
       pendingHistoryCategoryId.current = categoryId
+      setHeldCategoryId(categoryId)
     }, 550)
   }
   const stopCategoryHold = () => {
@@ -66,7 +74,9 @@ export default function Overview({
   }
   const cancelCategoryHold = () => {
     stopCategoryHold()
+    window.clearTimeout(categoryFeedbackTimer.current)
     pendingHistoryCategoryId.current = ''
+    setHeldCategoryId('')
   }
   const finishCategoryHold = () => {
     stopCategoryHold()
@@ -77,6 +87,7 @@ export default function Overview({
         onShowHistory(categoryId)
         longPressTriggered.current = false
       }, 0)
+      categoryFeedbackTimer.current = window.setTimeout(() => setHeldCategoryId(''), 350)
     }
   }
   const moveCategoryHold = (event) => {
@@ -232,6 +243,7 @@ export default function Overview({
               categories={lookups.categories}
               selectedId={categoryFilter}
               hoverId={hoverCategory}
+              heldId={heldCategoryId}
               onSelect={toggleCategoryFilter}
               onHover={setHoverCategory}
             />
@@ -245,7 +257,7 @@ export default function Overview({
                   <li key={category.id}>
                     <button
                       type="button"
-                      className={`category-pie-legend-button${categoryFilter === category.id ? ' selected' : ''}`}
+                      className={`category-pie-legend-button${categoryFilter === category.id ? ' selected' : ''}${heldCategoryId === category.id ? ' long-pressed' : ''}`}
                       data-category-id={category.id}
                       onClick={() => toggleCategoryFilter(category.id)}
                       onMouseEnter={() => setHoverCategory(category.id)}

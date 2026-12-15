@@ -95,6 +95,8 @@ body { min-height:100vh; min-height:100dvh; margin:0; background:var(--bg); colo
 .amt { font-weight:600; font-variant-numeric:tabular-nums }
 .error { color:var(--danger); margin:0 }
 .backdrop { position:fixed; inset:0; background:rgba(0,0,0,.45); display:flex; align-items:flex-end; justify-content:center; z-index:10 }
+.history-backdrop { animation:history-backdrop-enter .22s ease-out both }
+@keyframes history-backdrop-enter { from { background:rgba(0,0,0,0) } }
 .edit-backdrop { z-index:12 }
 .sheet { width:100%; max-width:520px; max-height:92dvh; overflow:auto; background:var(--card); border-radius:20px 20px 0 0; padding:8px 16px calc(16px + env(safe-area-inset-bottom)); display:grid; gap:14px; animation:up .2s ease-out }
 @keyframes up { from { transform:translateY(40px); opacity:0 } }
@@ -175,7 +177,8 @@ input.big { font-size:1.6rem; font-weight:600 }
 .toast { position:fixed; left:50%; bottom:24px; transform:translateX(-50%); background:var(--ink); color:var(--bg); padding:10px 18px; border-radius:99px; z-index:20 }
 .invite-dialog { width:100%; max-width:520px; max-height:92dvh; overflow-y:auto; overscroll-behavior:contain; background:var(--card); border-radius:20px 20px 0 0; padding:16px 16px calc(20px + env(safe-area-inset-bottom)); display:grid; gap:16px; align-content:start }
 /* History sheet: fixed search/filter bar on top, scrolling list below */
-.history-dialog { width:100%; max-width:520px; height:min(88dvh,780px); display:flex; flex-direction:column; overflow:hidden; background:var(--card); border-radius:20px 20px 0 0 }
+.history-dialog { width:100%; max-width:520px; height:min(88dvh,780px); display:flex; flex-direction:column; overflow:hidden; background:var(--card); border-radius:20px 20px 0 0; animation:history-sheet-enter .3s cubic-bezier(.2,.8,.2,1) both }
+@keyframes history-sheet-enter { from { transform:translateY(28px) scale(.99); opacity:.7 } }
 .hx-top { flex:none; display:grid; gap:12px; padding:12px 16px 12px; border-bottom:1px solid var(--line) }
 .hx-top .sheet-head h2 { font-size:1.35rem; letter-spacing:-.01em }
 .hx-bar { display:flex; align-items:center; gap:8px }
@@ -374,9 +377,11 @@ input.big { font-size:1.6rem; font-weight:600 }
 .donut-center-amount.small { font-size:1rem }
 .donut-center-amount.compact { font-size:.85rem }
 .donut-center small { color:var(--muted); font-size:.68rem }
-@media (prefers-reduced-motion: reduce) { .donut-slice { transition:none } }
+@media (prefers-reduced-motion:reduce) { .donut-slice { transition:none } }
+.donut-slice.long-pressed { stroke-width:37; filter:drop-shadow(0 2px 8px rgba(0,0,0,.3)) }
 .category-pie-legend { display:grid; gap:4px; max-height:280px; overflow:auto; margin:0; padding:2px; list-style:none }
 .category-pie-legend-button { display:flex; width:100%; min-height:42px; align-items:center; justify-content:space-between; gap:10px; padding:7px 8px; border:1px solid transparent; border-radius:10px; background:transparent; color:var(--ink); text-align:left; font:inherit; cursor:pointer }
+.category-pie-legend-button.long-pressed { background:var(--select-focus); transform:scale(.97); transition:transform .16s ease,background-color .16s ease }
 .category-pie-legend-button:hover { background:var(--bg) }
 .category-pie-legend-button:focus-visible { outline:2px solid var(--brand); outline-offset:2px }
 .category-pie-legend-button.selected { border-color:color-mix(in srgb,var(--brand) 38%,transparent); background:var(--select-focus); color:var(--brand) }
@@ -449,6 +454,8 @@ input.big { font-size:1.6rem; font-weight:600 }
 @media (prefers-reduced-motion:reduce) {
   .category-bar-fill, .daily-bar, .dropdown-menu { animation:none; transition:none }
   .dashboard-view-content { animation:none }
+  .history-backdrop, .history-dialog { animation:none }
+  .category-pie-legend-button.long-pressed { transition:none }
 }
 
 .overview-card { display:grid; gap:16px; padding:18px 16px }

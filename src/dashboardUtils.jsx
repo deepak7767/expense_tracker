@@ -91,7 +91,7 @@ const arcPath = (from, to, radius) => {
   return `M ${x1.toFixed(2)} ${y1.toFixed(2)} A ${radius} ${radius} 0 ${to - from > 180 ? 1 : 0} 1 ${x2.toFixed(2)} ${y2.toFixed(2)}`
 }
 
-export function CategoryDonut({ rows, total, centerLabel = 'Total spent', selectedId, hoverId, onSelect, onHover, categories }) {
+export function CategoryDonut({ rows, total, centerLabel = 'Total spent', selectedId, hoverId, heldId, onSelect, onHover, categories }) {
   const RADIUS = 74
   let cursor = 0
   const slices = rows.map((row) => {
@@ -114,10 +114,11 @@ export function CategoryDonut({ rows, total, centerLabel = 'Total spent', select
           const color = categoryColor(row.id, categories)
           const isSelected = selectedId === row.id
           const isActive = activeId === row.id
+          const isLongPressed = heldId === row.id
           const dimmed = (hasSelection || hoverId) && !isActive
           const pct = Math.round((row.total / total) * 100)
           const props = {
-            className: `donut-slice${isSelected ? ' selected' : ''}${isActive ? ' active' : ''}${dimmed ? ' dimmed' : ''}`,
+            className: `donut-slice${isSelected ? ' selected' : ''}${isActive ? ' active' : ''}${dimmed ? ' dimmed' : ''}${isLongPressed ? ' long-pressed' : ''}`,
             'data-category-id': row.id,
             stroke: color,
             role: 'button',

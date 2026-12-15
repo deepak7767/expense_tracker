@@ -150,7 +150,7 @@ export default function History({
   const hasFilters = activeFilters.length > 0 || search.trim() !== ''
 
   return (
-    <div className="backdrop" onClick={onClose}>
+    <div className="backdrop history-backdrop" onClick={onClose}>
       <section className={`history-dialog${panelOpen ? ' filtering' : ''}`} role="dialog" aria-modal="true" aria-labelledby="history-title" onClick={(event) => event.stopPropagation()}>
         <div className="hx-top">
           <div className="grab" aria-hidden="true" />
