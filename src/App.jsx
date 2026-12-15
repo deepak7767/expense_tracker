@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import Home from './Home.jsx'
 import { acceptMemberInvite, supabase, LOGIN_PAGE } from './db.js'
+import { applyColorGradient } from './theme.js'
 
 // Auth guard: no session -> back to your login page (index.html).
 export default function App() {
@@ -9,6 +10,11 @@ export default function App() {
   const [inviteNotice, setInviteNotice] = useState('')
 
   useEffect(() => {
+    applyColorGradient()
+    const colorScheme = window.matchMedia('(prefers-color-scheme: dark)')
+    const handleColorScheme = () => applyColorGradient()
+    colorScheme.addEventListener('change', handleColorScheme)
+
     let active = true
     const inviteToken = new URLSearchParams(location.search).get('invite')
     const getLoginUrl = () => {
@@ -42,7 +48,11 @@ export default function App() {
     const { data: sub } = supabase.auth.onAuthStateChange((evt, session) => {
       if (evt === 'SIGNED_OUT' || !session) location.replace(getLoginUrl())
     })
-    return () => { active = false; sub.subscription.unsubscribe() }
+    return () => {
+      active = false
+      sub.subscription.unsubscribe()
+      colorScheme.removeEventListener('change', handleColorScheme)
+    }
   }, [])
 
   if (!ready) return null

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { deleteAccount, updateMemberName } from './db.js'
+import { applyColorGradient, COLOR_GRADIENTS, getSavedGradientId } from './theme.js'
 
 export default function Settings({ user, memberName, onSignOut, onNameUpdated }) {
   const [name, setName] = useState(memberName)
@@ -9,10 +10,17 @@ export default function Settings({ user, memberName, onSignOut, onNameUpdated })
   const [deleteConfirmation, setDeleteConfirmation] = useState('')
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
+  const [colorGradient, setColorGradient] = useState(getSavedGradientId)
   const displayName = memberName || name || user.email?.split('@')[0] || 'Your account'
   const initials = displayName.split(/\s+/).map((part) => part[0]).slice(0, 2).join('').toUpperCase()
 
   useEffect(() => setName(memberName), [memberName])
+
+  function chooseColorGradient(id) {
+    setColorGradient(id)
+    localStorage.setItem('expense-tracker-color-gradient', id)
+    applyColorGradient(id)
+  }
 
   async function saveName(event) {
     event.preventDefault()
@@ -117,6 +125,50 @@ export default function Settings({ user, memberName, onSignOut, onNameUpdated })
           </button>
         </div>
       </form>
+
+      <section className="card settings-card settings-gradient-card">
+        <div className="settings-section-heading">
+          <span className="settings-section-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+              <circle cx="12" cy="12" r="8" />
+              <path d="M12 4a8 8 0 0 1 0 16Z" />
+            </svg>
+          </span>
+          <div>
+            <h3>Color gradient</h3>
+            <p>Choose the accent color used throughout the app.</p>
+          </div>
+        </div>
+        <div className="gradient-options" role="radiogroup" aria-label="Color gradient">
+          {COLOR_GRADIENTS.map((gradient) => {
+            const dark = window.matchMedia('(prefers-color-scheme: dark)').matches
+            const start = dark ? gradient.dark : gradient.light
+            const end = dark ? gradient.darkEnd : gradient.lightEnd
+            return (
+              <button
+                className={`gradient-option${colorGradient === gradient.id ? ' selected' : ''}`}
+                type="button"
+                role="radio"
+                aria-checked={colorGradient === gradient.id}
+                key={gradient.id}
+                onClick={() => chooseColorGradient(gradient.id)}
+              >
+                <span
+                  className="gradient-swatch"
+                  style={{ background: `linear-gradient(135deg, ${start}, ${end})` }}
+                  aria-hidden="true"
+                />
+                <span>{gradient.name}</span>
+                {colorGradient === gradient.id && (
+                  <svg className="gradient-check" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="m5 10 3 3 7-7" />
+                  </svg>
+                )}
+              </button>
+            )
+          })}
+        </div>
+      </section>
 
       <section className="card settings-card settings-signout-card">
         <div className="settings-section-heading">
