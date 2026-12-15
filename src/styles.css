@@ -434,8 +434,9 @@ input.big { font-size:1.6rem; font-weight:600 }
   .share-permissions { grid-template-columns:1fr }
 }
 @media (max-width:480px) {
-  .category-pie-layout { grid-template-columns:1fr; gap:12px }
-  .donut { width:220px }
+  .category-pie-layout { grid-template-columns:minmax(0,1fr) minmax(0,1.2fr); gap:8px }
+  .donut { width:100% }
+  .category-pie-legend { max-height:220px }
 }
 @media (prefers-reduced-motion:reduce) {
   .category-bar-fill, .daily-bar, .dropdown-menu { animation:none; transition:none }
