@@ -102,10 +102,6 @@ body { min-height:100vh; min-height:100dvh; margin:0; background:var(--bg); colo
 .sheet-head { display:flex; justify-content:space-between; align-items:center }
 .sheet-head h2 { margin:0; font-size:1.2rem }
 .x { border:0; background:none; color:var(--muted); font-size:1.8rem; line-height:1; cursor:pointer; min-width:44px; min-height:44px }
-.category-history-prompt { gap:12px }
-.category-history-prompt h2, .category-history-prompt p { margin:0 }
-.category-history-prompt p { color:var(--muted) }
-.category-history-actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px }
 .field { display:grid; gap:6px }
 .field > span { font-size:.85rem; color:var(--muted) }
 input { width:100%; min-height:48px; padding:10px 12px; border:1px solid var(--line); border-radius:12px; background:var(--bg); color:var(--ink); font:inherit }

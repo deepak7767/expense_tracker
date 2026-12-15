@@ -250,7 +250,7 @@ export default function TasksPanel({ user, members, reloadToken, onAdd }) {
                         </div>
                         {(mine || task.is_done) && confirmId !== task.id && (
                           <div className="task-actions">
-                            {mine && <button type="button" className="icon-action" aria-label={`Edit ${task.title}`} title="Edit task" disabled={busyId === task.id} onClick={() => setEditingTask(task)}>
+                            {mine && !task.is_done && <button type="button" className="icon-action" aria-label={`Edit ${task.title}`} title="Edit task" disabled={busyId === task.id} onClick={() => setEditingTask(task)}>
                               <Icon><path d="m15 5 4 4" /><path d="M4 20h4l11-11a2.8 2.8 0 0 0-4-4L4 16v4Z" /></Icon>
                             </button>}
                             {mine && !task.is_done && <button type="button" className="icon-action danger" aria-label={`Delete ${task.title}`} title="Delete task" disabled={busyId === task.id} onClick={() => setConfirmId(task.id)}>
