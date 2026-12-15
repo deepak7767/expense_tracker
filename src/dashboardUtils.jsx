@@ -104,7 +104,7 @@ export function CategoryDonut({ rows, total, centerLabel = 'Total spent', select
   const active = rows.find((row) => row.id === activeId)
   const hasSelection = Boolean(selectedId)
   const centerAmount = fmt(active ? active.total : total)
-  const centerSize = centerAmount.length > 11 ? '.85rem' : centerAmount.length > 8 ? '1rem' : '1.25rem'
+  const centerAmountSize = centerAmount.length > 11 ? ' compact' : centerAmount.length > 8 ? ' small' : ''
 
   return (
     <div className="donut">
@@ -142,13 +142,13 @@ export function CategoryDonut({ rows, total, centerLabel = 'Total spent', select
         {active ? (
           <>
             <span className="donut-center-label">{active.name}</span>
-            <strong style={{ fontSize: centerSize }}>{centerAmount}</strong>
+            <strong className={`donut-center-amount${centerAmountSize}`}>{centerAmount}</strong>
             <small>{Math.round((active.total / total) * 100)}% of spend</small>
           </>
         ) : (
           <>
             <span className="donut-center-label">{centerLabel}</span>
-            <strong style={{ fontSize: centerSize }}>{centerAmount}</strong>
+            <strong className={`donut-center-amount${centerAmountSize}`}>{centerAmount}</strong>
             <small>{rows.length} {rows.length === 1 ? 'category' : 'categories'}</small>
           </>
         )}
