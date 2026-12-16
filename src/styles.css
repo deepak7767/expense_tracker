@@ -297,9 +297,9 @@ input.big { font-size:1.6rem; font-weight:600 }
 .task-group-head.today { color:#d97706 }
 .task-group-count { font-variant-numeric:tabular-nums }
 .task-list { display:grid; gap:10px; margin:0; padding:0; list-style:none }
-.task-card { display:grid; gap:10px; padding:14px 12px; border:1px solid var(--line); border-radius:14px; background:var(--card); box-shadow:var(--card-shadow); transition:opacity .2s ease }
-.task-card.dragging { opacity:.55; border-style:dashed }
-.task-card.drag-over { border-color:var(--brand); background:var(--select-focus) }
+.task-card { display:grid; gap:10px; padding:14px 12px; border:1px solid var(--line); border-radius:14px; background:var(--card); box-shadow:var(--card-shadow); transition:transform 260ms cubic-bezier(.2,.8,.2,1), opacity .18s ease, box-shadow .18s ease, border-color .18s ease, background-color .18s ease }
+.task-card.dragging { position:relative; z-index:4; opacity:.96; border-color:var(--brand); box-shadow:0 12px 28px rgba(0,0,0,.2); transform:translate(var(--drag-x,0px),var(--drag-y,0px)) scale(1.025); transition:transform 0s, opacity .12s ease, box-shadow .16s ease; pointer-events:none }
+.task-card.drag-over { border-color:var(--brand); background:var(--select-focus); transition:background-color .12s ease, border-color .12s ease, box-shadow .12s ease }
 .task-card.drag-over.drag-before { box-shadow:inset 0 3px 0 var(--brand) }
 .task-card.drag-over.drag-after { box-shadow:inset 0 -3px 0 var(--brand) }
 .task-card.overdue { border-left:4px solid var(--danger) }
@@ -466,6 +466,8 @@ input.big { font-size:1.6rem; font-weight:600 }
   .dashboard-view-content { animation:none }
   .history-backdrop, .history-dialog { animation:none }
   .category-pie-legend-button.long-pressed { transition:none }
+  .task-card { transition:none }
+  .task-card.dragging { transform:translate(var(--drag-x,0px),var(--drag-y,0px)) }
 }
 
 .overview-card { display:grid; gap:16px; padding:18px 16px }

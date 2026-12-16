@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { deleteTask, getTaskCategories, getTasks, updateTask } from './db.js'
 import TaskSheet from './TaskSheet.jsx'
 
@@ -77,6 +77,9 @@ export default function TasksPanel({ user, members, reloadToken, onAdd }) {
   const [dragOverAfter, setDragOverAfter] = useState(false)
   const swipeOrigin = useRef(null)
   const dragGesture = useRef(null)
+  const taskSwipeArea = useRef(null)
+  const taskPositions = useRef(new Map())
+  const animateTaskOrder = useRef(false)
 
   useEffect(() => {
     let active = true
@@ -98,8 +101,40 @@ export default function TasksPanel({ user, members, reloadToken, onAdd }) {
   }, [reloadToken, user.id])
 
   useEffect(() => () => {
-    window.clearTimeout(dragGesture.current?.timer)
+    const gesture = dragGesture.current
+    window.clearTimeout(gesture?.timer)
+    gesture?.row?.style.removeProperty('--drag-x')
+    gesture?.row?.style.removeProperty('--drag-y')
   }, [])
+
+  useLayoutEffect(() => {
+    const rows = taskSwipeArea.current?.querySelectorAll('.task-card[data-task-id]')
+    if (!rows) return
+    const nextPositions = new Map()
+    const shouldAnimate = animateTaskOrder.current &&
+      !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    animateTaskOrder.current = false
+
+    rows.forEach((row) => {
+      const rect = row.getBoundingClientRect()
+      const taskId = row.dataset.taskId
+      const previous = taskPositions.current.get(taskId)
+      nextPositions.set(taskId, { left: rect.left, top: rect.top })
+      if (!shouldAnimate || !previous) return
+
+      const offsetX = previous.left - rect.left
+      const offsetY = previous.top - rect.top
+      if (Math.abs(offsetX) < 1 && Math.abs(offsetY) < 1) return
+      row.style.transition = 'none'
+      row.style.transform = `translate(${offsetX}px, ${offsetY}px)`
+      row.getBoundingClientRect()
+      window.requestAnimationFrame(() => {
+        row.style.removeProperty('transition')
+        row.style.removeProperty('transform')
+      })
+    })
+    taskPositions.current = nextPositions
+  }, [tasks])
 
   async function toggleTask(task) {
     setBusyId(task.id)
@@ -129,6 +164,11 @@ export default function TasksPanel({ user, members, reloadToken, onAdd }) {
     reordered.splice(targetIndex + (after ? 1 : 0), 0, task)
     setReorderingDate(task.due_on || '__no-deadline__')
     setError('')
+    const priorityById = new Map(reordered.map((item, index) => [item.id, index]))
+    animateTaskOrder.current = true
+    setTasks((current) => current.map((item) => priorityById.has(item.id)
+      ? { ...item, sort_order: priorityById.get(item.id) }
+      : item))
     try {
       const results = await Promise.allSettled(
         reordered.map((item, index) => updateTask(item.id, { sort_order: index }))
@@ -141,6 +181,7 @@ export default function TasksPanel({ user, members, reloadToken, onAdd }) {
     } catch (e) {
       setError(e.message || 'Could not reorder tasks')
       try {
+        animateTaskOrder.current = true
         setTasks(await getTasks())
       } catch (reloadError) {
         setError(`${e.message || 'Could not reorder tasks'}. Could not reload the task order: ${reloadError.message || 'unknown error'}`)
@@ -160,6 +201,7 @@ export default function TasksPanel({ user, members, reloadToken, onAdd }) {
       pointerId: event.pointerId,
       startX: event.clientX,
       startY: event.clientY,
+      row: event.currentTarget.closest('.task-card'),
       active: event.pointerType !== 'touch',
       timer: null,
     }
@@ -186,6 +228,8 @@ export default function TasksPanel({ user, members, reloadToken, onAdd }) {
       return
     }
 
+    gesture.row?.style.setProperty('--drag-x', `${event.clientX - gesture.startX}px`)
+    gesture.row?.style.setProperty('--drag-y', `${event.clientY - gesture.startY}px`)
     const row = document.elementFromPoint(event.clientX, event.clientY)?.closest('[data-task-id]')
     const target = tasks.find((task) => task.id === row?.dataset.taskId)
     const source = tasks.find((task) => task.id === gesture.taskId)
@@ -206,7 +250,10 @@ export default function TasksPanel({ user, members, reloadToken, onAdd }) {
     const gesture = dragGesture.current
     if (!gesture || gesture.pointerId !== event.pointerId) return
     window.clearTimeout(gesture.timer)
+    const draggedRect = gesture.row?.getBoundingClientRect()
     dragGesture.current = null
+    gesture.row?.style.removeProperty('--drag-x')
+    gesture.row?.style.removeProperty('--drag-y')
     setDraggingTaskId('')
     setDragOverTaskId('')
     setDragOverAfter(false)
@@ -219,6 +266,8 @@ export default function TasksPanel({ user, members, reloadToken, onAdd }) {
     const after = rect && targetRow.dataset.taskId === targetTask.id
       ? event.clientY >= rect.top + rect.height / 2
       : Boolean(gesture.after)
+    if (targetTask.id === gesture.taskId) return
+    if (draggedRect) taskPositions.current.set(gesture.taskId, { left: draggedRect.left, top: draggedRect.top })
     reorderTask(gesture.taskId, targetTask.id, after)
   }
 
@@ -227,6 +276,8 @@ export default function TasksPanel({ user, members, reloadToken, onAdd }) {
     if (!gesture || gesture.pointerId !== event.pointerId) return
     window.clearTimeout(gesture.timer)
     dragGesture.current = null
+    gesture.row?.style.removeProperty('--drag-x')
+    gesture.row?.style.removeProperty('--drag-y')
     setDraggingTaskId('')
     setDragOverTaskId('')
     setDragOverAfter(false)
@@ -315,6 +366,7 @@ export default function TasksPanel({ user, members, reloadToken, onAdd }) {
 
       <div
         className="task-swipe-area"
+        ref={taskSwipeArea}
         onPointerDown={startFilterSwipe}
         onPointerUp={finishFilterSwipe}
         onPointerCancel={() => { swipeOrigin.current = null }}
