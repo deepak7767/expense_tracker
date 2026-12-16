@@ -47,7 +47,8 @@
    80% of a category goal shows an in-app alert.
 12. Use the bottom Expenses and Tasks navigation to switch modules. The + button offers Add
    expense or Add task. Tasks can be personal or visible to all directly connected members,
-   have an optional deadline, time, and category, and can be reordered within a due date, edited or marked complete.
+   have an optional deadline, time, and category, and can be edited or marked complete.
+   Reorder tasks within a due date by long-pressing and dragging the left handle.
    Swipe across the task list to switch between To do, All and Completed. Add task categories as needed.
 13. Set monthly spending limits with Goals in the Spent this month section. Goals can cover all monthly expenses
    or a category, and can be personal or shared with directly connected members. Connected members

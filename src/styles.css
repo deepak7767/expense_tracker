@@ -298,13 +298,19 @@ input.big { font-size:1.6rem; font-weight:600 }
 .task-group-count { font-variant-numeric:tabular-nums }
 .task-list { display:grid; gap:10px; margin:0; padding:0; list-style:none }
 .task-card { display:grid; gap:10px; padding:14px 12px; border:1px solid var(--line); border-radius:14px; background:var(--card); box-shadow:var(--card-shadow); transition:opacity .2s ease }
+.task-card.dragging { opacity:.55; border-style:dashed }
+.task-card.drag-over { border-color:var(--brand); background:var(--select-focus) }
+.task-card.drag-over.drag-before { box-shadow:inset 0 3px 0 var(--brand) }
+.task-card.drag-over.drag-after { box-shadow:inset 0 -3px 0 var(--brand) }
 .task-card.overdue { border-left:4px solid var(--danger) }
 .task-card.today { border-left:4px solid #f59e0b }
 .task-main { display:flex; align-items:flex-start; gap:12px }
 .task-actions { display:flex; flex:none; align-items:center; gap:4px }
-.task-priority-controls { display:grid; gap:4px }
-.task-move { width:32px; height:32px }
-.task-move:disabled { opacity:.35; cursor:default }
+.task-drag-handle { display:grid; flex:none; width:24px; height:28px; place-items:center; margin:0 -8px 0 -4px; padding:0; border:0; border-radius:7px; background:transparent; color:var(--muted); cursor:grab; touch-action:none }
+.task-drag-handle svg { width:17px; height:17px }
+.task-drag-handle:active { cursor:grabbing }
+.task-drag-handle:disabled { opacity:.4; cursor:default }
+.task-drag-handle:focus-visible { outline:2px solid var(--brand); outline-offset:1px }
 .task-card.done { opacity:.7 }
 .task-card.done .task-copy > strong { color:var(--muted); text-decoration:line-through }
 .task-check { display:grid; flex:none; width:28px; height:28px; place-items:center; margin-top:0; padding:0; border:2px solid var(--muted); border-radius:50%; background:transparent; color:var(--brand-ink); cursor:pointer; transition:background-color .15s ease,border-color .15s ease,transform .15s ease }

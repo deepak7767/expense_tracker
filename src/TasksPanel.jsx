@@ -72,7 +72,11 @@ export default function TasksPanel({ user, members, reloadToken, onAdd }) {
   const [editingTask, setEditingTask] = useState(null)
   const [error, setError] = useState('')
   const [reorderingDate, setReorderingDate] = useState('')
+  const [draggingTaskId, setDraggingTaskId] = useState('')
+  const [dragOverTaskId, setDragOverTaskId] = useState('')
+  const [dragOverAfter, setDragOverAfter] = useState(false)
   const swipeOrigin = useRef(null)
+  const dragGesture = useRef(null)
 
   useEffect(() => {
     let active = true
@@ -93,6 +97,10 @@ export default function TasksPanel({ user, members, reloadToken, onAdd }) {
     return () => { active = false }
   }, [reloadToken, user.id])
 
+  useEffect(() => () => {
+    window.clearTimeout(dragGesture.current?.timer)
+  }, [])
+
   async function toggleTask(task) {
     setBusyId(task.id)
     setError('')
@@ -106,18 +114,20 @@ export default function TasksPanel({ user, members, reloadToken, onAdd }) {
     }
   }
 
-  async function moveTask(task, direction) {
-    if (!task.due_on || reorderingDate) return
+  async function reorderTask(taskId, targetTaskId, after) {
+    const task = tasks.find((item) => item.id === taskId)
+    if (!task || task.is_done || reorderingDate || taskId === targetTaskId) return
     const dateTasks = tasks
       .filter((item) => item.due_on === task.due_on && !item.is_done)
       .sort(compareTaskPriority)
-    const currentIndex = dateTasks.findIndex((item) => item.id === task.id)
-    const targetIndex = currentIndex + direction
-    if (currentIndex < 0 || targetIndex < 0 || targetIndex >= dateTasks.length) return
+    const target = dateTasks.find((item) => item.id === targetTaskId)
+    if (!target) return
 
-    const reordered = [...dateTasks]
-    ;[reordered[currentIndex], reordered[targetIndex]] = [reordered[targetIndex], reordered[currentIndex]]
-    setReorderingDate(task.due_on)
+    const reordered = dateTasks.filter((item) => item.id !== taskId)
+    const targetIndex = reordered.findIndex((item) => item.id === targetTaskId)
+    if (targetIndex < 0) return
+    reordered.splice(targetIndex + (after ? 1 : 0), 0, task)
+    setReorderingDate(task.due_on || '__no-deadline__')
     setError('')
     try {
       const results = await Promise.allSettled(
@@ -138,6 +148,88 @@ export default function TasksPanel({ user, members, reloadToken, onAdd }) {
     } finally {
       setReorderingDate('')
     }
+  }
+
+  function startTaskDrag(event, task) {
+    if (task.is_done || reorderingDate || event.button > 0) return
+    event.preventDefault()
+    event.currentTarget.setPointerCapture?.(event.pointerId)
+    window.clearTimeout(dragGesture.current?.timer)
+    const gesture = {
+      taskId: task.id,
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      active: event.pointerType !== 'touch',
+      timer: null,
+    }
+    dragGesture.current = gesture
+    if (gesture.active) {
+      setDraggingTaskId(task.id)
+      return
+    }
+    gesture.timer = window.setTimeout(() => {
+      if (dragGesture.current !== gesture) return
+      gesture.active = true
+      setDraggingTaskId(task.id)
+    }, 450)
+  }
+
+  function updateTaskDrag(event) {
+    const gesture = dragGesture.current
+    if (!gesture || gesture.pointerId !== event.pointerId) return
+    if (!gesture.active) {
+      if (Math.hypot(event.clientX - gesture.startX, event.clientY - gesture.startY) > 10) {
+        window.clearTimeout(gesture.timer)
+        dragGesture.current = null
+      }
+      return
+    }
+
+    const row = document.elementFromPoint(event.clientX, event.clientY)?.closest('[data-task-id]')
+    const target = tasks.find((task) => task.id === row?.dataset.taskId)
+    const source = tasks.find((task) => task.id === gesture.taskId)
+    if (target && source && !target.is_done && target.due_on === source.due_on) {
+      gesture.targetTaskId = target.id
+      const rect = row.getBoundingClientRect()
+      gesture.after = event.clientY >= rect.top + rect.height / 2
+      setDragOverTaskId(target.id)
+      setDragOverAfter(gesture.after)
+    } else {
+      gesture.targetTaskId = ''
+      setDragOverTaskId('')
+      setDragOverAfter(false)
+    }
+  }
+
+  function finishTaskDrag(event) {
+    const gesture = dragGesture.current
+    if (!gesture || gesture.pointerId !== event.pointerId) return
+    window.clearTimeout(gesture.timer)
+    dragGesture.current = null
+    setDraggingTaskId('')
+    setDragOverTaskId('')
+    setDragOverAfter(false)
+    if (!gesture.active || !gesture.targetTaskId) return
+
+    const targetRow = document.elementFromPoint(event.clientX, event.clientY)?.closest('[data-task-id]')
+    const targetTask = tasks.find((task) => task.id === gesture.targetTaskId)
+    if (!targetTask) return
+    const rect = targetRow?.getBoundingClientRect()
+    const after = rect && targetRow.dataset.taskId === targetTask.id
+      ? event.clientY >= rect.top + rect.height / 2
+      : Boolean(gesture.after)
+    reorderTask(gesture.taskId, targetTask.id, after)
+  }
+
+  function cancelTaskDrag(event) {
+    const gesture = dragGesture.current
+    if (!gesture || gesture.pointerId !== event.pointerId) return
+    window.clearTimeout(gesture.timer)
+    dragGesture.current = null
+    setDraggingTaskId('')
+    setDragOverTaskId('')
+    setDragOverAfter(false)
   }
 
   function startFilterSwipe(event) {
@@ -277,11 +369,37 @@ export default function TasksPanel({ user, members, reloadToken, onAdd }) {
                   const assignee = members.find((member) => member.id === task.assignee_id)
                   const dateTasks = task.due_on
                     ? tasks.filter((item) => item.due_on === task.due_on && !item.is_done).sort(compareTaskPriority)
-                    : []
+                    : tasks.filter((item) => !item.due_on && !item.is_done).sort(compareTaskPriority)
                   const dateTaskIndex = dateTasks.findIndex((item) => item.id === task.id)
                   return (
-                    <li className={`task-card ${bucket}${task.is_done ? ' done' : ''}`} key={task.id}>
+                    <li
+                      className={`task-card ${bucket}${task.is_done ? ' done' : ''}${draggingTaskId === task.id ? ' dragging' : ''}${dragOverTaskId === task.id && draggingTaskId !== task.id ? ` drag-over${dragOverAfter ? ' drag-after' : ' drag-before'}` : ''}`}
+                      key={task.id}
+                      data-task-id={task.id}
+                    >
                       <div className="task-main">
+                        {!task.is_done && (
+                          <button
+                            type="button"
+                            className="task-drag-handle"
+                            aria-label={`Drag ${task.title} to change its priority, or use the arrow keys`}
+                            title="Hold and drag to reorder"
+                            aria-keyshortcuts="ArrowUp ArrowDown"
+                            disabled={Boolean(reorderingDate)}
+                            onPointerDown={(event) => startTaskDrag(event, task)}
+                            onPointerMove={updateTaskDrag}
+                            onPointerUp={finishTaskDrag}
+                            onPointerCancel={cancelTaskDrag}
+                            onKeyDown={(event) => {
+                              if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return
+                              event.preventDefault()
+                              const nextTask = dateTasks[dateTaskIndex + (event.key === 'ArrowUp' ? -1 : 1)]
+                              if (nextTask) reorderTask(task.id, nextTask.id, event.key === 'ArrowDown')
+                            }}
+                          >
+                            <Icon><circle cx="8" cy="6" r="1" fill="currentColor" /><circle cx="16" cy="6" r="1" fill="currentColor" /><circle cx="8" cy="12" r="1" fill="currentColor" /><circle cx="16" cy="12" r="1" fill="currentColor" /><circle cx="8" cy="18" r="1" fill="currentColor" /><circle cx="16" cy="18" r="1" fill="currentColor" /></Icon>
+                          </button>
+                        )}
                         <button
                           type="button"
                           className="task-check"
@@ -325,32 +443,8 @@ export default function TasksPanel({ user, members, reloadToken, onAdd }) {
                             </span>
                           )}
                         </div>
-                        {confirmId !== task.id && ((task.due_on && !task.is_done) || mine || task.is_done) && (
+                        {confirmId !== task.id && (mine || task.is_done) && (
                           <div className="task-actions">
-                            {task.due_on && !task.is_done && (
-                              <div className="task-priority-controls" aria-label={`Priority for ${formatDate(task.due_on)}`}>
-                                <button
-                                  type="button"
-                                  className="icon-action task-move"
-                                  aria-label={`Move ${task.title} up in priority`}
-                                  title="Move up"
-                                  disabled={busyId === task.id || reorderingDate === task.due_on || dateTaskIndex <= 0}
-                                  onClick={() => moveTask(task, -1)}
-                                >
-                                  <Icon><path d="m6 14 6-6 6 6" /></Icon>
-                                </button>
-                                <button
-                                  type="button"
-                                  className="icon-action task-move"
-                                  aria-label={`Move ${task.title} down in priority`}
-                                  title="Move down"
-                                  disabled={busyId === task.id || reorderingDate === task.due_on || dateTaskIndex === dateTasks.length - 1}
-                                  onClick={() => moveTask(task, 1)}
-                                >
-                                  <Icon><path d="m6 10 6 6 6-6" /></Icon>
-                                </button>
-                              </div>
-                            )}
                             {mine && !task.is_done && <button type="button" className="icon-action" aria-label={`Edit ${task.title}`} title="Edit task" disabled={busyId === task.id} onClick={() => setEditingTask(task)}>
                               <Icon><path d="m15 5 4 4" /><path d="M4 20h4l11-11a2.8 2.8 0 0 0-4-4L4 16v4Z" /></Icon>
                             </button>}
