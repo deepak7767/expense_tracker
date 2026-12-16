@@ -201,6 +201,8 @@ export async function addTask(task) {
 export async function getTasks() {
   const { data, error } = await supabase.from('tasks').select('*')
     .order('due_on', { ascending: true, nullsFirst: false })
+    .order('sort_order', { ascending: true })
+    .order('due_time', { ascending: true, nullsFirst: false })
     .order('created_at', { ascending: false })
   if (error) throw error
   return data

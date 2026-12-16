@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { deleteTask, getTaskCategories, getTasks, updateTask } from './db.js'
 import TaskSheet from './TaskSheet.jsx'
 
@@ -39,6 +39,12 @@ const bucketOf = (task) => {
   return 'later'
 }
 
+const compareTaskPriority = (a, b) =>
+  Number(a.sort_order ?? 0) - Number(b.sort_order ?? 0) ||
+  String(a.due_time || '').localeCompare(String(b.due_time || '')) ||
+  String(b.created_at || '').localeCompare(String(a.created_at || '')) ||
+  String(a.id).localeCompare(String(b.id))
+
 const dueText = (task) => {
   if (!task.due_on) return 'No deadline'
   const days = daysFromToday(task.due_on)
@@ -65,6 +71,8 @@ export default function TasksPanel({ user, members, reloadToken, onAdd }) {
   const [confirmId, setConfirmId] = useState('')
   const [editingTask, setEditingTask] = useState(null)
   const [error, setError] = useState('')
+  const [reorderingDate, setReorderingDate] = useState('')
+  const swipeOrigin = useRef(null)
 
   useEffect(() => {
     let active = true
@@ -98,6 +106,59 @@ export default function TasksPanel({ user, members, reloadToken, onAdd }) {
     }
   }
 
+  async function moveTask(task, direction) {
+    if (!task.due_on || reorderingDate) return
+    const dateTasks = tasks
+      .filter((item) => item.due_on === task.due_on && !item.is_done)
+      .sort(compareTaskPriority)
+    const currentIndex = dateTasks.findIndex((item) => item.id === task.id)
+    const targetIndex = currentIndex + direction
+    if (currentIndex < 0 || targetIndex < 0 || targetIndex >= dateTasks.length) return
+
+    const reordered = [...dateTasks]
+    ;[reordered[currentIndex], reordered[targetIndex]] = [reordered[targetIndex], reordered[currentIndex]]
+    setReorderingDate(task.due_on)
+    setError('')
+    try {
+      const results = await Promise.allSettled(
+        reordered.map((item, index) => updateTask(item.id, { sort_order: index }))
+      )
+      const failure = results.find((result) => result.status === 'rejected')
+      if (failure) throw failure.reason
+      const updatedTasks = results.map((result) => result.value)
+      const updatedById = new Map(updatedTasks.map((item) => [item.id, item]))
+      setTasks((current) => current.map((item) => updatedById.get(item.id) ?? item))
+    } catch (e) {
+      setError(e.message || 'Could not reorder tasks')
+      try {
+        setTasks(await getTasks())
+      } catch (reloadError) {
+        setError(`${e.message || 'Could not reorder tasks'}. Could not reload the task order: ${reloadError.message || 'unknown error'}`)
+      }
+    } finally {
+      setReorderingDate('')
+    }
+  }
+
+  function startFilterSwipe(event) {
+    if (event.pointerType !== 'touch' || event.target.closest('button, input, select, a, [role="button"]')) return
+    swipeOrigin.current = { x: event.clientX, y: event.clientY }
+  }
+
+  function finishFilterSwipe(event) {
+    const origin = swipeOrigin.current
+    swipeOrigin.current = null
+    if (!origin || event.pointerType !== 'touch') return
+    const deltaX = event.clientX - origin.x
+    const deltaY = event.clientY - origin.y
+    if (Math.abs(deltaX) < 55 || Math.abs(deltaX) <= Math.abs(deltaY)) return
+
+    const filters = ['open', 'all', 'done']
+    const index = filters.indexOf(filter)
+    const nextIndex = Math.max(0, Math.min(filters.length - 1, index + (deltaX < 0 ? 1 : -1)))
+    setFilter(filters[nextIndex])
+  }
+
   async function removeTask(task) {
     setBusyId(task.id)
     setError('')
@@ -120,7 +181,13 @@ export default function TasksPanel({ user, members, reloadToken, onAdd }) {
 
   const visibleTasks = tasks.filter((task) => filter === 'all' || (filter === 'open' ? !task.is_done : task.is_done))
   const groups = BUCKETS
-    .map(([key, label]) => ({ key, label, items: visibleTasks.filter((task) => bucketOf(task) === key) }))
+    .map(([key, label]) => ({
+      key,
+      label,
+      items: visibleTasks
+        .filter((task) => bucketOf(task) === key)
+        .sort((a, b) => String(a.due_on || '9999-12-31').localeCompare(String(b.due_on || '9999-12-31')) || compareTaskPriority(a, b)),
+    }))
     .filter((group) => group.items.length > 0)
 
   const summaryParts = [
@@ -154,54 +221,64 @@ export default function TasksPanel({ user, members, reloadToken, onAdd }) {
         </section>
       )}
 
-      <div className="task-filters" role="group" aria-label="Filter tasks">
-        {[
-          ['open', 'To do', openTasks.length],
-          ['all', 'All', tasks.length],
-          ['done', 'Completed', doneCount],
-        ].map(([value, label, count]) => (
-          <button type="button" key={value} className={`task-filter${filter === value ? ' selected' : ''}`} aria-pressed={filter === value} onClick={() => setFilter(value)}>
-            {label}<span className="task-filter-count">{count}</span>
-          </button>
-        ))}
-      </div>
+      <div
+        className="task-swipe-area"
+        onPointerDown={startFilterSwipe}
+        onPointerUp={finishFilterSwipe}
+        onPointerCancel={() => { swipeOrigin.current = null }}
+      >
+        <div className="task-filters" role="group" aria-label="Filter tasks">
+          {[
+            ['open', 'To do', openTasks.length],
+            ['all', 'All', tasks.length],
+            ['done', 'Completed', doneCount],
+          ].map(([value, label, count]) => (
+            <button type="button" key={value} className={`task-filter${filter === value ? ' selected' : ''}`} aria-pressed={filter === value} onClick={() => setFilter(value)}>
+              {label}<span className="task-filter-count">{count}</span>
+            </button>
+          ))}
+        </div>
 
-      {filter === 'done' && (
-        <p className="task-retention-note">
-          Completed tasks are automatically deleted 30 days after completion.
-        </p>
-      )}
-
-      {error && <p className="error" role="alert">{error}</p>}
-      {loading ? (
-        <>
-          <div className="skeleton show sk-lg" aria-label="Loading tasks" />
-          <div className="skeleton show sk-sm" aria-hidden="true" />
-          <div className="skeleton show sk-sm" aria-hidden="true" />
-        </>
-      ) : visibleTasks.length === 0 ? (
-        <section className="card empty-state task-empty">
-          <Icon><circle cx="12" cy="12" r="9" /><path d="m8 12.5 2.8 2.8L16.2 9.5" /></Icon>
-          <p className="muted">
-            {filter === 'done' ? 'No completed tasks yet.' : filter === 'open' && tasks.length > 0 ? 'You’re all caught up.' : 'No tasks yet.'}
+        {filter === 'done' && (
+          <p className="task-retention-note">
+            Completed tasks are automatically deleted 30 days after completion.
           </p>
-          {filter === 'open' && onAdd && <button type="button" className="mini" onClick={onAdd}>Add a task</button>}
-        </section>
-      ) : (
-        <div className="task-groups">
-          {groups.map((group) => (
-            <section className="task-group" key={group.key} aria-label={group.label}>
-              <h3 className={`task-group-head ${group.key}`}>
-                <span>{group.label}</span>
-                <span className="task-group-count">{group.items.length}</span>
-              </h3>
-              <ul className="task-list">
-                {group.items.map((task) => {
+        )}
+
+        {error && <p className="error" role="alert">{error}</p>}
+        {loading ? (
+          <>
+            <div className="skeleton show sk-lg" aria-label="Loading tasks" />
+            <div className="skeleton show sk-sm" aria-hidden="true" />
+            <div className="skeleton show sk-sm" aria-hidden="true" />
+          </>
+        ) : visibleTasks.length === 0 ? (
+          <section className="card empty-state task-empty">
+            <Icon><circle cx="12" cy="12" r="9" /><path d="m8 12.5 2.8 2.8L16.2 9.5" /></Icon>
+            <p className="muted">
+              {filter === 'done' ? 'No completed tasks yet.' : filter === 'open' && tasks.length > 0 ? 'You’re all caught up.' : 'No tasks yet.'}
+            </p>
+            {filter === 'open' && onAdd && <button type="button" className="mini" onClick={onAdd}>Add a task</button>}
+          </section>
+        ) : (
+          <div className="task-groups">
+            {groups.map((group) => (
+              <section className="task-group" key={group.key} aria-label={group.label}>
+                <h3 className={`task-group-head ${group.key}`}>
+                  <span>{group.label}</span>
+                  <span className="task-group-count">{group.items.length}</span>
+                </h3>
+                <ul className="task-list">
+                  {group.items.map((task) => {
                   const bucket = bucketOf(task)
                   const creator = members.find((member) => member.id === task.created_by)
                   const categoryName = categories.find((category) => category.id === task.category_id)?.name ?? 'Other'
                   const mine = task.created_by === user.id
                   const assignee = members.find((member) => member.id === task.assignee_id)
+                  const dateTasks = task.due_on
+                    ? tasks.filter((item) => item.due_on === task.due_on && !item.is_done).sort(compareTaskPriority)
+                    : []
+                  const dateTaskIndex = dateTasks.findIndex((item) => item.id === task.id)
                   return (
                     <li className={`task-card ${bucket}${task.is_done ? ' done' : ''}`} key={task.id}>
                       <div className="task-main">
@@ -248,8 +325,32 @@ export default function TasksPanel({ user, members, reloadToken, onAdd }) {
                             </span>
                           )}
                         </div>
-                        {(mine || task.is_done) && confirmId !== task.id && (
+                        {confirmId !== task.id && ((task.due_on && !task.is_done) || mine || task.is_done) && (
                           <div className="task-actions">
+                            {task.due_on && !task.is_done && (
+                              <div className="task-priority-controls" aria-label={`Priority for ${formatDate(task.due_on)}`}>
+                                <button
+                                  type="button"
+                                  className="icon-action task-move"
+                                  aria-label={`Move ${task.title} up in priority`}
+                                  title="Move up"
+                                  disabled={busyId === task.id || reorderingDate === task.due_on || dateTaskIndex <= 0}
+                                  onClick={() => moveTask(task, -1)}
+                                >
+                                  <Icon><path d="m6 14 6-6 6 6" /></Icon>
+                                </button>
+                                <button
+                                  type="button"
+                                  className="icon-action task-move"
+                                  aria-label={`Move ${task.title} down in priority`}
+                                  title="Move down"
+                                  disabled={busyId === task.id || reorderingDate === task.due_on || dateTaskIndex === dateTasks.length - 1}
+                                  onClick={() => moveTask(task, 1)}
+                                >
+                                  <Icon><path d="m6 10 6 6 6-6" /></Icon>
+                                </button>
+                              </div>
+                            )}
                             {mine && !task.is_done && <button type="button" className="icon-action" aria-label={`Edit ${task.title}`} title="Edit task" disabled={busyId === task.id} onClick={() => setEditingTask(task)}>
                               <Icon><path d="m15 5 4 4" /><path d="M4 20h4l11-11a2.8 2.8 0 0 0-4-4L4 16v4Z" /></Icon>
                             </button>}
@@ -276,6 +377,7 @@ export default function TasksPanel({ user, members, reloadToken, onAdd }) {
           ))}
         </div>
       )}
+      </div>
       {editingTask && (
         <TaskSheet
           task={editingTask}

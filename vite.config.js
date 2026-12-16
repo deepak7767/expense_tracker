@@ -14,8 +14,8 @@ export default defineConfig({
       includeAssets: ['icons/icon.svg'],
       manifest: {
         id: './',
-        name: 'Spendly',
-        short_name: 'Spendly',
+        name: 'Habits',
+        short_name: 'Habits',
         description: 'Track and share household expenses',
         theme_color: '#0f766e',
         background_color: '#f1f5f4',

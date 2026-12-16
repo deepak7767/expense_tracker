@@ -66,6 +66,7 @@ export default function Home({ user, inviteNotice, onSignOut }) {
   const [historyOpen, setHistoryOpen] = useState(false)
   const [historyDate, setHistoryDate] = useState('')
   const [historyCategoryId, setHistoryCategoryId] = useState('')
+  const [historyPaidById, setHistoryPaidById] = useState('')
   const [goalsOpen, setGoalsOpen] = useState(false)
   const [showCategoryGoals, setShowCategoryGoals] = useState(false)
   const [showMonthlyGoals, setShowMonthlyGoals] = useState(false)
@@ -93,6 +94,7 @@ export default function Home({ user, inviteNotice, onSignOut }) {
   const [categoryFilter, setCategoryFilter] = useState('')
   const [hoverCategory, setHoverCategory] = useState('')
   const [paidByFilter, setPaidByFilter] = useState([])
+  const [heldPaidById, setHeldPaidById] = useState('')
   const [period, setPeriod] = useState('month')
   const [customStart, setCustomStart] = useState('')
   const [customEnd, setCustomEnd] = useState('')
@@ -100,6 +102,10 @@ export default function Home({ user, inviteNotice, onSignOut }) {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const refreshVersion = useRef(0)
+  const paidByHoldTimer = useRef(null)
+  const paidByHoldOrigin = useRef(null)
+  const pendingHistoryPaidById = useRef('')
+  const paidByLongPressTriggered = useRef(false)
 
   const today = todayISO()
   const startDate = periodStart(period, today, customStart)
@@ -127,6 +133,7 @@ export default function Home({ user, inviteNotice, onSignOut }) {
     }
   }, [fetchStartDate, today, user.id])
   useEffect(() => { refresh() }, [refresh])
+  useEffect(() => () => window.clearTimeout(paidByHoldTimer.current), [])
 
   const name = (list, id) => list.find((x) => x.id === id)?.name ?? '—'
   const filteredExpenses = expenses.filter((expense) =>
@@ -268,9 +275,10 @@ export default function Home({ user, inviteNotice, onSignOut }) {
   const trendMax = Math.max(0, ...trendMonths.map((month) => month.total))
   const showTrend = trendMonths.filter((month) => month.total > 0).length >= 2
   const heroGoal = period === 'month' ? monthlyGoals[0] : null
-  async function showHistory(date = '', categoryId = '') {
+  async function showHistory(date = '', categoryId = '', paidById = '') {
     setHistoryDate(date)
     setHistoryCategoryId(categoryId)
+    setHistoryPaidById(paidById)
     setHistoryOpen(true)
     setHistoryLoading(true)
     setHistoryError('')
@@ -471,6 +479,10 @@ export default function Home({ user, inviteNotice, onSignOut }) {
   }
 
   function togglePaidByFilter(memberId) {
+    if (paidByLongPressTriggered.current) {
+      paidByLongPressTriggered.current = false
+      return
+    }
     setPaidByFilter((current) =>
       current.includes(memberId)
         ? current.filter((id) => id !== memberId)
@@ -478,11 +490,53 @@ export default function Home({ user, inviteNotice, onSignOut }) {
     )
   }
 
+  function startPaidByHold(event) {
+    if (event.pointerType !== 'touch') return
+    const memberId = event.target.closest('[data-paid-by-id]')?.dataset.paidById
+    if (!memberId) return
+    window.clearTimeout(paidByHoldTimer.current)
+    paidByLongPressTriggered.current = false
+    pendingHistoryPaidById.current = ''
+    setHeldPaidById('')
+    paidByHoldOrigin.current = { x: event.clientX, y: event.clientY }
+    paidByHoldTimer.current = window.setTimeout(() => {
+      paidByLongPressTriggered.current = true
+      pendingHistoryPaidById.current = memberId
+      setHeldPaidById(memberId)
+    }, 550)
+  }
+
+  function cancelPaidByHold() {
+    window.clearTimeout(paidByHoldTimer.current)
+    paidByHoldOrigin.current = null
+    pendingHistoryPaidById.current = ''
+    paidByLongPressTriggered.current = false
+    setHeldPaidById('')
+  }
+
+  function finishPaidByHold() {
+    window.clearTimeout(paidByHoldTimer.current)
+    paidByHoldOrigin.current = null
+    const memberId = pendingHistoryPaidById.current
+    pendingHistoryPaidById.current = ''
+    if (!memberId) return
+    window.setTimeout(() => showHistory('', '', memberId), 0)
+    window.setTimeout(() => {
+      setHeldPaidById('')
+      paidByLongPressTriggered.current = false
+    }, 400)
+  }
+
+  function movePaidByHold(event) {
+    const origin = paidByHoldOrigin.current
+    if (origin && Math.hypot(event.clientX - origin.x, event.clientY - origin.y) > 10) cancelPaidByHold()
+  }
+
   return (
     <div className="app">
       <header className="topbar">
         <div className="topbar-title">
-          <span className="eyebrow">Spendly</span>
+          <span className="eyebrow">Habits</span>
           <h1>Hi, {firstName}</h1>
         </div>
         <div className="top-actions">
@@ -633,7 +687,14 @@ export default function Home({ user, inviteNotice, onSignOut }) {
           </section>
 
           {paidRows.length > 0 && lookups.members.length > 1 && (
-            <section className="card dashboard-card">
+            <section
+              className="card dashboard-card person-spending"
+              onPointerDown={startPaidByHold}
+              onPointerMove={movePaidByHold}
+              onPointerUp={finishPaidByHold}
+              onPointerCancel={cancelPaidByHold}
+              onContextMenu={(event) => event.preventDefault()}
+            >
               <div className="dashboard-card-heading">
                 <h2>Who paid</h2>
               </div>
@@ -642,7 +703,8 @@ export default function Home({ user, inviteNotice, onSignOut }) {
                   <button
                     type="button"
                     key={row.id}
-                    className={`split-bar-segment${paidByFilter.includes(row.id) ? ' selected' : ''}`}
+                    className={`split-bar-segment${paidByFilter.includes(row.id) ? ' selected' : ''}${heldPaidById === row.id ? ' long-pressed' : ''}`}
+                    data-paid-by-id={row.id}
                     style={{ flex: `${row.total} 1 0`, backgroundColor: SHADES[index % SHADES.length] }}
                     onClick={() => togglePaidByFilter(row.id)}
                     aria-label={`Filter by ${row.name}, ${fmt(row.total)}`}
@@ -656,7 +718,8 @@ export default function Home({ user, inviteNotice, onSignOut }) {
                   <li key={row.id}>
                     <button
                       type="button"
-                      className={`split-legend-button${paidByFilter.includes(row.id) ? ' selected' : ''}`}
+                      className={`split-legend-button${paidByFilter.includes(row.id) ? ' selected' : ''}${heldPaidById === row.id ? ' long-pressed' : ''}`}
+                      data-paid-by-id={row.id}
                       onClick={() => togglePaidByFilter(row.id)}
                       aria-pressed={paidByFilter.includes(row.id)}
                     >
@@ -777,7 +840,7 @@ export default function Home({ user, inviteNotice, onSignOut }) {
       {goalsOpen && <GoalsSheet user={user} lookups={lookups} onClose={() => { setGoalsOpen(false); refresh() }} />}
       {historyOpen && (
         <History
-          key={`${historyDate || 'all'}-${historyCategoryId || 'all'}`}
+          key={`${historyDate || 'all'}-${historyCategoryId || 'all'}-${historyPaidById || 'all'}`}
           history={history}
           loading={historyLoading}
           error={historyError}
@@ -787,6 +850,7 @@ export default function Home({ user, inviteNotice, onSignOut }) {
           today={today}
           initialDate={historyDate}
           initialCategoryId={historyCategoryId}
+          initialPaidById={historyPaidById}
           onClose={() => setHistoryOpen(false)}
           onEdit={setEditingExpense}
           onDelete={removeExpense}

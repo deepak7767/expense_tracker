@@ -1,7 +1,21 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" fill="#0f766e"/>
-  <rect x="128" y="106" width="246" height="112" rx="26" fill="#99f6e4"/>
-  <path d="M108 152h276a34 34 0 0 1 34 34v190a34 34 0 0 1-34 34H128a34 34 0 0 1-34-34V186a34 34 0 0 1 14-34Z" fill="#f0fdfa"/>
-  <path d="M270 218h148v112H270a22 22 0 0 1-22-22v-68a22 22 0 0 1 22-22Z" fill="#14b8a6"/>
-  <circle cx="330" cy="274" r="13" fill="#f0fdfa"/>
+  <rect width="512" height="512" rx="108" fill="#0f766e"/>
+  <rect x="90" y="94" width="332" height="324" rx="48" fill="#f0fdfa"/>
+  <path d="M138 94h236a48 48 0 0 1 48 48v30H90v-30a48 48 0 0 1 48-48Z" fill="#99f6e4"/>
+  <path d="M170 94v58M342 94v58" fill="none" stroke="#0f766e" stroke-linecap="round" stroke-width="20"/>
+  <g fill="#0f766e">
+    <circle cx="158" cy="236" r="26"/>
+    <circle cx="158" cy="310" r="26"/>
+    <circle cx="158" cy="384" r="26"/>
+  </g>
+  <g fill="none" stroke="#f0fdfa" stroke-linecap="round" stroke-linejoin="round" stroke-width="10">
+    <path d="m146 236 9 9 17-19"/>
+    <path d="m146 310 9 9 17-19"/>
+    <path d="m146 384 9 9 17-19"/>
+  </g>
+  <g fill="#5eead4">
+    <rect x="214" y="222" width="154" height="28" rx="14"/>
+    <rect x="214" y="296" width="154" height="28" rx="14"/>
+    <rect x="214" y="370" width="154" height="28" rx="14"/>
+  </g>
 </svg>

@@ -130,6 +130,7 @@ create table if not exists tasks (
   description text,
   category_id uuid not null references task_categories(id),
   due_on date,
+  sort_order integer not null default 0,
   visibility text not null default 'personal' check (visibility in ('personal', 'shared')),
   is_done boolean not null default false,
   created_by uuid not null default auth.uid() references members(id) on delete cascade,
@@ -138,6 +139,7 @@ create table if not exists tasks (
 alter table tasks add column if not exists due_time time;
 alter table tasks add column if not exists assignee_id uuid references members(id) on delete set null;
 alter table tasks add column if not exists completed_at timestamptz;
+alter table tasks add column if not exists sort_order integer not null default 0;
 create index if not exists tasks_due_on_idx on tasks (due_on asc);
 create index if not exists tasks_created_by_idx on tasks (created_by);
 create index if not exists tasks_assignee_id_idx on tasks (assignee_id);

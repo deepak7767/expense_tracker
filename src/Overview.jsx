@@ -46,6 +46,7 @@ export default function Overview({
   const pendingHistoryCategoryId = useRef('')
   const longPressTriggered = useRef(false)
   const [heldCategoryId, setHeldCategoryId] = useState('')
+  const [dateFilterOpen, setDateFilterOpen] = useState(false)
 
   useEffect(() => () => {
     window.clearTimeout(categoryHoldTimer.current)
@@ -135,10 +136,24 @@ export default function Overview({
             </svg>
             <span>History</span>
           </button>
+          <button
+            type="button"
+            className={`history-btn date-filter-toggle${dateFilterOpen ? ' selected' : ''}`}
+            onClick={() => setDateFilterOpen((open) => !open)}
+            aria-label="Filter dates"
+            aria-expanded={dateFilterOpen}
+            aria-controls="expense-date-filter"
+            title="Filter dates"
+          >
+            <svg className="action-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M4 5h16l-6.5 7.5v5L10.5 19v-6.5L4 5Z" />
+            </svg>
+            <span>Filter</span>
+          </button>
         </div>
       </div>
 
-      <div className="dashboard-filters" aria-label="Filter dashboard expenses">
+      {dateFilterOpen && <div id="expense-date-filter" className="dashboard-filters" aria-label="Filter dashboard expenses">
         <div className="field date-range-filter">
           <div className="date-range-buttons" role="group" aria-label="Date range">
             <button
@@ -190,7 +205,7 @@ export default function Overview({
             </label>
           </div>
         )}
-      </div>
+      </div>}
 
       <div className="overview-section-head">
         <h3>{showCategoryGoals ? 'Goal progress' : 'By category'}</h3>

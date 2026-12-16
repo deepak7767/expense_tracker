@@ -44,6 +44,7 @@ export default function History({
   today,
   initialDate,
   initialCategoryId = '',
+  initialPaidById = '',
   onClose,
   onEdit,
   onDelete,
@@ -53,6 +54,7 @@ export default function History({
   const [maximumAmount, setMaximumAmount] = useState('')
   const [bankId, setBankId] = useState('')
   const [categoryId, setCategoryId] = useState(initialCategoryId)
+  const [paidById, setPaidById] = useState(initialPaidById)
   const [dateFrom, setDateFrom] = useState(initialDate)
   const [dateTo, setDateTo] = useState(initialDate)
   const [panelOpen, setPanelOpen] = useState(false)
@@ -71,11 +73,12 @@ export default function History({
           (max === null || amount <= max) &&
           (!bankId || expense.bank_id === bankId) &&
           (!categoryId || expense.category_id === categoryId) &&
+          (!paidById || expense.paid_by === paidById) &&
           (!dateFrom || expense.spent_on >= dateFrom) &&
           (!dateTo || expense.spent_on <= dateTo)
       })
       .sort((a, b) => b.spent_on.localeCompare(a.spent_on) || String(b.created_at || '').localeCompare(String(a.created_at || '')))
-  }, [history, search, minimumAmount, maximumAmount, bankId, categoryId, dateFrom, dateTo])
+  }, [history, search, minimumAmount, maximumAmount, bankId, categoryId, paidById, dateFrom, dateTo])
 
   const historyGroups = useMemo(() => {
     const groups = []
@@ -122,6 +125,7 @@ export default function History({
     setSearch('')
     setBankId('')
     setCategoryId('')
+    setPaidById('')
     clearAmounts()
     clearDates()
   }
@@ -143,6 +147,7 @@ export default function History({
   // Filters other than the search box, shown as removable chips while the panel is closed.
   const activeFilters = [
     categoryId && { key: 'category', label: name(lookups.categories, categoryId), color: categoryColor(categoryId, lookups.categories), clear: () => setCategoryId('') },
+    paidById && { key: 'paid-by', label: `Paid by ${name(lookups.members, paidById)}`, clear: () => setPaidById('') },
     bankId && { key: 'bank', label: name(lookups.banks, bankId), clear: () => setBankId('') },
     amountText && { key: 'amount', label: amountText, clear: clearAmounts },
     dateText && { key: 'date', label: dateText, clear: clearDates },
@@ -221,6 +226,18 @@ export default function History({
                     <button key={bank.id} type="button" className={`hx-chip${bankId === bank.id ? ' on' : ''}`} aria-pressed={bankId === bank.id}
                       onClick={() => setBankId(bankId === bank.id ? '' : bank.id)}>
                       {bank.name}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="hx-group-block">
+                <span className="hx-label">Paid by</span>
+                <div className="hx-chips scroll">
+                  <button type="button" className={`hx-chip${paidById === '' ? ' on' : ''}`} aria-pressed={paidById === ''} onClick={() => setPaidById('')}>All</button>
+                  {lookups.members.map((member) => (
+                    <button key={member.id} type="button" className={`hx-chip${paidById === member.id ? ' on' : ''}`} aria-pressed={paidById === member.id} onClick={() => setPaidById(paidById === member.id ? '' : member.id)}>
+                      {member.name}
                     </button>
                   ))}
                 </div>

@@ -1,6 +1,6 @@
-# Shared Expenses
+# Habits
 
-- `index.html`      your login page (unchanged)
+- `index.html`      your login page
 - `dashboard.html`  React app: expense dashboards, shared tasks, goals and transaction history
 - `supabase-schema.sql`  database setup (run once in Supabase)
 
@@ -12,7 +12,8 @@
 1. Run the schema: Dashboard > SQL Editor > New query > paste `supabase-schema.sql` > Run.
    Creates categories, banks, members, expenses, goals, task categories and tasks, invite connections,
    the sign-up trigger, access rules and starter data.
-   For an existing project, also apply `alter table public.tasks add column if not exists due_time time;`.
+   For an existing project, also apply `alter table public.tasks add column if not exists due_time time;`
+   and `alter table public.tasks add column if not exists sort_order integer not null default 0;`.
 2. Check it worked: Table Editor shows categories, banks, members, expenses, goals, task_categories,
    tasks, member_connections and member_invites tables. `members` has a row per existing user.
 3. Authentication > URL Configuration:
@@ -46,7 +47,8 @@
    80% of a category goal shows an in-app alert.
 12. Use the bottom Expenses and Tasks navigation to switch modules. The + button offers Add
    expense or Add task. Tasks can be personal or visible to all directly connected members,
-   have an optional deadline, time, and category, and can be edited or marked complete. Add task categories as needed.
+   have an optional deadline, time, and category, and can be reordered within a due date, edited or marked complete.
+   Swipe across the task list to switch between To do, All and Completed. Add task categories as needed.
 13. Set monthly spending limits with Goals in the Spent this month section. Goals can cover all monthly expenses
    or a category, and can be personal or shared with directly connected members. Connected members
    can edit shared goals; only the owner can edit personal goals or delete goals.
