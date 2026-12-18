@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { addLookup, addTask, getTaskCategories, updateTask } from './db.js'
+import './TaskSheet.css'
 
 const isoDate = (date) => new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 10)
 const offsetDate = (days) => {
@@ -11,6 +12,7 @@ const shortDate = (value) => {
   const [year, month, day] = value.split('-').map(Number)
   return new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short' }).format(new Date(year, month - 1, day))
 }
+const initials = (value) => (value || '?').split(' ').map((part) => part[0]).slice(0, 2).join('').toUpperCase()
 
 export default function TaskSheet({ task, user, members = [], onClose, onSaved }) {
   const [title, setTitle] = useState(task?.title ?? '')
@@ -46,14 +48,21 @@ export default function TaskSheet({ task, user, members = [], onClose, onSaved }
     return () => { active = false }
   }, [])
 
+  useEffect(() => {
+    document.body.style.overflow = 'hidden'
+    return () => { document.body.style.overflow = '' }
+  }, [])
+
   async function saveCategory() {
     const name = categoryDraft.trim()
-    if (!name) return
+    if (!name || savingCategory) return
     setSavingCategory(true)
     setError('')
     try {
       const row = await addLookup('task_categories', name)
-      setCategories((current) => current.some((item) => item.id === row.id) ? current : [...current, row].sort((a, b) => a.name.localeCompare(b.name)))
+      setCategories((current) => current.some((item) => item.id === row.id)
+        ? current
+        : [...current, row].sort((a, b) => a.name.localeCompare(b.name)))
       setCategory(row.id)
       setCategoryDraft('')
       setAddingCategory(false)
@@ -99,110 +108,189 @@ export default function TaskSheet({ task, user, members = [], onClose, onSaved }
     }
   }
 
+  const deadlineOptions = [
+    ['No deadline', ''],
+    ['Today', offsetDate(0)],
+    ['Tomorrow', offsetDate(1)],
+    ['Next week', offsetDate(7)],
+  ]
+
   return (
-    <div className="backdrop edit-backdrop" onClick={onClose}>
-      <form className="sheet" onClick={(event) => event.stopPropagation()} onSubmit={submit}>
-        <div className="grab" aria-hidden="true" />
-        <div className="sheet-head">
-          <h2>{task ? 'Edit task' : 'Add task'}</h2>
-          <button type="button" className="x" onClick={onClose} aria-label="Close">×</button>
-        </div>
+    <div className="tx-overlay" onClick={onClose}>
+      <form className="tx-sheet" role="dialog" aria-modal="true" aria-labelledby="tx-title" onClick={(event) => event.stopPropagation()} onSubmit={submit}>
+        <div className="tx-grab" aria-hidden="true" />
+        <header className="tx-head">
+          <div>
+            <span className="tx-eyebrow">{task ? 'Keep things on track' : "Plan what's next"}</span>
+            <h2 id="tx-title">{task ? 'Edit task' : 'Add task'}</h2>
+          </div>
+          <button type="button" className="tx-close" onClick={onClose} aria-label="Close">×</button>
+        </header>
 
-        <label className="field">
-          <span>Task</span>
-          <input className="task-title-input" autoFocus value={title} maxLength={160} onChange={(event) => setTitle(event.target.value)} placeholder="What needs to be done?" required />
-        </label>
+        <div className="tx-body">
+          <label className="tx-title-field">
+            <span className="tx-title-icon" aria-hidden="true">✓</span>
+            <input
+              autoFocus
+              value={title}
+              maxLength={160}
+              onChange={(event) => setTitle(event.target.value)}
+              placeholder="What needs to be done?"
+              aria-label="Task"
+              required
+            />
+          </label>
 
-        <div className="field">
-          <span>Category</span>
-          {categoriesLoading ? (
-            <p className="muted">Loading categories…</p>
-          ) : (
-            <div className="chips" role="group" aria-label="Task category">
-              {categories.map((item) => (
-                <button type="button" key={item.id} className={`chip pick${category === item.id ? ' on' : ''}`} aria-pressed={category === item.id} onClick={() => setCategory(item.id)}>
-                  {item.name}
+          <section className="tx-section">
+            <div className="tx-section-head">
+              <h3>Category</h3>
+              <span>Pick one</span>
+            </div>
+            {categoriesLoading ? (
+              <p className="tx-muted">Loading categories…</p>
+            ) : (
+              <div className="tx-chips" role="group" aria-label="Task category">
+                {categories.map((item) => (
+                  <button
+                    type="button"
+                    key={item.id}
+                    className={`tx-chip${category === item.id ? ' on' : ''}`}
+                    aria-pressed={category === item.id}
+                    onClick={() => setCategory(item.id)}
+                  >
+                    {item.name}
+                  </button>
+                ))}
+                {!addingCategory && (
+                  <button type="button" className="tx-chip tx-add" onClick={() => setAddingCategory(true)}>＋ New</button>
+                )}
+              </div>
+            )}
+            {addingCategory && (
+              <div className="tx-new-category">
+                <input
+                  autoFocus
+                  value={categoryDraft}
+                  maxLength={80}
+                  onChange={(event) => setCategoryDraft(event.target.value)}
+                  placeholder="New category"
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter') {
+                      event.preventDefault()
+                      saveCategory()
+                    }
+                    if (event.key === 'Escape') {
+                      setAddingCategory(false)
+                      setCategoryDraft('')
+                    }
+                  }}
+                />
+                <button type="button" className="tx-inline-button" disabled={savingCategory || !categoryDraft.trim()} onClick={saveCategory}>Save</button>
+                <button type="button" className="tx-inline-button muted" disabled={savingCategory} onClick={() => { setAddingCategory(false); setCategoryDraft('') }}>Cancel</button>
+              </div>
+            )}
+          </section>
+
+          <section className="tx-section">
+            <div className="tx-section-head">
+              <h3>Deadline</h3>
+              <span>{dueOn ? 'Optional time' : 'No rush'}</span>
+            </div>
+            <div className="tx-deadline-chips" role="group" aria-label="Deadline">
+              {deadlineOptions.map(([label, value]) => (
+                <button
+                  type="button"
+                  key={label}
+                  className={`tx-chip${dueOn === value && !showDate ? ' on' : ''}`}
+                  aria-pressed={dueOn === value && !showDate}
+                  onClick={() => { setDueOn(value); setDueTime(value ? dueTime : ''); setShowDate(false) }}
+                >
+                  {label}
                 </button>
               ))}
-              <button type="button" className="chip pick add-chip" onClick={() => setAddingCategory(true)}>+ New</button>
-            </div>
-          )}
-          {addingCategory && (
-            <div className="inline">
-              <input autoFocus value={categoryDraft} maxLength={80} onChange={(event) => setCategoryDraft(event.target.value)} placeholder="New category" onKeyDown={(event) => event.key === 'Enter' && (event.preventDefault(), saveCategory())} />
-              <button type="button" className="mini" disabled={savingCategory || !categoryDraft.trim()} onClick={saveCategory}>Save</button>
-              <button type="button" className="mini ghost" disabled={savingCategory} onClick={() => { setAddingCategory(false); setCategoryDraft('') }}>Cancel</button>
-            </div>
-          )}
-        </div>
-
-        <div className="field">
-          <span>Deadline</span>
-          <div className="chips" role="group" aria-label="Deadline">
-            {[
-              ['No deadline', ''],
-              ['Today', offsetDate(0)],
-              ['Tomorrow', offsetDate(1)],
-              ['Next week', offsetDate(7)],
-            ].map(([label, value]) => (
-              <button type="button" key={label} className={`chip pick${dueOn === value && !showDate ? ' on' : ''}`} aria-pressed={dueOn === value && !showDate} onClick={() => { setDueOn(value); setDueTime(value ? dueTime : ''); setShowDate(false) }}>
-                {label}
-              </button>
-            ))}
-            <button type="button" className={`chip pick${showDate ? ' on' : ''}`} aria-pressed={showDate} onClick={() => { setShowDate(true); if (!dueOn) setDueOn(offsetDate(0)) }}>
-              {showDate && dueOn ? shortDate(dueOn) : 'Pick date'}
-            </button>
-          </div>
-          {showDate && <input type="date" aria-label="Deadline date" value={dueOn} min={task ? undefined : offsetDate(0)} onChange={(event) => setDueOn(event.target.value)} />}
-          {dueOn && (
-            <label className="field">
-              <span>Time (optional)</span>
-              <input type="time" aria-label="Task time" value={dueTime} onChange={(event) => setDueTime(event.target.value)} />
-            </label>
-          )}
-        </div>
-
-        <div className="field">
-          <span>Task visibility</span>
-          <div className="segmented" role="group" aria-label="Task visibility">
-            <button type="button" className={visibility === 'personal' ? 'on' : ''} aria-pressed={visibility === 'personal'} onClick={() => { setVisibility('personal'); setAssigneeId(user?.id ?? '') }}>Personal</button>
-            <button type="button" className={visibility === 'shared' ? 'on' : ''} aria-pressed={visibility === 'shared'} onClick={() => setVisibility('shared')}>Shared</button>
-          </div>
-          <small className="muted">{visibility === 'shared' ? 'Visible to all your connected people.' : 'Only visible to you.'}</small>
-        </div>
-
-        <div className="field">
-          <span>Assign to</span>
-          <div className="chips" role="group" aria-label="Task assignee">
-            {(visibility === 'shared' ? members : members.filter((member) => member.id === user?.id)).map((member) => (
               <button
                 type="button"
-                key={member.id}
-                className={`chip pick${assigneeId === member.id ? ' on' : ''}`}
-                aria-pressed={assigneeId === member.id}
-                onClick={() => setAssigneeId(member.id)}
+                className={`tx-chip${showDate ? ' on' : ''}`}
+                aria-pressed={showDate}
+                onClick={() => { setShowDate(true); if (!dueOn) setDueOn(offsetDate(0)) }}
               >
-                {member.id === user?.id ? 'Me' : member.name}
+                {showDate && dueOn ? shortDate(dueOn) : '📅 Pick date'}
               </button>
-            ))}
-            {visibility === 'shared' && (
-              <button type="button" className={`chip pick${!assigneeId ? ' on' : ''}`} aria-pressed={!assigneeId} onClick={() => setAssigneeId('')}>Unassigned</button>
+            </div>
+            {showDate && (
+              <input
+                className="tx-input"
+                type="date"
+                aria-label="Deadline date"
+                value={dueOn}
+                min={task ? undefined : offsetDate(0)}
+                onChange={(event) => setDueOn(event.target.value)}
+              />
             )}
-          </div>
-          <small className="muted">{visibility === 'shared' ? 'Choose from people connected to you.' : 'Personal tasks are assigned to you.'}</small>
+            {dueOn && (
+              <label className="tx-time-field">
+                <span>Time</span>
+                <input className="tx-input" type="time" aria-label="Task time" value={dueTime} onChange={(event) => setDueTime(event.target.value)} />
+              </label>
+            )}
+          </section>
+
+          <section className="tx-section">
+            <div className="tx-section-head">
+              <h3>Visibility</h3>
+              <span>{visibility === 'shared' ? 'For your group' : 'Just for you'}</span>
+            </div>
+            <div className="tx-visibility" role="group" aria-label="Task visibility">
+              <button type="button" className={visibility === 'personal' ? 'on' : ''} aria-pressed={visibility === 'personal'} onClick={() => { setVisibility('personal'); setAssigneeId(user?.id ?? '') }}>
+                <span aria-hidden="true">◉</span> Personal
+              </button>
+              <button type="button" className={visibility === 'shared' ? 'on' : ''} aria-pressed={visibility === 'shared'} onClick={() => setVisibility('shared')}>
+                <span aria-hidden="true">◎</span> Shared
+              </button>
+            </div>
+          </section>
+
+          <section className="tx-section">
+            <div className="tx-section-head">
+              <h3>Assign to</h3>
+              <span>{visibility === 'shared' ? 'Choose a person' : 'Assigned to you'}</span>
+            </div>
+            <div className="tx-assignees" role="group" aria-label="Task assignee">
+              {(visibility === 'shared' ? members : members.filter((member) => member.id === user?.id)).map((member) => (
+                <button
+                  type="button"
+                  key={member.id}
+                  className={`tx-assignee${assigneeId === member.id ? ' on' : ''}`}
+                  aria-pressed={assigneeId === member.id}
+                  onClick={() => setAssigneeId(member.id)}
+                >
+                  <span className="tx-avatar">{member.id === user?.id ? 'Me' : initials(member.name)}</span>
+                  {member.id === user?.id ? 'Me' : member.name}
+                </button>
+              ))}
+              {visibility === 'shared' && (
+                <button type="button" className={`tx-assignee${!assigneeId ? ' on' : ''}`} aria-pressed={!assigneeId} onClick={() => setAssigneeId('')}>
+                  <span className="tx-avatar">—</span>Unassigned
+                </button>
+              )}
+            </div>
+          </section>
+
+          <label className="tx-section tx-description">
+            <div className="tx-section-head">
+              <h3>Notes</h3>
+              <span>Optional</span>
+            </div>
+            <textarea value={description} maxLength={500} onChange={(event) => setDescription(event.target.value)} placeholder="Add a few details" rows={3} />
+          </label>
         </div>
 
-        <label className="field">
-          <span>Notes (optional)</span>
-          <input value={description} maxLength={500} onChange={(event) => setDescription(event.target.value)} placeholder="Add a few details" />
-        </label>
-
-        {error && <p className="error" role="alert">{error}</p>}
-        <div className="save-bar">
-          <button className="save" disabled={saving || categoriesLoading || !category || !title.trim()}>
-            {saving ? 'Saving…' : task ? 'Save changes' : 'Save task'}
+        <footer className="tx-foot">
+          {error && <div className="tx-error" role="alert">{error}</div>}
+          <button className="tx-save" disabled={saving || categoriesLoading || !category || !title.trim()}>
+            {saving ? 'Saving…' : task ? 'Save changes' : 'Add task'}
           </button>
-        </div>
+        </footer>
       </form>
     </div>
   )
