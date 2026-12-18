@@ -156,8 +156,10 @@
 
 .tx-deadline-chips .tx-chip { min-height: 38px; padding: 8px 11px; font-size: .78rem; }
 .tx-input { width: 100%; }
+.tx-date-button { border: 1.5px solid var(--tx-line); background: var(--tx-fill); color: var(--tx-ink); font: inherit; text-align: left; cursor: pointer; }
 .tx-time-field { display: grid; gap: 6px; max-width: 220px; color: var(--tx-muted); font-size: .78rem; }
 .tx-time-field .tx-input { color: var(--tx-ink); }
+.tx-time-button { border: 1.5px solid var(--tx-line); background: var(--tx-fill); font: inherit; text-align: left; cursor: pointer; }
 
 .tx-visibility { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .tx-visibility button {

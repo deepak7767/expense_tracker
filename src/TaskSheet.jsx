@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
 import { addLookup, addTask, getTaskCategories, updateTask } from './db.js'
+import DatePickerSheet from './DatePickerSheet.jsx'
+import TimePickerSheet from './TimePickerSheet.jsx'
 import './TaskSheet.css'
 
 const isoDate = (date) => new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 10)
@@ -20,6 +22,8 @@ export default function TaskSheet({ task, user, members = [], onClose, onSaved }
   const [dueOn, setDueOn] = useState(task?.due_on ?? '')
   const [dueTime, setDueTime] = useState(task?.due_time?.slice(0, 5) ?? '')
   const [showDate, setShowDate] = useState(Boolean(task?.due_on))
+  const [datePickerOpen, setDatePickerOpen] = useState(false)
+  const [timePickerOpen, setTimePickerOpen] = useState(false)
   const [category, setCategory] = useState(task?.category_id ?? '')
   const [visibility, setVisibility] = useState(task?.visibility ?? 'personal')
   const [assigneeId, setAssigneeId] = useState(task?.assignee_id ?? user?.id ?? '')
@@ -218,19 +222,32 @@ export default function TaskSheet({ task, user, members = [], onClose, onSaved }
               </button>
             </div>
             {showDate && (
-              <input
-                className="tx-input"
-                type="date"
-                aria-label="Deadline date"
-                value={dueOn}
-                min={task ? undefined : offsetDate(0)}
-                onChange={(event) => setDueOn(event.target.value)}
-              />
+              <>
+                <button type="button" className="tx-input tx-date-button" onClick={() => setDatePickerOpen(true)}>
+                  {dueOn ? shortDate(dueOn) : 'Choose deadline'}
+                </button>
+                <DatePickerSheet
+                  open={datePickerOpen}
+                  value={dueOn}
+                  min={task ? undefined : offsetDate(0)}
+                  title="Choose deadline date"
+                  onChange={setDueOn}
+                  onClose={() => setDatePickerOpen(false)}
+                />
+              </>
             )}
             {dueOn && (
               <label className="tx-time-field">
                 <span>Time</span>
-                <input className="tx-input" type="time" aria-label="Task time" value={dueTime} onChange={(event) => setDueTime(event.target.value)} />
+                <button type="button" className="tx-input tx-time-button" aria-label="Task time" onClick={() => setTimePickerOpen(true)}>
+                  {dueTime || 'Choose time'}
+                </button>
+                <TimePickerSheet
+                  open={timePickerOpen}
+                  value={dueTime}
+                  onChange={setDueTime}
+                  onClose={() => setTimePickerOpen(false)}
+                />
               </label>
             )}
           </section>

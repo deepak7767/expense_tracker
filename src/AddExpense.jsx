@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { addLookup } from './db.js'
+import DatePickerSheet from './DatePickerSheet.jsx'
 import './AddExpense.css'
 
 const ICONS = {
@@ -107,11 +108,11 @@ export default function AddExpense({
   const [note, setNote] = useState('')
   const [addingLookup, setAddingLookup] = useState('')
   const [newLookup, setNewLookup] = useState('')
+  const [datePickerOpen, setDatePickerOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const [done, setDone] = useState(false)
   const [error, setError] = useState('')
   const amountRef = useRef(null)
-  const dateRef = useRef(null)
 
   useEffect(() => {
     if (!open) return
@@ -260,18 +261,22 @@ export default function AddExpense({
                 <div className="ax-seg">
                   <button type="button" className={quick === 'today' ? 'on' : ''} onClick={() => setDate(today())}>Today</button>
                   <button type="button" className={quick === 'yesterday' ? 'on' : ''} onClick={() => setDate(yesterday())}>Yesterday</button>
-                  <label className={`ax-date-picker ${quick === 'custom' ? 'on' : ''}`}>
+                  <button
+                    type="button"
+                    className={`ax-date-picker ${quick === 'custom' ? 'on' : ''}`}
+                    onClick={() => setDatePickerOpen(true)}
+                  >
                     {quick === 'custom' ? fmtDate(date) : '📅 Pick'}
-                    <input
-                      ref={dateRef}
-                      type="date"
-                      value={date}
-                      max={today()}
-                      onChange={(event) => event.target.value && setDate(event.target.value)}
-                      aria-label="Expense date"
-                    />
-                  </label>
+                  </button>
                 </div>
+                <DatePickerSheet
+                  open={datePickerOpen}
+                  value={date}
+                  max={today()}
+                  title="Choose expense date"
+                  onChange={(value) => setDate(value)}
+                  onClose={() => setDatePickerOpen(false)}
+                />
               </section>
 
               <LookupChoices

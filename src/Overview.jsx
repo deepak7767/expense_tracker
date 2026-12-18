@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { categoryColor, CategoryDonut, EmptyState, fmt, Progress } from './dashboardUtils.jsx'
+import DatePickerSheet from './DatePickerSheet.jsx'
 
 export default function Overview({
   period,
@@ -39,6 +40,7 @@ export default function Overview({
   paceFraction,
   onAddExpense,
 }) {
+  const [datePickerField, setDatePickerField] = useState('')
   const colorFor = (id) => categoryColor(id, lookups.categories)
   const categoryHoldTimer = useRef(null)
   const categoryFeedbackTimer = useRef(null)
@@ -180,29 +182,30 @@ export default function Overview({
         </div>
         {period === 'custom' && (
           <div className="custom-date-range">
-            <label className="field">
+            <button type="button" className="custom-date-button" onClick={() => setDatePickerField('start')}>
               <span>From</span>
-              <input
-                type="date"
-                value={customStart}
-                max={customEnd || today}
-                onChange={(event) => {
-                  const start = event.target.value
-                  setCustomStart(start)
-                  if (customEnd && start > customEnd) setCustomEnd(start)
-                }}
-              />
-            </label>
-            <label className="field">
+              <strong>{customStart || 'Choose date'}</strong>
+            </button>
+            <button type="button" className="custom-date-button" onClick={() => setDatePickerField('end')}>
               <span>To</span>
-              <input
-                type="date"
-                value={customEnd}
-                min={customStart}
-                max={today}
-                onChange={(event) => setCustomEnd(event.target.value)}
-              />
-            </label>
+              <strong>{customEnd || 'Choose date'}</strong>
+            </button>
+            <DatePickerSheet
+              open={Boolean(datePickerField)}
+              value={datePickerField === 'start' ? customStart : customEnd}
+              min={datePickerField === 'end' ? customStart : undefined}
+              max={datePickerField === 'start' ? (customEnd || today) : today}
+              title={datePickerField === 'start' ? 'Choose start date' : 'Choose end date'}
+              onChange={(value) => {
+                if (datePickerField === 'start') {
+                  setCustomStart(value)
+                  if (customEnd && value > customEnd) setCustomEnd(value)
+                } else {
+                  setCustomEnd(value)
+                }
+              }}
+              onClose={() => setDatePickerField('')}
+            />
           </div>
         )}
       </div>}

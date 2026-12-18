@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { categoryColor, EmptyState, fmt } from './dashboardUtils.jsx'
+import DatePickerSheet from './DatePickerSheet.jsx'
 
 const isoDate = (date) => new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 10)
 const addDays = (iso, amount) => {
@@ -57,6 +58,7 @@ export default function History({
   const [paidById, setPaidById] = useState(initialPaidById)
   const [dateFrom, setDateFrom] = useState(initialDate)
   const [dateTo, setDateTo] = useState(initialDate)
+  const [datePickerField, setDatePickerField] = useState('')
   const [panelOpen, setPanelOpen] = useState(false)
   const name = (list, id) => list.find((item) => item.id === id)?.name ?? '—'
 
@@ -199,9 +201,24 @@ export default function History({
                   ))}
                 </div>
                 <div className="hx-pair">
-                  <label><span>From</span><input type="date" value={dateFrom} max={dateTo || today} onChange={(event) => setDateFrom(event.target.value)} /></label>
-                  <label><span>To</span><input type="date" value={dateTo} min={dateFrom} max={today} onChange={(event) => setDateTo(event.target.value)} /></label>
+                  <button type="button" className="hx-date-button" onClick={() => setDatePickerField('from')}>
+                    <span>From</span>
+                    <strong>{dateFrom ? shortDate(dateFrom) : 'Choose date'}</strong>
+                  </button>
+                  <button type="button" className="hx-date-button" onClick={() => setDatePickerField('to')}>
+                    <span>To</span>
+                    <strong>{dateTo ? shortDate(dateTo) : 'Choose date'}</strong>
+                  </button>
                 </div>
+                <DatePickerSheet
+                  open={Boolean(datePickerField)}
+                  value={datePickerField === 'from' ? dateFrom : dateTo}
+                  min={datePickerField === 'to' ? dateFrom : undefined}
+                  max={datePickerField === 'from' ? (dateTo || today) : today}
+                  title={datePickerField === 'from' ? 'Choose start date' : 'Choose end date'}
+                  onChange={(value) => datePickerField === 'from' ? setDateFrom(value) : setDateTo(value)}
+                  onClose={() => setDatePickerField('')}
+                />
               </div>
 
               <div className="hx-group-block">
