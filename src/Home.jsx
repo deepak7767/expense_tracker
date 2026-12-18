@@ -247,16 +247,6 @@ export default function Home({ user, inviteNotice, onSignOut }) {
     .sort((a, b) => b.total - a.total)
   const paidTotal = paidRows.reduce((sum, row) => sum + row.total, 0)
 
-  // Spending by bank (all filters)
-  const bankTotals = new Map()
-  for (const expense of filteredExpenses) {
-    bankTotals.set(expense.bank_id, (bankTotals.get(expense.bank_id) || 0) + Number(expense.amount))
-  }
-  const bankSorted = [...bankTotals.entries()].map(([id, total]) => ({ id, name: name(lookups.banks, id), total })).sort((a, b) => b.total - a.total)
-  const bankRows = bankSorted.length > 6
-    ? [...bankSorted.slice(0, 5), { id: '__others', name: 'Others', total: bankSorted.slice(5).reduce((sum, row) => sum + row.total, 0) }]
-    : bankSorted
-
   // Last six months (category + person filters)
   const monthTotals = new Map()
   for (const expense of expenses) {
@@ -729,20 +719,6 @@ export default function Home({ user, inviteNotice, onSignOut }) {
                       <small>{Math.round((row.total / paidTotal) * 100)}%</small>
                     </button>
                   </li>
-                ))}
-              </ul>
-            </section>
-          )}
-
-          {bankRows.length > 1 && (
-            <section className="card dashboard-card">
-              <div className="dashboard-card-heading">
-                <h2>Spending by bank</h2>
-                <p className="muted">Where the money left from</p>
-              </div>
-              <ul className="category-chart">
-                {bankRows.map((row) => (
-                  <BreakdownRow key={row.id} label={row.name} amount={row.total} share={periodTotal ? (row.total / periodTotal) * 100 : 0} color="var(--brand)" />
                 ))}
               </ul>
             </section>

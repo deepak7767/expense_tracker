@@ -4,6 +4,12 @@ export const COLOR_GRADIENTS = [
   { id: 'purple', name: 'Purple', light: '#7c3aed', dark: '#c4b5fd', lightEnd: '#ec4899', darkEnd: '#f0abfc' },
   { id: 'orange', name: 'Orange', light: '#ea580c', dark: '#fb923c', lightEnd: '#facc15', darkEnd: '#fde047' },
   { id: 'rose', name: 'Rose', light: '#e11d48', dark: '#fb7185', lightEnd: '#f97316', darkEnd: '#fdba74' },
+  { id: 'red', name: 'Red', light: '#dc2626', dark: '#f87171', lightEnd: '#e11d48', darkEnd: '#fda4af' },
+  { id: 'indigo', name: 'Indigo', light: '#4338ca', dark: '#818cf8', lightEnd: '#3b82f6', darkEnd: '#93c5fd' },
+  { id: 'cyan', name: 'Cyan', light: '#0891b2', dark: '#22d3ee', lightEnd: '#14b8a6', darkEnd: '#5eead4' },
+  { id: 'pink', name: 'Pink', light: '#db2777', dark: '#f472b6', lightEnd: '#a855f7', darkEnd: '#d8b4fe' },
+  { id: 'amber', name: 'Amber', light: '#d97706', dark: '#fbbf24', lightEnd: '#ef4444', darkEnd: '#fb7185' },
+  { id: 'mint', name: 'Mint', light: '#059669', dark: '#34d399', lightEnd: '#06b6d4', darkEnd: '#67e8f9' },
 ]
 
 export function getSavedGradientId() {
