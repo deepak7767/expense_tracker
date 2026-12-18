@@ -69,15 +69,16 @@
 .ax-refresh { padding: 0 0 10px; }
 .ax-refresh:focus-visible, .ax-mini:focus-visible { outline: 2px solid var(--ax-accent); outline-offset: 2px; }
 .ax-newcat input:focus-visible { outline: 2px solid var(--ax-accent); outline-offset: 2px; }
-.ax-chip:focus-visible, .ax-seg button:focus-visible, .ax-who button:focus-visible, .ax-x:focus-visible, .ax-save:focus-visible, .ax-del:focus-visible {
+.ax-chip:focus-visible, .ax-seg button:focus-visible, .ax-date-picker:focus-within, .ax-who button:focus-visible, .ax-x:focus-visible, .ax-save:focus-visible, .ax-del:focus-visible {
   outline: 2px solid var(--ax-accent); outline-offset: 2px;
 }
 
 /* segmented date */
 .ax-seg { position: relative; display: flex; background: var(--ax-fill); border-radius: 14px; padding: 4px; gap: 4px; }
-.ax-seg button { flex: 1; border: 0; background: transparent; color: var(--ax-mute); padding: 10px 6px; border-radius: 11px; font-size: 14px; font-weight: 500; cursor: pointer; transition: all .15s; }
-.ax-seg button.on { background: var(--ax-bg); color: var(--ax-ink); font-weight: 650; box-shadow: 0 1px 4px rgba(0,0,0,.12); }
-.ax-date-hidden { position: absolute; right: 0; bottom: 0; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.ax-seg button, .ax-date-picker { flex: 1; border: 0; background: transparent; color: var(--ax-mute); padding: 10px 6px; border-radius: 11px; font-size: 14px; font-weight: 500; cursor: pointer; transition: all .15s; }
+.ax-seg button.on, .ax-date-picker.on { background: var(--ax-bg); color: var(--ax-ink); font-weight: 650; box-shadow: 0 1px 4px rgba(0,0,0,.12); }
+.ax-date-picker { position: relative; display: flex; align-items: center; justify-content: center; text-align: center; }
+.ax-date-picker input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
 
 /* paid by */
 .ax-who { display: flex; flex-wrap: wrap; gap: 10px; }

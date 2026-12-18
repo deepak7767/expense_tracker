@@ -260,22 +260,17 @@ export default function AddExpense({
                 <div className="ax-seg">
                   <button type="button" className={quick === 'today' ? 'on' : ''} onClick={() => setDate(today())}>Today</button>
                   <button type="button" className={quick === 'yesterday' ? 'on' : ''} onClick={() => setDate(yesterday())}>Yesterday</button>
-                  <button
-                    type="button"
-                    className={quick === 'custom' ? 'on' : ''}
-                    onClick={() => (dateRef.current?.showPicker ? dateRef.current.showPicker() : dateRef.current?.click())}
-                  >
+                  <label className={`ax-date-picker ${quick === 'custom' ? 'on' : ''}`}>
                     {quick === 'custom' ? fmtDate(date) : '📅 Pick'}
-                  </button>
-                  <input
-                    ref={dateRef}
-                    type="date"
-                    className="ax-date-hidden"
-                    value={date}
-                    max={today()}
-                    onChange={(event) => event.target.value && setDate(event.target.value)}
-                    aria-label="Expense date"
-                  />
+                    <input
+                      ref={dateRef}
+                      type="date"
+                      value={date}
+                      max={today()}
+                      onChange={(event) => event.target.value && setDate(event.target.value)}
+                      aria-label="Expense date"
+                    />
+                  </label>
                 </div>
               </section>
 
