@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import AddExpenseSheet from './AddExpenseSheet.jsx'
+import AddExpense from './AddExpense.jsx'
 import DailyChart from './DailyChart.jsx'
 import GoalsSheet from './GoalsSheet.jsx'
 import History from './History.jsx'
@@ -7,7 +7,7 @@ import Overview from './Overview.jsx'
 import Settings from './Settings.jsx'
 import TaskSheet from './TaskSheet.jsx'
 import TasksPanel from './TasksPanel.jsx'
-import { createMemberInvite, deleteExpense, getExpenseLoggingStreak, getExpenses, getGoals, getLookups, getMemberInvites, removeMemberConnection, revokeMemberInvite } from './db.js'
+import { addExpense, createMemberInvite, deleteExpense, getExpenseLoggingStreak, getExpenses, getGoals, getLookups, getMemberInvites, removeMemberConnection, revokeMemberInvite, updateExpense } from './db.js'
 import { BreakdownRow, EmptyState, fmt, Progress, compactMoney } from './dashboardUtils.jsx'
 
 const localISODate = (date) => {
@@ -805,22 +805,35 @@ export default function Home({ user, inviteNotice, onSignOut }) {
       )}
 
       {(open || editingExpense) && (
-        <AddExpenseSheet
+        <AddExpense
           key={editingExpense?.id ?? 'new'}
-          expense={editingExpense}
-          lookups={lookups}
+          open={open || Boolean(editingExpense)}
+          initial={editingExpense}
+          categories={lookups.categories}
+          banks={lookups.banks}
+          payers={lookups.members}
           currentUserId={user.id}
           onLookupAdded={refresh}
           onRefreshLookups={refresh}
           onClose={() => { setOpen(false); setEditingExpense(null) }}
-          onSaved={(savedExpense) => {
+          onSave={async (values) => {
             const wasEditing = Boolean(editingExpense)
+            const savedExpense = editingExpense
+              ? await updateExpense(editingExpense.id, values)
+              : await addExpense(values)
             const budgetAlert = getBudgetAlert(savedExpense)
-            setOpen(false); setEditingExpense(null)
             setToast(budgetAlert || (wasEditing ? 'Expense updated' : 'Expense added'))
             refresh()
-            setTimeout(() => setToast(''), budgetAlert ? 4000 : 2200)
+            window.setTimeout(() => setToast(''), budgetAlert ? 4000 : 2200)
             if (historyOpen) showHistory()
+            return savedExpense
+          }}
+          onDelete={async (expenseId) => {
+            await deleteExpense(expenseId)
+            setHistory((items) => items.filter((item) => item.id !== expenseId))
+            await refresh()
+            setToast('Expense deleted')
+            window.setTimeout(() => setToast(''), 2200)
           }}
         />
       )}
