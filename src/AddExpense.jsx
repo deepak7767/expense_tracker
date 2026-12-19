@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { addLookup, updateLookup } from './db.js'
+import { addLookup, deleteLookup, updateLookup } from './db.js'
 import DatePickerSheet from './DatePickerSheet.jsx'
 import LongPressButton from './LongPressButton.jsx'
 import NotesEditor from './NotesEditor.jsx'
@@ -47,7 +47,7 @@ const initials = (value) => (value || '?').split(' ').map((part) => part[0]).sli
 
 function LookupChoices({
   label, items, value, onChange, icon, adding, draft, setDraft, onStart, onCommit, onCancel,
-  editingId, onRename, onRenameCommit, onRenameCancel, busy, usage = {}, showAll, onToggleAll, currentUserId,
+  editingId, onRename, onRenameCommit, onRenameCancel, onDelete, busy, usage = {}, showAll, onToggleAll, currentUserId,
 }) {
   const rankedItems = [...items].sort((a, b) => (usage[b.id] || 0) - (usage[a.id] || 0) || a.name.localeCompare(b.name))
   const popularItems = rankedItems.slice(0, 3)
@@ -73,6 +73,7 @@ function LookupChoices({
             />
             <button type="button" className="ax-mini" disabled={busy || !draft.trim()} onClick={() => onRenameCommit(item)}>Save</button>
             <button type="button" className="ax-mini" disabled={busy} onClick={onRenameCancel}>Cancel</button>
+            <button type="button" className="ax-mini ax-delete" disabled={busy} onClick={() => onDelete(item)}>Delete</button>
           </div>
         ) : (
           <LongPressButton
@@ -251,6 +252,31 @@ export default function AddExpense({
     }
   }
 
+  const removeLookup = async (table, item) => {
+    const type = table === 'categories' ? 'category' : 'bank'
+    const relatedRecords = table === 'categories' ? 'expenses or goals' : 'expenses'
+    if (!window.confirm(`Delete "${item.name}"? Existing ${relatedRecords} that use it will prevent deletion.`)) return
+    setBusy(true)
+    setError('')
+    try {
+      await deleteLookup(table, item.id, currentUserId)
+      await onLookupAdded?.()
+      if (table === 'categories') {
+        setCategory((current) => current === item.id ? '' : current)
+      } else {
+        setBank((current) => current === item.id ? '' : current)
+      }
+      setEditingLookup(null)
+      setRenameLookup('')
+    } catch (e) {
+      setError(e.code === '23503'
+        ? `Cannot delete this ${type} because existing ${relatedRecords} use it`
+        : e.message || `Could not delete ${type}`)
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const submit = async () => {
     if (!valid || busy) {
       setError(!Number.isFinite(amt) || amt <= 0
@@ -362,6 +388,7 @@ export default function AddExpense({
                 editingId={editingLookup?.table === 'categories' ? editingLookup.id : ''}
                 onRename={(item) => handleLookupLongPress('categories', item)}
                 onRenameCommit={commitRenameLookup}
+                onDelete={(item) => removeLookup('categories', item)}
                 onRenameCancel={() => { setEditingLookup(null); setRenameLookup('') }}
                 busy={busy}
                 usage={categoryUsage}
@@ -408,6 +435,7 @@ export default function AddExpense({
                 editingId={editingLookup?.table === 'banks' ? editingLookup.id : ''}
                 onRename={(item) => handleLookupLongPress('banks', item)}
                 onRenameCommit={commitRenameLookup}
+                onDelete={(item) => removeLookup('banks', item)}
                 onRenameCancel={() => { setEditingLookup(null); setRenameLookup('') }}
                 busy={busy}
                 usage={bankUsage}

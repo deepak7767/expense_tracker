@@ -143,6 +143,21 @@ export async function updateLookup(table, id, name) {
   return data
 }
 
+export async function deleteLookup(table, id, ownerId) {
+  if ((table !== 'categories' && table !== 'banks') || !ownerId) {
+    throw new Error('A signed-in user and a custom category or bank are required')
+  }
+  const { data, error } = await supabase.from(table)
+    .delete()
+    .eq('id', id)
+    .eq('owner_id', ownerId)
+    .select('id')
+    .maybeSingle()
+  if (error) throw error
+  if (!data) throw new Error('This item is no longer available to delete')
+  invalidateLookupCache()
+}
+
 export async function addExpense(e) {
   const { data, error } = await supabase.from('expenses').insert(e).select().single()
   if (error) throw error

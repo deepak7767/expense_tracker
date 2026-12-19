@@ -134,6 +134,10 @@ create table if not exists goals (
     or (goal_type = 'category' and category_id is not null)
   )
 );
+alter table public.goals drop constraint if exists goals_category_id_fkey;
+alter table public.goals
+  add constraint goals_category_id_fkey
+  foreign key (category_id) references public.categories(id) on delete restrict;
 create index if not exists goals_created_by_idx on goals (created_by);
 alter table goals enable row level security;
 grant select, insert, update, delete on public.goals to authenticated;
@@ -161,7 +165,7 @@ create index if not exists tasks_assignee_id_idx on tasks (assignee_id);
 alter table tasks enable row level security;
 grant select, insert, update, delete on public.tasks to authenticated;
 grant select, insert, update on public.task_categories to authenticated;
-grant select, insert, update on public.categories, public.banks to authenticated;
+grant select, insert, update, delete on public.categories, public.banks to authenticated;
 
 drop table if exists public.task_hides;
 
@@ -562,6 +566,9 @@ create policy "categories update" on categories for update to authenticated
     and name = btrim(name)
     and char_length(name) between 1 and 80
   );
+drop policy if exists "categories delete" on categories;
+create policy "categories delete" on categories for delete to authenticated
+  using (owner_id = auth.uid());
 drop policy if exists "auth all" on banks;
 drop policy if exists "banks read" on banks;
 create policy "banks read" on banks for select to authenticated
@@ -581,6 +588,9 @@ create policy "banks update" on banks for update to authenticated
     and name = btrim(name)
     and char_length(name) between 1 and 80
   );
+drop policy if exists "banks delete" on banks;
+create policy "banks delete" on banks for delete to authenticated
+  using (owner_id = auth.uid());
 drop policy if exists "auth all" on expenses;
 drop policy if exists "expenses read connected" on expenses;
 create policy "expenses read connected" on expenses for select to authenticated
