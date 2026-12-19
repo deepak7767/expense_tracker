@@ -86,18 +86,25 @@ export async function getLookups(userId) {
         supabase.from('categories').select('id,name,owner_id').order('name'),
         supabase.from('banks').select('id,name,owner_id').order('name'),
         supabase.from('category_color_preferences').select('category_id,color,emoji').eq('user_id', userId),
-      ]).then(([categories, banks, preferences]) => {
+        supabase.from('hidden_categories').select('category_id').eq('user_id', userId),
+        supabase.from('hidden_banks').select('bank_id').eq('user_id', userId),
+      ]).then(([categories, banks, preferences, hiddenCategories, hiddenBanks]) => {
         if (categories.error) throw categories.error
         if (banks.error) throw banks.error
         if (preferences.error) throw preferences.error
+        if (hiddenCategories.error) throw hiddenCategories.error
+        if (hiddenBanks.error) throw hiddenBanks.error
         const preferencesByCategory = new Map(preferences.data.map((preference) => [preference.category_id, preference]))
+        const hiddenCategoryIds = new Set(hiddenCategories.data.map((item) => item.category_id))
+        const hiddenBankIds = new Set(hiddenBanks.data.map((item) => item.bank_id))
         const result = {
           categories: categories.data.map((category) => ({
             ...category,
             personal_color: preferencesByCategory.get(category.id)?.color ?? null,
             personal_emoji: preferencesByCategory.get(category.id)?.emoji ?? null,
+            hidden: hiddenCategoryIds.has(category.id),
           })),
-          banks: banks.data,
+          banks: banks.data.map((bank) => ({ ...bank, hidden: hiddenBankIds.has(bank.id) })),
         }
         if (version === lookupCacheVersion) {
           lookupCache = result
@@ -177,6 +184,28 @@ export async function deleteLookup(table, id, ownerId) {
     .maybeSingle()
   if (error) throw error
   if (!data) throw new Error('This item is no longer available to delete')
+  invalidateLookupCache()
+}
+
+export async function hideLookup(table, id, userId) {
+  if (!userId || (table !== 'categories' && table !== 'banks')) {
+    throw new Error('A signed-in user and a default category or bank are required')
+  }
+  const { data: lookup, error: lookupError } = await supabase.from(table)
+    .select('id')
+    .eq('id', id)
+    .is('owner_id', null)
+    .maybeSingle()
+  if (lookupError) throw lookupError
+  if (!lookup) throw new Error('Only default categories and banks can be hidden')
+
+  const preferenceTable = table === 'categories' ? 'hidden_categories' : 'hidden_banks'
+  const lookupColumn = table === 'categories' ? 'category_id' : 'bank_id'
+  const { error } = await supabase.from(preferenceTable).upsert(
+    { user_id: userId, [lookupColumn]: id },
+    { onConflict: `user_id,${lookupColumn}` },
+  )
+  if (error) throw error
   invalidateLookupCache()
 }
 

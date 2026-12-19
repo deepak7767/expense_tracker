@@ -28,6 +28,16 @@ create table if not exists banks (
   owner_id uuid references auth.users(id) on delete cascade,
   created_at timestamptz default now()
 );
+create table if not exists public.hidden_categories (
+  user_id uuid not null references auth.users(id) on delete cascade,
+  category_id uuid not null references public.categories(id) on delete cascade,
+  primary key (user_id, category_id)
+);
+create table if not exists public.hidden_banks (
+  user_id uuid not null references auth.users(id) on delete cascade,
+  bank_id uuid not null references public.banks(id) on delete cascade,
+  primary key (user_id, bank_id)
+);
 alter table public.categories add column if not exists owner_id uuid references auth.users(id) on delete cascade;
 alter table public.banks add column if not exists owner_id uuid references auth.users(id) on delete cascade;
 alter table public.categories drop constraint if exists categories_name_key;
@@ -547,6 +557,8 @@ grant execute on function public.remove_member_connection(uuid) to authenticated
 -- 4) Row Level Security: signed-in users see only themselves and direct invite connections.
 alter table categories enable row level security;
 alter table public.category_color_preferences enable row level security;
+alter table public.hidden_categories enable row level security;
+alter table public.hidden_banks enable row level security;
 alter table task_categories enable row level security;
 alter table banks      enable row level security;
 alter table members    enable row level security;
@@ -557,6 +569,49 @@ alter table member_invites enable row level security;
 alter table member_invite_acceptances enable row level security;
 
 grant select, insert, update, delete on public.category_color_preferences to authenticated;
+grant select, insert, update, delete on public.hidden_categories, public.hidden_banks to authenticated;
+drop policy if exists "hidden categories read own" on public.hidden_categories;
+create policy "hidden categories read own" on public.hidden_categories
+  for select to authenticated using (user_id = auth.uid());
+drop policy if exists "hidden categories insert own" on public.hidden_categories;
+create policy "hidden categories insert own" on public.hidden_categories
+  for insert to authenticated
+  with check (
+    user_id = auth.uid()
+    and exists (select 1 from public.categories c where c.id = category_id and c.owner_id is null)
+  );
+drop policy if exists "hidden categories update own" on public.hidden_categories;
+create policy "hidden categories update own" on public.hidden_categories
+  for update to authenticated
+  using (user_id = auth.uid())
+  with check (
+    user_id = auth.uid()
+    and exists (select 1 from public.categories c where c.id = category_id and c.owner_id is null)
+  );
+drop policy if exists "hidden categories delete own" on public.hidden_categories;
+create policy "hidden categories delete own" on public.hidden_categories
+  for delete to authenticated using (user_id = auth.uid());
+drop policy if exists "hidden banks read own" on public.hidden_banks;
+create policy "hidden banks read own" on public.hidden_banks
+  for select to authenticated using (user_id = auth.uid());
+drop policy if exists "hidden banks insert own" on public.hidden_banks;
+create policy "hidden banks insert own" on public.hidden_banks
+  for insert to authenticated
+  with check (
+    user_id = auth.uid()
+    and exists (select 1 from public.banks b where b.id = bank_id and b.owner_id is null)
+  );
+drop policy if exists "hidden banks update own" on public.hidden_banks;
+create policy "hidden banks update own" on public.hidden_banks
+  for update to authenticated
+  using (user_id = auth.uid())
+  with check (
+    user_id = auth.uid()
+    and exists (select 1 from public.banks b where b.id = bank_id and b.owner_id is null)
+  );
+drop policy if exists "hidden banks delete own" on public.hidden_banks;
+create policy "hidden banks delete own" on public.hidden_banks
+  for delete to authenticated using (user_id = auth.uid());
 drop policy if exists "category color preferences read own" on public.category_color_preferences;
 create policy "category color preferences read own" on public.category_color_preferences
   for select to authenticated using (user_id = auth.uid());

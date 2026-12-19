@@ -118,7 +118,8 @@ export default function GoalsSheet({ user, lookups, onClose }) {
   const currentUserName = lookups.members.find((member) => member.id === user.id)?.name || 'You'
   const editingGoal = goals.find((goal) => goal.id === editingId)
   const selectableCategories = lookups.categories.filter((category) =>
-    !category.owner_id || category.owner_id === (editingGoal?.created_by ?? user.id)
+    (!category.hidden || category.id === editingGoal?.category_id) &&
+    (!category.owner_id || category.owner_id === (editingGoal?.created_by ?? user.id))
   )
 
   function spentFor(goal) {

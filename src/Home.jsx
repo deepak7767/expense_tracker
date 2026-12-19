@@ -819,9 +819,12 @@ export default function Home({ user, inviteNotice, onSignOut }) {
           initial={editingExpense}
           initialCategoryEditId={categoryEditId}
           categories={lookups.categories.filter((category) =>
-            !category.owner_id || category.owner_id === user.id || category.id === categoryEditId
+            category.id === categoryEditId ||
+            (!category.hidden && (!category.owner_id || category.owner_id === user.id))
           )}
-          banks={lookups.banks.filter((bank) => !bank.owner_id || bank.owner_id === user.id)}
+          banks={lookups.banks.filter((bank) =>
+            !bank.hidden && (!bank.owner_id || bank.owner_id === user.id)
+          )}
           lookupUsage={lookupUsage}
           payers={lookups.members}
           currentUserId={user.id}

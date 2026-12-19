@@ -310,7 +310,7 @@ export default function History({
                 <span className="hx-label">Category</span>
                 <div className="hx-chips scroll">
                   <button type="button" className={`hx-chip${categoryId === '' ? ' on' : ''}`} aria-pressed={categoryId === ''} onClick={() => setCategoryId('')}>All</button>
-                  {lookups.categories.map((category) => (
+                  {lookups.categories.filter((category) => !category.hidden || category.id === categoryId).map((category) => (
                     <button key={category.id} type="button" className={`hx-chip${categoryId === category.id ? ' on' : ''}`} aria-pressed={categoryId === category.id}
                       onClick={() => setCategoryId(categoryId === category.id ? '' : category.id)}>
                       <i style={{ backgroundColor: categoryColor(category.id, lookups.categories) }} />
@@ -325,7 +325,7 @@ export default function History({
                 <span className="hx-label">Bank</span>
                 <div className="hx-chips scroll">
                   <button type="button" className={`hx-chip${bankId === '' ? ' on' : ''}`} aria-pressed={bankId === ''} onClick={() => setBankId('')}>All</button>
-                  {lookups.banks.map((bank) => (
+                  {lookups.banks.filter((bank) => !bank.hidden || bank.id === bankId).map((bank) => (
                     <button key={bank.id} type="button" className={`hx-chip${bankId === bank.id ? ' on' : ''}`} aria-pressed={bankId === bank.id}
                       onClick={() => setBankId(bankId === bank.id ? '' : bank.id)}>
                       {bank.name}

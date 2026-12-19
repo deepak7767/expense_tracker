@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { addLookup, deleteLookup, updateCategoryAppearance, updateLookup } from './db.js'
+import { addLookup, deleteLookup, hideLookup, updateCategoryAppearance, updateLookup } from './db.js'
 import DatePickerSheet from './DatePickerSheet.jsx'
 import { categoryColor, categoryEmoji, categoryIcon } from './dashboardUtils.jsx'
 import LongPressButton from './LongPressButton.jsx'
@@ -79,8 +79,10 @@ function LookupChoices({
             title={currentUserId && item.owner_id === currentUserId
               ? `Select ${item.name}; long press or press F2 to edit category`
               : showColor
-                ? `Select ${item.name}; long press or press F2 to personalize its emoji and color`
-              : `Select ${item.name}; long press to check edit access`}
+                ? `Select ${item.name}; long press or press F2 to personalize or hide this category`
+                : !item.owner_id
+                  ? `Select ${item.name}; long press to hide this bank from your choices`
+                  : `Select ${item.name}; long press to check edit access`}
             onClick={() => onChange(item.id)}
             onLongPress={() => onRename(item)}
           >
@@ -167,6 +169,7 @@ function LookupChoices({
           </label>
           <div className="ax-category-editor-actions">
             {canEditName && <button type="button" className="ax-category-delete" disabled={busy} onClick={() => onDelete(editingItem)}>Delete</button>}
+            {!canEditName && !editingItem.owner_id && <button type="button" className="ax-category-delete" disabled={busy} onClick={() => onDelete(editingItem)}>Hide</button>}
             <span />
             <button type="button" className="ax-category-cancel" disabled={busy} onClick={onRenameCancel}>Cancel</button>
             <button type="button" className="ax-category-save" disabled={busy || (canEditName && !draft.trim())} onClick={() => onRenameCommit(editingItem)}>
@@ -270,6 +273,10 @@ export default function AddExpense({
       startRenameLookup(table, item)
       return
     }
+    if (!item.owner_id) {
+      removeLookup(table, item)
+      return
+    }
     setLookupNotice(`You can't edit this ${table === 'categories' ? 'category' : 'bank'}`)
     clearTimeout(lookupNoticeTimer.current)
     lookupNoticeTimer.current = setTimeout(() => setLookupNotice(''), 2200)
@@ -347,12 +354,17 @@ export default function AddExpense({
 
   const removeLookup = async (table, item) => {
     const type = table === 'categories' ? 'category' : 'bank'
+    const isDefault = !item.owner_id
     const relatedRecords = table === 'categories' ? 'expenses or goals' : 'expenses'
-    if (!window.confirm(`Delete "${item.name}"? Existing ${relatedRecords} that use it will prevent deletion.`)) return
+    const message = isDefault
+      ? `Hide "${item.name}" from your ${type} choices? Existing expenses will keep it.`
+      : `Delete "${item.name}"? Existing ${relatedRecords} that use it will prevent deletion.`
+    if (!window.confirm(message)) return
     setBusy(true)
     setError('')
     try {
-      await deleteLookup(table, item.id, currentUserId)
+      if (isDefault) await hideLookup(table, item.id, currentUserId)
+      else await deleteLookup(table, item.id, currentUserId)
       await onLookupAdded?.()
       if (table === 'categories') {
         setCategory((current) => current === item.id ? '' : current)
