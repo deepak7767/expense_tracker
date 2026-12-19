@@ -3,6 +3,7 @@ import AddExpense from './AddExpense.jsx'
 import DailyChart from './DailyChart.jsx'
 import GoalsSheet from './GoalsSheet.jsx'
 import History from './History.jsx'
+import LongPressButton from './LongPressButton.jsx'
 import Overview from './Overview.jsx'
 import Settings from './Settings.jsx'
 import TaskSheet from './TaskSheet.jsx'
@@ -69,6 +70,7 @@ export default function Home({ user, inviteNotice, onSignOut }) {
   const [historyPaidById, setHistoryPaidById] = useState('')
   const [categoryActionId, setCategoryActionId] = useState('')
   const [categoryEditId, setCategoryEditId] = useState('')
+  const [categoryGoalId, setCategoryGoalId] = useState('')
   const [goalsOpen, setGoalsOpen] = useState(false)
   const [showCategoryGoals, setShowCategoryGoals] = useState(false)
   const [showMonthlyGoals, setShowMonthlyGoals] = useState(false)
@@ -521,6 +523,12 @@ export default function Home({ user, inviteNotice, onSignOut }) {
     if (origin && Math.hypot(event.clientX - origin.x, event.clientY - origin.y) > 10) cancelPaidByHold()
   }
 
+  function addForCurrentView() {
+    if (activeView === 'expenses') setOpen(true)
+    else if (activeView === 'reminders') setTaskAddOpen(true)
+    else setAddChoiceOpen(true)
+  }
+
   return (
     <div className="app">
       <header className="topbar">
@@ -567,9 +575,15 @@ export default function Home({ user, inviteNotice, onSignOut }) {
             </svg>
             <span>Expenses</span>
           </button>
-          <button type="button" className="add-btn" aria-label="Add" title="Add expense or task" onClick={() => setAddChoiceOpen(true)}>
+          <LongPressButton
+            className="add-btn"
+            aria-label="Add"
+            title="Add to this screen; long press to choose expense or task"
+            onClick={addForCurrentView}
+            onLongPress={() => setAddChoiceOpen(true)}
+          >
             <span className="plus" aria-hidden="true">+</span>
-          </button>
+          </LongPressButton>
           <button type="button" className={`bottom-nav-button${activeView === 'reminders' ? ' active' : ''}`} aria-current={activeView === 'reminders' ? 'page' : undefined} onClick={() => setActiveView('reminders')}>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <rect x="4" y="5" width="16" height="16" rx="2" />
@@ -800,6 +814,15 @@ export default function Home({ user, inviteNotice, onSignOut }) {
               <span aria-hidden="true">›</span>
             </button>
             <button type="button" className="add-choice-option" onClick={() => {
+              setCategoryGoalId(categoryActionId)
+              setCategoryActionId('')
+              setGoalsOpen(true)
+            }}>
+              <span className="add-choice-icon" aria-hidden="true">◎</span>
+              <span><strong>Add/edit category goal</strong><small>Set a monthly limit for this category</small></span>
+              <span aria-hidden="true">›</span>
+            </button>
+            <button type="button" className="add-choice-option" onClick={() => {
               const categoryId = categoryActionId
               setCategoryActionId('')
               showHistory('', categoryId)
@@ -865,7 +888,15 @@ export default function Home({ user, inviteNotice, onSignOut }) {
           }}
         />
       )}
-      {goalsOpen && <GoalsSheet user={user} lookups={lookups} onClose={() => { setGoalsOpen(false); refresh() }} />}
+      {goalsOpen && (
+        <GoalsSheet
+          key={categoryGoalId || 'all-goals'}
+          user={user}
+          lookups={lookups}
+          initialCategoryId={categoryGoalId}
+          onClose={() => { setGoalsOpen(false); setCategoryGoalId(''); refresh() }}
+        />
+      )}
       {historyOpen && (
         <History
           key={`${historyDate || 'all'}-${historyCategoryId || 'all'}-${historyPaidById || 'all'}`}

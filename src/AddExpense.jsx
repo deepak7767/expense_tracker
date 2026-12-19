@@ -168,8 +168,7 @@ function LookupChoices({
               onChange={(event) => setColorDraft(event.target.value)} />
           </label>
           <div className="ax-category-editor-actions">
-            {canEditName && <button type="button" className="ax-category-delete" disabled={busy} onClick={() => onDelete(editingItem)}>Delete</button>}
-            {!canEditName && !editingItem.owner_id && <button type="button" className="ax-category-delete" disabled={busy} onClick={() => onDelete(editingItem)}>Hide</button>}
+            {(canEditName || !editingItem.owner_id) && <button type="button" className="ax-category-delete" disabled={busy} onClick={() => onDelete(editingItem)}>Delete</button>}
             <span />
             <button type="button" className="ax-category-cancel" disabled={busy} onClick={onRenameCancel}>Cancel</button>
             <button type="button" className="ax-category-save" disabled={busy || (canEditName && !draft.trim())} onClick={() => onRenameCommit(editingItem)}>
@@ -357,7 +356,7 @@ export default function AddExpense({
     const isDefault = !item.owner_id
     const relatedRecords = table === 'categories' ? 'expenses or goals' : 'expenses'
     const message = isDefault
-      ? `Hide "${item.name}" from your ${type} choices? Existing expenses will keep it.`
+      ? `Delete "${item.name}" from your ${type} choices? It will be hidden for you; existing expenses will keep it.`
       : `Delete "${item.name}"? Existing ${relatedRecords} that use it will prevent deletion.`
     if (!window.confirm(message)) return
     setBusy(true)

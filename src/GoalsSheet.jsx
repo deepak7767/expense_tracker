@@ -17,7 +17,7 @@ const money = (amount) => {
   }).format(value)
 }
 
-export default function GoalsSheet({ user, lookups, onClose }) {
+export default function GoalsSheet({ user, lookups, initialCategoryId = '', onClose }) {
   const [goals, setGoals] = useState([])
   const [expenses, setExpenses] = useState([])
   const [goalType, setGoalType] = useState('monthly')
@@ -30,7 +30,7 @@ export default function GoalsSheet({ user, lookups, onClose }) {
   const [deletingId, setDeletingId] = useState('')
   const [error, setError] = useState('')
 
-  async function refresh() {
+  async function refresh(categoryId = '') {
     setLoading(true)
     setError('')
     try {
@@ -42,6 +42,26 @@ export default function GoalsSheet({ user, lookups, onClose }) {
       ])
       setGoals(goalRows)
       setExpenses(expenseRows)
+      if (categoryId) {
+        const existingGoal = goalRows.find((goal) =>
+          goal.goal_type === 'category' &&
+          goal.category_id === categoryId &&
+          goal.created_by === user.id
+        )
+        if (existingGoal) {
+          setGoalType('category')
+          setCategoryId(categoryId)
+          setAmount(String(existingGoal.amount))
+          setVisibility(existingGoal.visibility)
+          setEditingId(existingGoal.id)
+        } else {
+          setGoalType('category')
+          setCategoryId(categoryId)
+          setAmount('')
+          setVisibility('personal')
+          setEditingId('')
+        }
+      }
     } catch (e) {
       setError(e.message || 'Could not load goals')
     } finally {
@@ -49,7 +69,7 @@ export default function GoalsSheet({ user, lookups, onClose }) {
     }
   }
 
-  useEffect(() => { refresh() }, [])
+  useEffect(() => { refresh(initialCategoryId) }, [initialCategoryId, user.id])
 
   function resetForm() {
     setGoalType('monthly')
@@ -140,7 +160,9 @@ export default function GoalsSheet({ user, lookups, onClose }) {
       <section className="goals-dialog" role="dialog" aria-modal="true" aria-labelledby="goals-title" onClick={(e) => e.stopPropagation()}>
         <div className="grab" aria-hidden="true" />
         <div className="sheet-head">
-          <h2 id="goals-title">Monthly goals</h2>
+          <h2 id="goals-title">{initialCategoryId
+            ? `${lookups.categories.find((category) => category.id === initialCategoryId)?.name ?? 'Category'} goal`
+            : 'Monthly goals'}</h2>
           <button type="button" className="x" onClick={onClose} aria-label="Close">×</button>
         </div>
         <p className="muted">Track spending against a monthly limit. Progress resets each month.</p>
