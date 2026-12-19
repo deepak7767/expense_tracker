@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { NoteContent } from './NotesEditor.jsx'
 import { categoryColor, EmptyState, fmt } from './dashboardUtils.jsx'
 import DatePickerSheet from './DatePickerSheet.jsx'
 
@@ -324,7 +325,7 @@ export default function History({
                             <div className="hx-main">
                               <strong>{categoryName}</strong>
                               <small>{name(lookups.banks, expense.bank_id)} · Paid by {name(lookups.members, expense.paid_by)}</small>
-                              {expense.note && <small className="hx-note">{expense.note}</small>}
+                              {expense.note && <div className="hx-note hx-note-rich"><NoteContent value={expense.note} /></div>}
                               {!mine && <small className="hx-by">Added by {name(lookups.members, expense.created_by) === '—' ? 'another member' : name(lookups.members, expense.created_by)}</small>}
                             </div>
                             <div className="hx-side">

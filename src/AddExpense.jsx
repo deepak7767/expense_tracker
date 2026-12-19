@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import { addLookup } from './db.js'
+import { addLookup, updateLookup } from './db.js'
 import DatePickerSheet from './DatePickerSheet.jsx'
+import LongPressButton from './LongPressButton.jsx'
+import NotesEditor from './NotesEditor.jsx'
 import './AddExpense.css'
 
 const ICONS = {
@@ -35,6 +37,11 @@ const readLastBank = () => {
 const saveLastBank = (id) => {
   try { localStorage.setItem(LAST_BANK_KEY, id) } catch { /* Storage is optional. */ }
 }
+const countLookupUsage = (expenses, key) => expenses.reduce((counts, expense) => {
+  const id = expense[key]
+  if (id) counts[id] = (counts[id] || 0) + 1
+  return counts
+}, {})
 const money = (value) => new Intl.NumberFormat('en-IN', {
   style: 'currency',
   currency: 'INR',
@@ -43,21 +50,46 @@ const money = (value) => new Intl.NumberFormat('en-IN', {
 }).format(value)
 const initials = (value) => (value || '?').split(' ').map((part) => part[0]).slice(0, 2).join('').toUpperCase()
 
-function LookupChoices({ label, items, value, onChange, icon, adding, draft, setDraft, onStart, onCommit, onCancel }) {
+function LookupChoices({
+  label, items, value, onChange, icon, adding, draft, setDraft, onStart, onCommit, onCancel,
+  editingId, onRename, onRenameCommit, onRenameCancel, busy, usage = {}, showAll, onToggleAll,
+}) {
+  const rankedItems = [...items].sort((a, b) => (usage[b.id] || 0) - (usage[a.id] || 0) || a.name.localeCompare(b.name))
+  const popularItems = rankedItems.slice(0, 3)
+  const selectedIsOutsidePopular = value && !popularItems.some((item) => item.id === value)
+  const visibleItems = showAll
+    ? rankedItems
+    : selectedIsOutsidePopular
+      ? [...popularItems.slice(0, 2), rankedItems.find((item) => item.id === value)].filter(Boolean)
+      : popularItems
+
   return (
     <section>
       <h3>{label}</h3>
       <div className="ax-chips ax-grid">
-        {items.map((item) => (
-          <button
-            type="button"
+        {visibleItems.map((item) => editingId === item.id ? (
+          <div className="ax-newcat" key={item.id}>
+            <input autoFocus value={draft} maxLength={80} aria-label={`Rename ${label.toLowerCase()}`}
+              onChange={(event) => setDraft(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') { event.preventDefault(); onRenameCommit(item) }
+                if (event.key === 'Escape') onRenameCancel()
+              }}
+            />
+            <button type="button" className="ax-mini" disabled={busy || !draft.trim()} onClick={() => onRenameCommit(item)}>Save</button>
+            <button type="button" className="ax-mini" disabled={busy} onClick={onRenameCancel}>Cancel</button>
+          </div>
+        ) : (
+          <LongPressButton
             key={item.id}
             className={`ax-chip ${value === item.id ? 'on' : ''}`}
             aria-pressed={value === item.id}
+            title={`Select ${item.name}; long press or press F2 to rename`}
             onClick={() => onChange(item.id)}
+            onLongPress={() => onRename(item)}
           >
             <span className="ax-ico">{icon(item.name)}</span>{item.name}
-          </button>
+          </LongPressButton>
         ))}
         {adding ? (
           <div className="ax-newcat">
@@ -81,6 +113,11 @@ function LookupChoices({ label, items, value, onChange, icon, adding, draft, set
         ) : (
           <button type="button" className="ax-chip ax-add" onClick={onStart}>＋ New</button>
         )}
+        {rankedItems.length > 3 && (
+          <button type="button" className="ax-chip ax-more" aria-expanded={showAll} onClick={onToggleAll}>
+            {showAll ? 'Less' : 'More'}
+          </button>
+        )}
       </div>
     </section>
   )
@@ -94,6 +131,7 @@ export default function AddExpense({
   initial,
   categories = [],
   banks = [],
+  expenseHistory = [],
   payers = [],
   currentUserId,
   onLookupAdded,
@@ -106,8 +144,13 @@ export default function AddExpense({
   const [date, setDate] = useState(today())
   const [paidBy, setPaidBy] = useState('')
   const [note, setNote] = useState('')
+  const [showNotes, setShowNotes] = useState(false)
   const [addingLookup, setAddingLookup] = useState('')
   const [newLookup, setNewLookup] = useState('')
+  const [editingLookup, setEditingLookup] = useState(null)
+  const [renameLookup, setRenameLookup] = useState('')
+  const [showAllCategories, setShowAllCategories] = useState(false)
+  const [showAllBanks, setShowAllBanks] = useState(false)
   const [datePickerOpen, setDatePickerOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const [done, setDone] = useState(false)
@@ -122,14 +165,17 @@ export default function AddExpense({
     setBusy(false)
     setAddingLookup('')
     setNewLookup('')
+    setEditingLookup(null)
+    setRenameLookup('')
+    setShowAllCategories(false)
+    setShowAllBanks(false)
     setAmount(initial ? String(initial.amount ?? '') : '')
     setCategory(initial?.category_id ?? '')
     setBank(initial?.bank_id ?? (banks.some((item) => item.id === lastBank) ? lastBank : ''))
     setDate(initial?.spent_on ?? today())
     setPaidBy(initial?.paid_by ?? currentUserId ?? '')
     setNote(initial?.note ?? '')
-    const timer = setTimeout(() => !initial && amountRef.current?.focus(), 350)
-    return () => clearTimeout(timer)
+    setShowNotes(false)
   }, [open]) // props are initialized when the keyed sheet opens
 
   useEffect(() => {
@@ -163,6 +209,30 @@ export default function AddExpense({
       setNewLookup('')
     } catch (e) {
       setError(e.message || `Could not add ${addingLookup}`)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const startRenameLookup = (table, item) => {
+    setEditingLookup({ table, id: item.id })
+    setRenameLookup(item.name)
+    setAddingLookup('')
+    setNewLookup('')
+  }
+
+  const commitRenameLookup = async (item) => {
+    const name = renameLookup.trim()
+    if (!name || busy || !editingLookup) return
+    setBusy(true)
+    setError('')
+    try {
+      await updateLookup(editingLookup.table, item.id, name)
+      await onLookupAdded?.()
+      setEditingLookup(null)
+      setRenameLookup('')
+    } catch (e) {
+      setError(e.message || `Could not rename ${editingLookup.table === 'categories' ? 'category' : 'bank'}`)
     } finally {
       setBusy(false)
     }
@@ -212,13 +282,20 @@ export default function AddExpense({
   }
 
   const quick = date === today() ? 'today' : date === yesterday() ? 'yesterday' : 'custom'
+  const categoryUsage = countLookupUsage(expenseHistory, 'category_id')
+  const bankUsage = countLookupUsage(expenseHistory, 'bank_id')
 
   return (
     <div className="ax-overlay" onClick={onClose}>
       <div className="ax-sheet" role="dialog" aria-modal="true" aria-labelledby="ax-title" onClick={(event) => event.stopPropagation()}>
         <div className="ax-grab" />
         <header className="ax-head">
-          <h2 id="ax-title">{editing ? 'Edit expense' : 'Add expense'}</h2>
+          <div className="ax-head-main">
+            <h2 id="ax-title">{editing ? 'Edit expense' : 'Add expense'}</h2>
+            <button type="button" className="ax-note-toggle" aria-expanded={showNotes} aria-controls="ax-note-field" onClick={() => setShowNotes((shown) => !shown)}>
+              {showNotes ? 'Hide notes' : '＋ Notes'}
+            </button>
+          </div>
           <button type="button" className="ax-x" onClick={onClose} aria-label="Close">✕</button>
         </header>
 
@@ -242,6 +319,21 @@ export default function AddExpense({
                 />
               </label>
 
+              {showNotes && (
+                <section className="ax-note-panel" id="ax-note-field">
+                  <label htmlFor="ax-note-input">Notes <em>optional</em></label>
+                  <NotesEditor
+                    id="ax-note-input"
+                    textareaClassName="ax-note"
+                    value={note}
+                    onChange={setNote}
+                    maxLength={200}
+                    placeholder="What was it for?"
+                    ariaLabel="Expense notes"
+                  />
+                </section>
+              )}
+
               <LookupChoices
                 label="Category"
                 items={categories}
@@ -254,6 +346,14 @@ export default function AddExpense({
                 onStart={() => { setAddingLookup('category'); setNewLookup('') }}
                 onCommit={commitLookup}
                 onCancel={() => { setAddingLookup(''); setNewLookup('') }}
+                editingId={editingLookup?.table === 'categories' ? editingLookup.id : ''}
+                onRename={(item) => startRenameLookup('categories', item)}
+                onRenameCommit={commitRenameLookup}
+                onRenameCancel={() => { setEditingLookup(null); setRenameLookup('') }}
+                busy={busy}
+                usage={categoryUsage}
+                showAll={showAllCategories}
+                onToggleAll={() => setShowAllCategories((shown) => !shown)}
               />
 
               <section>
@@ -291,6 +391,14 @@ export default function AddExpense({
                 onStart={() => { setAddingLookup('bank'); setNewLookup('') }}
                 onCommit={commitLookup}
                 onCancel={() => { setAddingLookup(''); setNewLookup('') }}
+                editingId={editingLookup?.table === 'banks' ? editingLookup.id : ''}
+                onRename={(item) => startRenameLookup('banks', item)}
+                onRenameCommit={commitRenameLookup}
+                onRenameCancel={() => { setEditingLookup(null); setRenameLookup('') }}
+                busy={busy}
+                usage={bankUsage}
+                showAll={showAllBanks}
+                onToggleAll={() => setShowAllBanks((shown) => !shown)}
               />
 
               <section>
@@ -313,16 +421,6 @@ export default function AddExpense({
                 </div>
               </section>
 
-              <section>
-                <h3>Note <em>optional</em></h3>
-                <input
-                  className="ax-note"
-                  value={note}
-                  maxLength={200}
-                  placeholder="What was it for?"
-                  onChange={(event) => setNote(event.target.value)}
-                />
-              </section>
             </div>
 
             <footer className="ax-foot">

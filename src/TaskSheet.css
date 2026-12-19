@@ -51,8 +51,10 @@
   padding: 10px 20px 4px;
 }
 
+.tx-head-main { display: flex; min-width: 0; flex: 1; align-items: center; justify-content: space-between; gap: 12px; }
 .tx-head h2 { margin: 1px 0 0; font-size: 1.2rem; }
 .tx-eyebrow { color: var(--tx-accent); font-size: .68rem; font-weight: 750; letter-spacing: .1em; text-transform: uppercase; }
+.tx-note-toggle { flex: none; border: 0; border-radius: 10px; background: var(--tx-accent-soft); color: var(--tx-accent); padding: 8px 10px; font: inherit; font-size: .75rem; font-weight: 700; cursor: pointer; }
 .tx-close {
   width: 38px;
   height: 38px;
@@ -228,6 +230,7 @@
   outline: 2px solid var(--tx-accent);
   outline-offset: 2px;
 }
+.tx-note-toggle:focus-visible { outline: 2px solid var(--tx-accent); outline-offset: 2px; }
 .tx-new-category input:focus-visible, .tx-input:focus-visible, .tx-description textarea:focus-visible {
   outline: 2px solid var(--tx-accent);
   outline-offset: 1px;

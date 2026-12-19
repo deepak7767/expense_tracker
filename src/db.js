@@ -81,6 +81,12 @@ export async function addLookup(table, name) {
   return data
 }
 
+export async function updateLookup(table, id, name) {
+  const { data, error } = await supabase.from(table).update({ name: name.trim() }).eq('id', id).select('id,name').single()
+  if (error) throw error
+  return data
+}
+
 export async function addExpense(e) {
   const { data, error } = await supabase.from('expenses').insert(e).select().single()
   if (error) throw error

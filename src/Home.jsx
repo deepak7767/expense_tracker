@@ -787,6 +787,7 @@ export default function Home({ user, inviteNotice, onSignOut }) {
           initial={editingExpense}
           categories={lookups.categories}
           banks={lookups.banks}
+          expenseHistory={expenses}
           payers={lookups.members}
           currentUserId={user.id}
           onLookupAdded={refresh}

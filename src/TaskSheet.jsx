@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
-import { addLookup, addTask, getTaskCategories, updateTask } from './db.js'
+import { addLookup, addTask, getTaskCategories, updateLookup, updateTask } from './db.js'
 import DatePickerSheet from './DatePickerSheet.jsx'
+import LongPressButton from './LongPressButton.jsx'
+import NotesEditor from './NotesEditor.jsx'
 import TimePickerSheet from './TimePickerSheet.jsx'
 import './TaskSheet.css'
 
@@ -19,6 +21,7 @@ const initials = (value) => (value || '?').split(' ').map((part) => part[0]).sli
 export default function TaskSheet({ task, user, members = [], onClose, onSaved }) {
   const [title, setTitle] = useState(task?.title ?? '')
   const [description, setDescription] = useState(task?.description ?? '')
+  const [showNotes, setShowNotes] = useState(false)
   const [dueOn, setDueOn] = useState(task?.due_on ?? '')
   const [dueTime, setDueTime] = useState(task?.due_time?.slice(0, 5) ?? '')
   const [showDate, setShowDate] = useState(Boolean(task?.due_on))
@@ -31,6 +34,7 @@ export default function TaskSheet({ task, user, members = [], onClose, onSaved }
   const [categoriesLoading, setCategoriesLoading] = useState(true)
   const [categoryDraft, setCategoryDraft] = useState('')
   const [addingCategory, setAddingCategory] = useState(false)
+  const [editingCategoryId, setEditingCategoryId] = useState('')
   const [savingCategory, setSavingCategory] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
@@ -72,6 +76,30 @@ export default function TaskSheet({ task, user, members = [], onClose, onSaved }
       setAddingCategory(false)
     } catch (e) {
       setError(e.message || 'Could not add category')
+    } finally {
+      setSavingCategory(false)
+    }
+  }
+
+  function startRenameCategory(item) {
+    setEditingCategoryId(item.id)
+    setCategoryDraft(item.name)
+    setAddingCategory(false)
+  }
+
+  async function renameCategory(item) {
+    const name = categoryDraft.trim()
+    if (!name || savingCategory) return
+    setSavingCategory(true)
+    setError('')
+    try {
+      const row = await updateLookup('task_categories', item.id, name)
+      setCategories((current) => current.map((categoryItem) => categoryItem.id === row.id ? row : categoryItem)
+        .sort((a, b) => a.name.localeCompare(b.name)))
+      setCategoryDraft('')
+      setEditingCategoryId('')
+    } catch (e) {
+      setError(e.message || 'Could not rename category')
     } finally {
       setSavingCategory(false)
     }
@@ -124,9 +152,14 @@ export default function TaskSheet({ task, user, members = [], onClose, onSaved }
       <form className="tx-sheet" role="dialog" aria-modal="true" aria-labelledby="tx-title" onClick={(event) => event.stopPropagation()} onSubmit={submit}>
         <div className="tx-grab" aria-hidden="true" />
         <header className="tx-head">
-          <div>
-            <span className="tx-eyebrow">{task ? 'Keep things on track' : "Plan what's next"}</span>
-            <h2 id="tx-title">{task ? 'Edit task' : 'Add task'}</h2>
+          <div className="tx-head-main">
+            <div>
+              <span className="tx-eyebrow">{task ? 'Keep things on track' : "Plan what's next"}</span>
+              <h2 id="tx-title">{task ? 'Edit task' : 'Add task'}</h2>
+            </div>
+            <button type="button" className="tx-note-toggle" aria-expanded={showNotes} aria-controls="tx-note-field" onClick={() => setShowNotes((shown) => !shown)}>
+              {showNotes ? 'Hide notes' : '＋ Notes'}
+            </button>
           </div>
           <button type="button" className="tx-close" onClick={onClose} aria-label="Close">×</button>
         </header>
@@ -135,7 +168,6 @@ export default function TaskSheet({ task, user, members = [], onClose, onSaved }
           <label className="tx-title-field">
             <span className="tx-title-icon" aria-hidden="true">✓</span>
             <input
-              autoFocus
               value={title}
               maxLength={160}
               onChange={(event) => setTitle(event.target.value)}
@@ -144,6 +176,22 @@ export default function TaskSheet({ task, user, members = [], onClose, onSaved }
               required
             />
           </label>
+
+          {showNotes && (
+            <section className="tx-section tx-description" id="tx-note-field">
+              <div className="tx-section-head">
+                <h3>Notes</h3>
+                <span>Optional</span>
+              </div>
+              <NotesEditor
+                value={description}
+                maxLength={500}
+                onChange={setDescription}
+                placeholder="Add a few details"
+                ariaLabel="Task notes"
+              />
+            </section>
+          )}
 
           <section className="tx-section">
             <div className="tx-section-head">
@@ -154,16 +202,29 @@ export default function TaskSheet({ task, user, members = [], onClose, onSaved }
               <p className="tx-muted">Loading categories…</p>
             ) : (
               <div className="tx-chips" role="group" aria-label="Task category">
-                {categories.map((item) => (
-                  <button
-                    type="button"
+                {categories.map((item) => editingCategoryId === item.id ? (
+                  <div className="tx-new-category" key={item.id}>
+                    <input autoFocus value={categoryDraft} maxLength={80} aria-label="Rename task category"
+                      onChange={(event) => setCategoryDraft(event.target.value)}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter') { event.preventDefault(); renameCategory(item) }
+                        if (event.key === 'Escape') { setEditingCategoryId(''); setCategoryDraft('') }
+                      }}
+                    />
+                    <button type="button" className="tx-inline-button" disabled={savingCategory || !categoryDraft.trim()} onClick={() => renameCategory(item)}>Save</button>
+                    <button type="button" className="tx-inline-button muted" disabled={savingCategory} onClick={() => { setEditingCategoryId(''); setCategoryDraft('') }}>Cancel</button>
+                  </div>
+                ) : (
+                  <LongPressButton
                     key={item.id}
                     className={`tx-chip${category === item.id ? ' on' : ''}`}
                     aria-pressed={category === item.id}
+                    title={`Select ${item.name}; long press or press F2 to rename`}
                     onClick={() => setCategory(item.id)}
+                    onLongPress={() => startRenameCategory(item)}
                   >
                     {item.name}
-                  </button>
+                  </LongPressButton>
                 ))}
                 {!addingCategory && (
                   <button type="button" className="tx-chip tx-add" onClick={() => setAddingCategory(true)}>＋ New</button>
@@ -293,13 +354,6 @@ export default function TaskSheet({ task, user, members = [], onClose, onSaved }
             </div>
           </section>
 
-          <label className="tx-section tx-description">
-            <div className="tx-section-head">
-              <h3>Notes</h3>
-              <span>Optional</span>
-            </div>
-            <textarea value={description} maxLength={500} onChange={(event) => setDescription(event.target.value)} placeholder="Add a few details" rows={3} />
-          </label>
         </div>
 
         <footer className="tx-foot">

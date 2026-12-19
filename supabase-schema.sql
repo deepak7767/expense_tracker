@@ -145,7 +145,8 @@ create index if not exists tasks_created_by_idx on tasks (created_by);
 create index if not exists tasks_assignee_id_idx on tasks (assignee_id);
 alter table tasks enable row level security;
 grant select, insert, update, delete on public.tasks to authenticated;
-grant select, insert on public.task_categories to authenticated;
+grant select, insert, update on public.task_categories to authenticated;
+grant select, insert, update on public.categories, public.banks to authenticated;
 
 drop table if exists public.task_hides;
 
@@ -239,6 +240,9 @@ create policy "task categories read" on task_categories for select to authentica
 drop policy if exists "task categories insert" on task_categories;
 create policy "task categories insert" on task_categories for insert to authenticated
   with check (name = btrim(name) and char_length(name) between 1 and 80);
+drop policy if exists "task categories update" on task_categories;
+create policy "task categories update" on task_categories for update to authenticated
+  using (true) with check (name = btrim(name) and char_length(name) between 1 and 80);
 
 drop policy if exists "tasks read own and shared" on tasks;
 create policy "tasks read own and shared" on tasks for select to authenticated
@@ -510,12 +514,18 @@ create policy "categories read" on categories for select to authenticated using 
 drop policy if exists "categories insert" on categories;
 create policy "categories insert" on categories for insert to authenticated
   with check (name = btrim(name) and char_length(name) between 1 and 80);
+drop policy if exists "categories update" on categories;
+create policy "categories update" on categories for update to authenticated
+  using (true) with check (name = btrim(name) and char_length(name) between 1 and 80);
 drop policy if exists "auth all" on banks;
 drop policy if exists "banks read" on banks;
 create policy "banks read" on banks for select to authenticated using (true);
 drop policy if exists "banks insert" on banks;
 create policy "banks insert" on banks for insert to authenticated
   with check (name = btrim(name) and char_length(name) between 1 and 80);
+drop policy if exists "banks update" on banks;
+create policy "banks update" on banks for update to authenticated
+  using (true) with check (name = btrim(name) and char_length(name) between 1 and 80);
 drop policy if exists "auth all" on expenses;
 drop policy if exists "expenses read connected" on expenses;
 create policy "expenses read connected" on expenses for select to authenticated
