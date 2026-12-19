@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { addLookup, deleteLookup, hideLookup, updateCategoryAppearance, updateLookup } from './db.js'
 import DatePickerSheet from './DatePickerSheet.jsx'
-import { categoryColor, categoryEmoji, categoryIcon } from './dashboardUtils.jsx'
+import { CATEGORY_COLORS, categoryColor, categoryEmoji, categoryIcon } from './dashboardUtils.jsx'
 import LongPressButton from './LongPressButton.jsx'
 import NotesEditor from './NotesEditor.jsx'
 import './AddExpense.css'
@@ -159,14 +159,28 @@ function LookupChoices({
               Use suggested emoji
             </button>
           </div>
-          <label className="ax-color-choice">
+          <div className="ax-color-choice">
             <span>
               <strong>Chart color</strong>
               <small>Only your charts and views will change</small>
             </span>
-            <input type="color" value={colorDraft} aria-label="Personal category color"
-              onChange={(event) => setColorDraft(event.target.value)} />
-          </label>
+            <div className="ax-color-options" role="group" aria-label="Category chart color">
+              {CATEGORY_COLORS.map(({ name, value }) => (
+                <button
+                  key={value}
+                  type="button"
+                  className={colorDraft.toLowerCase() === value ? 'selected' : ''}
+                  aria-label={`Use ${name.toLowerCase()} category color`}
+                  aria-pressed={colorDraft.toLowerCase() === value}
+                  title={name}
+                  disabled={busy}
+                  onClick={() => setColorDraft(value)}
+                >
+                  <span style={{ backgroundColor: value }} />
+                </button>
+              ))}
+            </div>
+          </div>
           <div className="ax-category-editor-actions">
             {(canEditName || !editingItem.owner_id) && <button type="button" className="ax-category-delete" disabled={busy} onClick={() => onDelete(editingItem)}>Delete</button>}
             <span />
@@ -435,7 +449,11 @@ export default function AddExpense({
           <div className="ax-head-main">
             <h2 id="ax-title">{editing ? 'Edit expense' : 'Add expense'}</h2>
             <button type="button" className="ax-note-toggle" aria-expanded={showNotes} aria-controls="ax-note-field" onClick={() => setShowNotes((shown) => !shown)}>
-              {showNotes ? 'Hide notes' : '＋ Notes'}
+              <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                <path d="M4 3.5h8l4 4v9H4v-13Z" />
+                <path d="M12 3.5v4h4M7 11h6M7 14h6" />
+              </svg>
+              {showNotes ? 'Hide notes' : note ? 'Edit note' : 'Add note'}
             </button>
           </div>
           <button type="button" className="ax-x" onClick={onClose} aria-label="Close">✕</button>

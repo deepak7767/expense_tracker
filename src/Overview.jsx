@@ -42,6 +42,7 @@ export default function Overview({
   onAddExpense,
 }) {
   const [datePickerField, setDatePickerField] = useState('')
+  const [showAllCategories, setShowAllCategories] = useState(false)
   const colorFor = (id) => categoryColor(id, lookups.categories)
   const categoryHoldTimer = useRef(null)
   const categoryFeedbackTimer = useRef(null)
@@ -266,8 +267,8 @@ export default function Overview({
               onSelect={toggleCategoryFilter}
               onHover={setHoverCategory}
             />
-            <ul className="category-pie-legend" aria-label="Spending by category">
-              {categoryPieRows.map((category) => {
+            <ul id="category-pie-legend" className="category-pie-legend" aria-label="Spending by category">
+              {(showAllCategories ? categoryPieRows : categoryPieRows.slice(0, 3)).map((category) => {
                 const percentage = categoryChartTotal
                   ? Math.round((category.total / categoryChartTotal) * 100)
                   : 0
@@ -298,6 +299,20 @@ export default function Overview({
                 )
               })}
             </ul>
+            {categoryPieRows.length > 3 && (
+              <button
+                type="button"
+                className="category-pie-expand"
+                aria-expanded={showAllCategories}
+                aria-controls="category-pie-legend"
+                onClick={() => setShowAllCategories((shown) => !shown)}
+              >
+                {showAllCategories ? 'Show fewer categories' : 'Show all categories'}
+                <svg className={showAllCategories ? 'expanded' : ''} viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                  <path d="m5 7.5 5 5 5-5" />
+                </svg>
+              </button>
+            )}
           </div>
         )}
       </div>

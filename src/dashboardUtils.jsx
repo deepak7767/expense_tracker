@@ -1,5 +1,14 @@
 // Keep category colors distinct and use a neutral fallback beyond the validated palette.
-const CATEGORY_COLORS = ['#0d9488', '#7c3aed', '#ea580c', '#2563eb', '#db2777', '#65a30d', '#0891b2', '#b45309']
+export const CATEGORY_COLORS = [
+  { name: 'Teal', value: '#0d9488' },
+  { name: 'Violet', value: '#7c3aed' },
+  { name: 'Orange', value: '#ea580c' },
+  { name: 'Blue', value: '#2563eb' },
+  { name: 'Pink', value: '#db2777' },
+  { name: 'Green', value: '#65a30d' },
+  { name: 'Cyan', value: '#0891b2' },
+  { name: 'Amber', value: '#b45309' },
+]
 const OTHER_COLOR = '#94a3b8'
 const CATEGORY_EMOJIS = {
   food: '🍽️', groceries: '🛒', rent: '🏠', transport: '🚗', fuel: '⛽',
@@ -36,7 +45,7 @@ export const categoryColor = (categoryId, categories) => {
   const category = categories.find((item) => item.id === categoryId)
   if (category?.personal_color) return category.personal_color
   const index = categories.findIndex((item) => item.id === categoryId)
-  return index >= 0 && index < CATEGORY_COLORS.length ? CATEGORY_COLORS[index] : OTHER_COLOR
+  return index >= 0 && index < CATEGORY_COLORS.length ? CATEGORY_COLORS[index].value : OTHER_COLOR
 }
 
 export const categoryEmoji = (name = '') => {

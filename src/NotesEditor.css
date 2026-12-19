@@ -1,22 +1,30 @@
-.notes-editor { display: grid; gap: 8px; }
-.notes-toolbar { display: flex; flex-wrap: wrap; gap: 5px; }
+.notes-editor { display: grid; gap: 10px; min-width: 0; }
+.notes-toolbar { display: flex; flex-wrap: nowrap; gap: 6px; overflow-x: auto; padding: 2px 1px 5px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.notes-toolbar::-webkit-scrollbar { display: none; }
 .notes-toolbar button {
-  min-width: 34px;
-  min-height: 32px;
-  padding: 4px 8px;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  min-height: 40px;
+  padding: 0;
   border: 1px solid var(--line, #e2e8e6);
-  border-radius: 8px;
-  background: var(--bg, #f3f6f5);
-  color: var(--ink, #14201d);
+  border-radius: 12px;
+  background: var(--card, #fff);
+  color: var(--muted, #6b7a76);
   font: inherit;
-  font-size: .82rem;
+  font-size: .9rem;
   font-weight: 650;
   cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
 }
+.notes-toolbar button:active { background: var(--select-focus, rgba(15,118,110,.12)); color: var(--brand, #0f766e); transform: scale(.96); }
 .notes-toolbar button:focus-visible { outline: 2px solid var(--brand, #0f766e); outline-offset: 1px; }
-.notes-editor textarea { box-sizing: border-box; width: 100%; font: inherit; }
+.notes-editor textarea { box-sizing: border-box; width: 100%; min-height: 100px; padding: 12px 14px; border: 1px solid var(--line, #e2e8e6); border-radius: 13px; background: var(--card, #fff); color: var(--ink, #14201d); font: inherit; line-height: 1.5; resize: vertical; }
+.notes-editor textarea:focus { border-color: var(--brand, #0f766e); outline: 0; box-shadow: 0 0 0 3px var(--select-focus, rgba(15,118,110,.12)); }
 .note-content { display: grid; gap: 2px; white-space: normal; }
 .note-line { display: block; min-height: 1em; }
 .note-list-item, .note-checklist { display: flex; align-items: baseline; gap: 6px; }
 .note-marker { flex: none; min-width: 1em; }
-.note-checklist input { width: .9em; height: .9em; flex: none; margin: 0; accent-color: var(--brand, #0f766e); }
+.note-checklist input { width: .9em; height: .9em; min-height: 0; flex: none; margin: 0; accent-color: var(--brand, #0f766e); }
+@media (prefers-reduced-motion: reduce) { .notes-toolbar button { transition: none; } }
