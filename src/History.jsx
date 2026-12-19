@@ -1,7 +1,8 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState, useEffect } from 'react'
 import { NoteContent } from './NotesEditor.jsx'
 import { categoryColor, EmptyState, fmt } from './dashboardUtils.jsx'
 import DatePickerSheet from './DatePickerSheet.jsx'
+import { getExpensePage, getExpenses } from './db.js'
 
 const isoDate = (date) => new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 10)
 const addDays = (iso, amount) => {
@@ -37,9 +38,7 @@ const EditIcon = () => <Svg><path d="m16 4 4 4" /><path d="M4 20l4.25-.85L19 8.4
 const TrashIcon = () => <Svg><path d="M3 6h18" /><path d="M8 6V4h8v2" /><path d="m19 6-1 14H6L5 6" /><path d="M10 11v5M14 11v5" /></Svg>
 
 export default function History({
-  history,
-  loading,
-  error,
+  reloadToken,
   deletingId,
   lookups,
   userId,
@@ -51,6 +50,14 @@ export default function History({
   onEdit,
   onDelete,
 }) {
+  const [history, setHistory] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [historyError, setHistoryError] = useState('')
+  const [totalCount, setTotalCount] = useState(0)
+  const [hasMore, setHasMore] = useState(false)
+  const [exporting, setExporting] = useState(false)
+  const [retryCount, setRetryCount] = useState(0)
+  const requestVersion = useRef(0)
   const [search, setSearch] = useState('')
   const [minimumAmount, setMinimumAmount] = useState('')
   const [maximumAmount, setMaximumAmount] = useState('')
@@ -62,6 +69,72 @@ export default function History({
   const [datePickerField, setDatePickerField] = useState('')
   const [panelOpen, setPanelOpen] = useState(false)
   const name = (list, id) => list.find((item) => item.id === id)?.name ?? '—'
+
+  const filters = {
+    search,
+    minimumAmount,
+    maximumAmount,
+    bankId,
+    categoryId,
+    paidById,
+    startDate: dateFrom,
+    endDate: dateTo,
+  }
+
+  useEffect(() => {
+    const version = ++requestVersion.current
+    setHistory([])
+    setTotalCount(0)
+    setHasMore(false)
+    setLoading(true)
+    setHistoryError('')
+    const timer = window.setTimeout(async () => {
+      try {
+        const page = await getExpensePage(filters, 0)
+        if (version !== requestVersion.current) return
+        setHistory(page.expenses)
+        setTotalCount(page.count ?? page.expenses.length)
+        setHasMore(page.expenses.length < (page.count ?? page.expenses.length))
+      } catch (e) {
+        if (version === requestVersion.current) setHistoryError(e.message || 'Could not load transaction history')
+      } finally {
+        if (version === requestVersion.current) setLoading(false)
+      }
+    }, search.trim() ? 200 : 0)
+    return () => {
+      window.clearTimeout(timer)
+      if (requestVersion.current === version) requestVersion.current += 1
+    }
+  }, [search, minimumAmount, maximumAmount, bankId, categoryId, paidById, dateFrom, dateTo, reloadToken, retryCount])
+
+  async function loadMore() {
+    if (loading || !hasMore) return
+    const version = requestVersion.current
+    setLoading(true)
+    setHistoryError('')
+    try {
+      const page = await getExpensePage(filters, history.length)
+      if (version !== requestVersion.current) return
+      setHistory((current) => [...current, ...page.expenses])
+      setHasMore(history.length + page.expenses.length < (page.count ?? totalCount))
+      setTotalCount(page.count ?? totalCount)
+    } catch (e) {
+      if (version === requestVersion.current) setHistoryError(e.message || 'Could not load more transactions')
+    } finally {
+      if (version === requestVersion.current) setLoading(false)
+    }
+  }
+
+  async function deleteExpenseRow(expense) {
+    try {
+      const deleted = await onDelete(expense)
+      if (!deleted) return
+      setHistory((current) => current.filter((item) => item.id !== expense.id))
+      setTotalCount((count) => Math.max(0, count - 1))
+    } catch (e) {
+      setHistoryError(e.message || 'Could not delete expense')
+    }
+  }
 
   const filteredHistory = useMemo(() => {
     const query = search.trim().toLocaleLowerCase()
@@ -97,11 +170,22 @@ export default function History({
     return groups
   }, [filteredHistory])
 
-  const shownTotal = filteredHistory.reduce((sum, expense) => sum + Number(expense.amount), 0)
+  async function exportCsv() {
+    setExporting(true)
+    setHistoryError('')
+    try {
+      const allMatchingExpenses = await getExpenses(filters)
+      exportRows(allMatchingExpenses)
+    } catch (e) {
+      setHistoryError(e.message || 'Could not export transactions')
+    } finally {
+      setExporting(false)
+    }
+  }
 
-  function exportCsv() {
+  function exportRows(expenses) {
     const header = ['Date', 'Note', 'Amount (INR)', 'Category', 'Bank', 'Paid by', 'Added by']
-    const rows = filteredHistory.map((expense) => [
+    const rows = expenses.map((expense) => [
       expense.spent_on,
       expense.note,
       Number(expense.amount).toFixed(2),
@@ -184,7 +268,7 @@ export default function History({
               <FilterIcon />
               {activeFilters.length > 0 && <span className="hx-badge" aria-hidden="true">{activeFilters.length}</span>}
             </button>
-            <button type="button" className="hx-btn" onClick={exportCsv} disabled={loading || filteredHistory.length === 0} aria-label="Export CSV" title="Export CSV">
+            <button type="button" className="hx-btn" onClick={exportCsv} disabled={loading || exporting || totalCount === 0} aria-label="Export CSV" title={exporting ? 'Exporting CSV' : 'Export CSV'}>
               <DownloadIcon />
             </button>
           </div>
@@ -272,7 +356,7 @@ export default function History({
               <div className="hx-panel-actions">
                 <button type="button" className="hx-clear" onClick={clearAll} disabled={!hasFilters}>Clear all</button>
                 <button type="button" className="hx-done" onClick={() => setPanelOpen(false)}>
-                  Show {filteredHistory.length} {filteredHistory.length === 1 ? 'transaction' : 'transactions'}
+                  Show {totalCount} {totalCount === 1 ? 'transaction' : 'transactions'}
                 </button>
               </div>
             </div>
@@ -290,12 +374,15 @@ export default function History({
         </div>
 
         <div className="hx-body">
-          {error && <p className="error">{error}</p>}
-          {loading ? (
+          {historyError && <p className="error" role="alert">{historyError}</p>}
+          {historyError && history.length === 0 && (
+            <button type="button" className="mini ghost" onClick={() => setRetryCount((count) => count + 1)}>Retry</button>
+          )}
+          {loading && history.length === 0 ? (
             <div className="skeleton show sk-md" aria-label="Loading transactions" />
-          ) : history.length === 0 ? (
-            <EmptyState text="No transactions yet." />
-          ) : filteredHistory.length === 0 ? (
+          ) : !loading && history.length === 0 && historyError ? null : !loading && history.length === 0 ? (
+            <EmptyState text={hasFilters ? 'No transactions match these filters.' : 'No transactions yet.'} />
+          ) : !loading && filteredHistory.length === 0 ? (
             <div className="hx-empty">
               <EmptyState text="No transactions match these filters." />
               <button type="button" className="mini ghost" onClick={clearAll}>Clear filters</button>
@@ -303,9 +390,7 @@ export default function History({
           ) : (
             <>
               <p className="hx-summary" aria-live="polite">
-                <strong>{filteredHistory.length}</strong> {filteredHistory.length === 1 ? 'transaction' : 'transactions'}
-                <span aria-hidden="true"> · </span>
-                <strong>{fmt(shownTotal)}</strong>
+                Showing <strong>{filteredHistory.length}</strong> of <strong>{totalCount}</strong> {totalCount === 1 ? 'transaction' : 'transactions'}
               </p>
               <div className="hx-groups">
                 {historyGroups.map((group) => (
@@ -333,7 +418,7 @@ export default function History({
                               {mine && (
                                 <div className="hx-actions">
                                   <button type="button" onClick={() => onEdit(expense)} aria-label="Edit expense" title="Edit expense"><EditIcon /></button>
-                                  <button type="button" className="danger" disabled={deletingId === expense.id} onClick={() => onDelete(expense)} aria-label={deletingId === expense.id ? 'Deleting expense' : 'Delete expense'} title="Delete expense"><TrashIcon /></button>
+                                  <button type="button" className="danger" disabled={deletingId === expense.id} onClick={() => deleteExpenseRow(expense)} aria-label={deletingId === expense.id ? 'Deleting expense' : 'Delete expense'} title="Delete expense"><TrashIcon /></button>
                                 </div>
                               )}
                             </div>
@@ -345,6 +430,10 @@ export default function History({
                 ))}
               </div>
             </>
+          )}
+          {loading && history.length > 0 && <p className="muted" role="status">Loading transactions…</p>}
+          {hasMore && !loading && (
+            <button type="button" className="mini ghost" onClick={loadMore}>Load more transactions</button>
           )}
         </div>
       </section>

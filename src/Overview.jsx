@@ -13,7 +13,7 @@ export default function Overview({
   setCustomStart,
   setCustomEnd,
   dateLabel,
-  filteredExpenses,
+  filteredExpenseCount,
   hasPeriodComparison,
   periodChange,
   showMonthDelta,
@@ -119,7 +119,7 @@ export default function Overview({
                 {showMonthDelta ? `${Math.abs(monthDelta)}%` : prevTotal === 0 ? 'New' : fmt(Math.abs(periodChange))} {compareLabel}
               </span>
             )}
-            <span className="muted">{filteredExpenses.length} {filteredExpenses.length === 1 ? 'transaction' : 'transactions'}</span>
+            <span className="muted">{filteredExpenseCount} {filteredExpenseCount === 1 ? 'transaction' : 'transactions'}</span>
           </div>
         </div>
         <div className="overview-actions">

@@ -7,7 +7,7 @@ import Overview from './Overview.jsx'
 import Settings from './Settings.jsx'
 import TaskSheet from './TaskSheet.jsx'
 import TasksPanel from './TasksPanel.jsx'
-import { addExpense, createMemberInvite, deleteExpense, getExpenseLoggingStreak, getExpenses, getGoals, getLookups, getMemberInvites, removeMemberConnection, revokeMemberInvite, updateExpense } from './db.js'
+import { addExpense, createMemberInvite, deleteExpense, getDashboardExpenseSummary, getExpenseLoggingStreak, getGoals, getLookups, getLookupUsage, getMemberInvites, removeMemberConnection, revokeMemberInvite, updateExpense } from './db.js'
 import { BreakdownRow, EmptyState, fmt, Progress, compactMoney } from './dashboardUtils.jsx'
 
 const localISODate = (date) => {
@@ -70,9 +70,7 @@ export default function Home({ user, inviteNotice, onSignOut }) {
   const [goalsOpen, setGoalsOpen] = useState(false)
   const [showCategoryGoals, setShowCategoryGoals] = useState(false)
   const [showMonthlyGoals, setShowMonthlyGoals] = useState(false)
-  const [history, setHistory] = useState([])
-  const [historyLoading, setHistoryLoading] = useState(false)
-  const [historyError, setHistoryError] = useState('')
+  const [historyReload, setHistoryReload] = useState(0)
   const [deletingId, setDeletingId] = useState('')
   const [inviteOpen, setInviteOpen] = useState(false)
   const [inviteLoading, setInviteLoading] = useState(false)
@@ -88,7 +86,8 @@ export default function Home({ user, inviteNotice, onSignOut }) {
   const [confirmRevokeToken, setConfirmRevokeToken] = useState('')
   const [showLinks, setShowLinks] = useState(false)
   const [lookups, setLookups] = useState({ categories: [], banks: [], members: [] })
-  const [expenses, setExpenses] = useState([])
+  const [expenseSummary, setExpenseSummary] = useState([])
+  const [lookupUsage, setLookupUsage] = useState({ categories: {}, banks: {} })
   const [goals, setGoals] = useState([])
   const [streakDays, setStreakDays] = useState(0)
   const [categoryFilter, setCategoryFilter] = useState('')
@@ -115,15 +114,22 @@ export default function Home({ user, inviteNotice, onSignOut }) {
     const requestVersion = ++refreshVersion.current
     try {
       setError('')
-      const [l, e, g, streak] = await Promise.all([
-        getLookups(),
-        getExpenses({ startDate: fetchStartDate, endDate: today }),
+      const [l, summary, usageRows, g, streak] = await Promise.all([
+        getLookups(user.id),
+        getDashboardExpenseSummary(fetchStartDate, today),
+        getLookupUsage(fetchStartDate, today),
         getGoals(),
-        getExpenseLoggingStreak(user.id, today),
+        getExpenseLoggingStreak(today),
       ])
       if (requestVersion !== refreshVersion.current) return
       setLookups(l)
-      setExpenses(e)
+      setExpenseSummary(summary)
+      const usage = { categories: {}, banks: {} }
+      for (const row of usageRows) {
+        const key = row.lookup_type === 'category' ? 'categories' : 'banks'
+        usage[key][row.lookup_id] = Number(row.expense_count)
+      }
+      setLookupUsage(usage)
       setGoals(g)
       setStreakDays(streak)
     } catch (e) {
@@ -136,31 +142,32 @@ export default function Home({ user, inviteNotice, onSignOut }) {
   useEffect(() => () => window.clearTimeout(paidByHoldTimer.current), [])
 
   const name = (list, id) => list.find((x) => x.id === id)?.name ?? '—'
-  const filteredExpenses = expenses.filter((expense) =>
+  const filteredExpenses = expenseSummary.filter((expense) =>
     expense.spent_on >= startDate &&
     expense.spent_on <= endDate &&
     (!categoryFilter || expense.category_id === categoryFilter) &&
     (!paidByFilter.length || paidByFilter.includes(expense.paid_by))
   )
-  const periodTotal = filteredExpenses.reduce((total, expense) => total + Number(expense.amount), 0)
-  const currentMonthExpenses = expenses.filter((expense) =>
+  const filteredExpenseCount = filteredExpenses.reduce((count, expense) => count + Number(expense.expense_count), 0)
+  const periodTotal = filteredExpenses.reduce((total, expense) => total + Number(expense.total), 0)
+  const currentMonthExpenses = expenseSummary.filter((expense) =>
     expense.spent_on >= monthStart(today) && expense.spent_on <= today
   )
   const goalSpent = (goal) => currentMonthExpenses.reduce((total, expense) => {
     if (goal.goal_type === 'category' && expense.category_id !== goal.category_id) return total
     if (goal.visibility === 'personal' && expense.paid_by !== goal.created_by) return total
-    return total + Number(expense.amount)
+    return total + Number(expense.total)
   }, 0)
   const goalLabel = (goal) => `${goal.visibility === 'shared' ? 'Shared' : 'Personal'} · ${name(lookups.members, goal.created_by)}`
   const monthlyGoals = goals.filter((goal) => goal.goal_type === 'monthly')
-  const categoryChartExpenses = expenses.filter((expense) =>
+  const categoryChartExpenses = expenseSummary.filter((expense) =>
     expense.spent_on >= startDate &&
     expense.spent_on <= endDate &&
     (!paidByFilter.length || paidByFilter.includes(expense.paid_by))
   )
   const categoryTotals = new Map()
   for (const expense of categoryChartExpenses) {
-    categoryTotals.set(expense.category_id, (categoryTotals.get(expense.category_id) || 0) + Number(expense.amount))
+    categoryTotals.set(expense.category_id, (categoryTotals.get(expense.category_id) || 0) + Number(expense.total))
   }
   const categoryRows = lookups.categories
     .map((category) => ({
@@ -184,10 +191,10 @@ export default function Home({ user, inviteNotice, onSignOut }) {
   const dailyTotals = new Map(chartDays.map((date) => [date, 0]))
   const dailyCategoryTotals = new Map(chartDays.map((date) => [date, new Map()]))
   for (const expense of filteredExpenses) {
-    dailyTotals.set(expense.spent_on, (dailyTotals.get(expense.spent_on) || 0) + Number(expense.amount))
+    dailyTotals.set(expense.spent_on, (dailyTotals.get(expense.spent_on) || 0) + Number(expense.total))
     const categoryTotalsForDay = dailyCategoryTotals.get(expense.spent_on)
     if (categoryTotalsForDay) {
-      categoryTotalsForDay.set(expense.category_id, (categoryTotalsForDay.get(expense.category_id) || 0) + Number(expense.amount))
+      categoryTotalsForDay.set(expense.category_id, (categoryTotalsForDay.get(expense.category_id) || 0) + Number(expense.total))
     }
   }
   const maxDailyTotal = Math.max(0, ...dailyTotals.values())
@@ -209,12 +216,12 @@ export default function Home({ user, inviteNotice, onSignOut }) {
   }
   const prevCategoryTotals = new Map()
   let prevTotal = 0
-  for (const expense of expenses) {
+  for (const expense of expenseSummary) {
     if (expense.spent_on < prevStart || expense.spent_on > prevEnd) continue
     if (categoryFilter && expense.category_id !== categoryFilter) continue
     if (paidByFilter.length && !paidByFilter.includes(expense.paid_by)) continue
-    prevTotal += Number(expense.amount)
-    prevCategoryTotals.set(expense.category_id, (prevCategoryTotals.get(expense.category_id) || 0) + Number(expense.amount))
+    prevTotal += Number(expense.total)
+    prevCategoryTotals.set(expense.category_id, (prevCategoryTotals.get(expense.category_id) || 0) + Number(expense.total))
   }
   const periodChange = periodTotal - prevTotal
   const monthDelta = prevTotal >= MIN_PERCENT_COMPARISON_BASELINE
@@ -236,10 +243,10 @@ export default function Home({ user, inviteNotice, onSignOut }) {
 
   // Who paid (period + category filters, ignoring the person filter so the split stays meaningful)
   const memberTotals = new Map()
-  for (const expense of expenses) {
+  for (const expense of expenseSummary) {
     if (expense.spent_on < startDate || expense.spent_on > endDate) continue
     if (categoryFilter && expense.category_id !== categoryFilter) continue
-    memberTotals.set(expense.paid_by, (memberTotals.get(expense.paid_by) || 0) + Number(expense.amount))
+    memberTotals.set(expense.paid_by, (memberTotals.get(expense.paid_by) || 0) + Number(expense.total))
   }
   const paidRows = lookups.members
     .map((member) => ({ id: member.id, name: member.name, total: memberTotals.get(member.id) || 0 }))
@@ -249,11 +256,11 @@ export default function Home({ user, inviteNotice, onSignOut }) {
 
   // Last six months (category + person filters)
   const monthTotals = new Map()
-  for (const expense of expenses) {
+  for (const expense of expenseSummary) {
     if (categoryFilter && expense.category_id !== categoryFilter) continue
     if (paidByFilter.length && !paidByFilter.includes(expense.paid_by)) continue
     const key = expense.spent_on.slice(0, 7)
-    monthTotals.set(key, (monthTotals.get(key) || 0) + Number(expense.amount))
+    monthTotals.set(key, (monthTotals.get(key) || 0) + Number(expense.total))
   }
   const trendMonths = []
   const cursor = new Date(`${monthStart(today)}T00:00:00`)
@@ -270,15 +277,7 @@ export default function Home({ user, inviteNotice, onSignOut }) {
     setHistoryCategoryId(categoryId)
     setHistoryPaidById(paidById)
     setHistoryOpen(true)
-    setHistoryLoading(true)
-    setHistoryError('')
-    try {
-      setHistory(await getExpenses())
-    } catch (e) {
-      setHistoryError(e.message || 'Could not load transaction history')
-    } finally {
-      setHistoryLoading(false)
-    }
+    setHistoryReload((current) => current + 1)
   }
 
   function getBudgetAlert(savedExpense) {
@@ -287,34 +286,37 @@ export default function Home({ user, inviteNotice, onSignOut }) {
       if (goal.goal_type !== 'category') return null
       const target = Number(goal.amount)
       const previousSpent = currentMonthExpenses.reduce((total, expense) => {
-        if (editingExpense && expense.id === editingExpense.id) return total
         if (expense.category_id !== goal.category_id) return total
         if (goal.visibility === 'personal' && expense.paid_by !== goal.created_by) return total
-        return total + Number(expense.amount)
+        return total + Number(expense.total)
       }, 0)
+      const editingExpenseCounts = editingExpense &&
+        editingExpense.spent_on >= monthStartDate &&
+        editingExpense.spent_on <= today &&
+        editingExpense.category_id === goal.category_id &&
+        (goal.visibility === 'shared' || editingExpense.paid_by === goal.created_by)
+      const adjustedPreviousSpent = previousSpent - (editingExpenseCounts ? Number(editingExpense.amount) : 0)
       const savedInGoal = savedExpense.spent_on >= monthStartDate &&
         savedExpense.spent_on <= today &&
         savedExpense.category_id === goal.category_id &&
         (goal.visibility === 'shared' || savedExpense.paid_by === goal.created_by)
-      const nextSpent = previousSpent + (savedInGoal ? Number(savedExpense.amount) : 0)
-      if (previousSpent >= target * 0.8 || nextSpent < target * 0.8) return null
+      const nextSpent = adjustedPreviousSpent + (savedInGoal ? Number(savedExpense.amount) : 0)
+      if (adjustedPreviousSpent >= target * 0.8 || nextSpent < target * 0.8) return null
       return `${name(lookups.categories, goal.category_id)} is ${Math.round((nextSpent / target) * 100)}% used`
     }).filter(Boolean)
     return crossedGoals.length ? `Budget alert: ${crossedGoals.join('; ')}.` : ''
   }
 
   async function removeExpense(expense) {
-    if (!window.confirm('Delete this expense? This action cannot be undone.')) return
+    if (!window.confirm('Delete this expense? This action cannot be undone.')) return false
     setDeletingId(expense.id)
-    setHistoryError('')
     try {
       await deleteExpense(expense.id)
-      setHistory((items) => items.filter((item) => item.id !== expense.id))
       await refresh()
+      setHistoryReload((current) => current + 1)
       setToast('Expense deleted')
       setTimeout(() => setToast(''), 2200)
-    } catch (e) {
-      setHistoryError(e.message || 'Could not delete expense')
+      return true
     } finally {
       setDeletingId('')
     }
@@ -429,12 +431,7 @@ export default function Home({ user, inviteNotice, onSignOut }) {
         ...current,
         members: current.members.filter((person) => person.id !== member.id),
       }))
-      const keepOwnExpense = (expense) =>
-        expense.created_by === user.id ||
-        expense.paid_by === user.id ||
-        (expense.created_by !== member.id && expense.paid_by !== member.id)
-      setExpenses((current) => current.filter(keepOwnExpense))
-      setHistory((current) => current.filter(keepOwnExpense))
+      setHistoryReload((current) => current + 1)
       setGoals((current) => current.filter((goal) => goal.created_by !== member.id))
       setPaidByFilter((current) => current.filter((id) => id !== member.id))
       await refresh()
@@ -595,7 +592,7 @@ export default function Home({ user, inviteNotice, onSignOut }) {
             setCustomStart={setCustomStart}
             setCustomEnd={setCustomEnd}
             dateLabel={dateLabel}
-            filteredExpenses={filteredExpenses}
+            filteredExpenseCount={filteredExpenseCount}
             hasPeriodComparison={hasPeriodComparison}
             periodChange={periodChange}
             showMonthDelta={showMonthDelta}
@@ -662,7 +659,7 @@ export default function Home({ user, inviteNotice, onSignOut }) {
                   dailyCategoryTotals={dailyCategoryTotals}
                   maxDailyTotal={maxDailyTotal}
                   dailyAverage={dailyAverage}
-                  filteredExpensesCount={filteredExpenses.length}
+                  filteredExpensesCount={filteredExpenseCount}
                   startDate={startDate}
                   endDate={endDate}
                   today={today}
@@ -785,9 +782,9 @@ export default function Home({ user, inviteNotice, onSignOut }) {
           key={editingExpense?.id ?? 'new'}
           open={open || Boolean(editingExpense)}
           initial={editingExpense}
-          categories={lookups.categories}
-          banks={lookups.banks}
-          expenseHistory={expenses}
+          categories={lookups.categories.filter((category) => !category.owner_id || category.owner_id === user.id)}
+          banks={lookups.banks.filter((bank) => !bank.owner_id || bank.owner_id === user.id)}
+          lookupUsage={lookupUsage}
           payers={lookups.members}
           currentUserId={user.id}
           onLookupAdded={refresh}
@@ -802,13 +799,13 @@ export default function Home({ user, inviteNotice, onSignOut }) {
             setToast(budgetAlert || (wasEditing ? 'Expense updated' : 'Expense added'))
             refresh()
             window.setTimeout(() => setToast(''), budgetAlert ? 4000 : 2200)
-            if (historyOpen) showHistory()
+            if (historyOpen) setHistoryReload((current) => current + 1)
             return savedExpense
           }}
           onDelete={async (expenseId) => {
             await deleteExpense(expenseId)
-            setHistory((items) => items.filter((item) => item.id !== expenseId))
             await refresh()
+            setHistoryReload((current) => current + 1)
             setToast('Expense deleted')
             window.setTimeout(() => setToast(''), 2200)
           }}
@@ -831,9 +828,7 @@ export default function Home({ user, inviteNotice, onSignOut }) {
       {historyOpen && (
         <History
           key={`${historyDate || 'all'}-${historyCategoryId || 'all'}-${historyPaidById || 'all'}`}
-          history={history}
-          loading={historyLoading}
-          error={historyError}
+          reloadToken={historyReload}
           deletingId={deletingId}
           lookups={lookups}
           userId={user.id}

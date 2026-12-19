@@ -8,6 +8,20 @@ export const supabase = createClient(URL, KEY)
 
 export const LOGIN_PAGE = 'index.html'
 
+let lookupCache = null
+let lookupCacheExpiresAt = 0
+let lookupCacheRequest = null
+let lookupCacheUserId = ''
+let lookupCacheVersion = 0
+
+function invalidateLookupCache() {
+  lookupCacheVersion += 1
+  lookupCache = null
+  lookupCacheExpiresAt = 0
+  lookupCacheRequest = null
+  lookupCacheUserId = ''
+}
+
 export async function createMemberInvite(inviterId, maxUses = 1, shareExpenses = true, shareTasks = true) {
   const { data, error } = await supabase.from('member_invites')
     .insert({
@@ -41,11 +55,13 @@ export async function revokeMemberInvite(token) {
 export async function removeMemberConnection(memberId) {
   const { error } = await supabase.rpc('remove_member_connection', { target_member: memberId })
   if (error) throw error
+  invalidateLookupCache()
 }
 
 export async function acceptMemberInvite(token) {
   const { error } = await supabase.rpc('accept_member_invite', { invite_token: token })
   if (error) throw error
+  invalidateLookupCache()
 }
 
 export async function updateMemberName(memberId, name) {
@@ -58,32 +74,72 @@ export async function deleteAccount() {
   if (error) throw error
 }
 
-export async function getLookups() {
-  const [c, b, m] = await Promise.all([
-    supabase.from('categories').select('id,name').order('name'),
-    supabase.from('banks').select('id,name').order('name'),
-    supabase.from('members').select('id,name').order('name'),
-  ])
-  const err = c.error || b.error || m.error
-  if (err) throw err
-  return { categories: c.data, banks: b.data, members: m.data }
+export async function getLookups(userId) {
+  if (lookupCacheUserId !== userId) {
+    invalidateLookupCache()
+    lookupCacheUserId = userId
+  }
+  if (!lookupCache || Date.now() >= lookupCacheExpiresAt) {
+    if (!lookupCacheRequest) {
+      const version = lookupCacheVersion
+      const request = Promise.all([
+        supabase.from('categories').select('id,name,owner_id').order('name'),
+        supabase.from('banks').select('id,name,owner_id').order('name'),
+      ]).then(([categories, banks]) => {
+        if (categories.error) throw categories.error
+        if (banks.error) throw banks.error
+        const result = { categories: categories.data, banks: banks.data }
+        if (version === lookupCacheVersion) {
+          lookupCache = result
+          lookupCacheExpiresAt = Date.now() + 5 * 60 * 1000
+        }
+        return result
+      })
+      lookupCacheRequest = request
+      request.then(
+        () => { if (lookupCacheRequest === request) lookupCacheRequest = null },
+        () => { if (lookupCacheRequest === request) lookupCacheRequest = null },
+      )
+    }
+    await lookupCacheRequest
+    if (!lookupCache || lookupCacheUserId !== userId) return getLookups(userId)
+  }
+  const { data: members, error } = await supabase.from('members').select('id,name').order('name')
+  if (error) throw error
+  return { ...lookupCache, members }
 }
 
-export async function addLookup(table, name) {
-  const { data, error } = await supabase.from(table).insert({ name: name.trim() }).select('id,name').single()
+export async function addLookup(table, name, ownerId) {
+  const isUserOwned = table === 'categories' || table === 'banks'
+  if (isUserOwned && !ownerId) throw new Error('A signed-in user is required to add a custom lookup')
+  const values = { name: name.trim(), ...(isUserOwned ? { owner_id: ownerId } : {}) }
+  const columns = isUserOwned ? 'id,name,owner_id' : 'id,name'
+  let existingQuery = supabase.from(table).select(columns).ilike('name', name.trim()).limit(1)
+  if (isUserOwned) existingQuery = existingQuery.or(`owner_id.is.null,owner_id.eq.${ownerId}`)
+  const { data: existingRows, error: existingError } = await existingQuery
+  if (existingError) throw existingError
+  if (existingRows?.[0]) return existingRows[0]
+
+  const { data, error } = await supabase.from(table).insert(values).select(columns).single()
   if (error) {
     if (error.code === '23505') { // already exists: reuse it
-      const { data: hit } = await supabase.from(table).select('id,name').ilike('name', name.trim()).single()
-      if (hit) return hit
+      let query = supabase.from(table).select(columns).ilike('name', name.trim()).limit(1)
+      if (isUserOwned) query = query.or(`owner_id.is.null,owner_id.eq.${ownerId}`)
+      const { data: hits, error: lookupError } = await query
+      if (lookupError) throw lookupError
+      if (hits?.[0]) return hits[0]
     }
     throw error
   }
+  if (isUserOwned) invalidateLookupCache()
   return data
 }
 
 export async function updateLookup(table, id, name) {
-  const { data, error } = await supabase.from(table).update({ name: name.trim() }).eq('id', id).select('id,name').single()
+  const columns = table === 'categories' || table === 'banks' ? 'id,name,owner_id' : 'id,name'
+  const { data, error } = await supabase.from(table).update({ name: name.trim() }).eq('id', id).select(columns).single()
   if (error) throw error
+  if (table === 'categories' || table === 'banks') invalidateLookupCache()
   return data
 }
 
@@ -104,66 +160,86 @@ export async function deleteExpense(id) {
   if (error) throw error
 }
 
-export async function getExpenses({ startDate, endDate } = {}) {
+function applyExpenseFilters(query, {
+  startDate,
+  endDate,
+  categoryId,
+  bankId,
+  paidById,
+  minimumAmount,
+  maximumAmount,
+  search,
+} = {}) {
+  if (startDate) query = query.gte('spent_on', startDate)
+  if (endDate) query = query.lte('spent_on', endDate)
+  if (categoryId) query = query.eq('category_id', categoryId)
+  if (bankId) query = query.eq('bank_id', bankId)
+  if (paidById) query = query.eq('paid_by', paidById)
+  if (minimumAmount !== '' && minimumAmount != null) query = query.gte('amount', minimumAmount)
+  if (maximumAmount !== '' && maximumAmount != null) query = query.lte('amount', maximumAmount)
+  if (search?.trim()) {
+    const literalSearch = search.trim().replace(/[\\%_]/g, '\\$&')
+    query = query.ilike('note', `%${literalSearch}%`)
+  }
+  return query
+}
+
+function orderedExpensesQuery(filters) {
+  return applyExpenseFilters(supabase.from('expenses').select('*'), filters)
+    .order('spent_on', { ascending: false })
+    .order('created_at', { ascending: false })
+    .order('id', { ascending: true })
+}
+
+export async function getExpensePage(filters = {}, offset = 0, limit = 50) {
+  const { data, error, count } = await applyExpenseFilters(
+    supabase.from('expenses').select('*', { count: 'exact' }),
+    filters,
+  )
+    .order('spent_on', { ascending: false })
+    .order('created_at', { ascending: false })
+    .order('id', { ascending: true })
+    .range(offset, offset + limit - 1)
+  if (error) throw error
+  return { expenses: data, count }
+}
+
+export async function getExpenses(filters = {}) {
   const expenses = []
   for (let offset = 0; ; offset += 1000) {
-    let query = supabase.from('expenses').select('*')
-    if (startDate) query = query.gte('spent_on', startDate)
-    if (endDate) query = query.lte('spent_on', endDate)
-    const { data, error } = await query
-      .order('spent_on', { ascending: false })
-      .order('created_at', { ascending: false })
-      .order('id', { ascending: true })
-      .range(offset, offset + 999)
+    const { data, error } = await orderedExpensesQuery(filters).range(offset, offset + 999)
     if (error) throw error
     expenses.push(...data)
     if (data.length < 1000) return expenses
   }
 }
 
-export async function getExpenseLoggingStreak(userId, today) {
-  const dateFor = (value) => {
-    const date = new Date(value)
-    const offset = date.getTimezoneOffset()
-    return new Date(date.getTime() - offset * 60000).toISOString().slice(0, 10)
-  }
-  const shiftDate = (value, amount) => {
-    const date = new Date(`${value}T00:00:00`)
-    date.setDate(date.getDate() + amount)
-    return dateFor(date)
-  }
-  const loggedDays = new Set()
-  let offset = 0
+export async function getExpenseLoggingStreak(today) {
+  const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
+  const { data, error } = await supabase.rpc('get_expense_logging_streak', {
+    p_today: today,
+    p_timezone: timezone,
+  })
+  if (error) throw error
+  return data
+}
 
-  while (true) {
-    const { data, error } = await supabase.from('expenses').select('created_at')
-      .eq('created_by', userId)
-      .order('created_at', { ascending: false })
-      .order('id', { ascending: true })
-      .range(offset, offset + 999)
-    if (error) throw error
+export async function getDashboardExpenseSummary(startDate, endDate) {
+  const { data, error } = await supabase.rpc('get_dashboard_expense_summary', {
+    p_start: startDate,
+    p_end: endDate,
+  })
+  if (error) throw error
+  return data
+}
 
-    for (const { created_at: createdAt } of data) {
-      if (createdAt) loggedDays.add(dateFor(createdAt))
-    }
-
-    const dates = [...loggedDays].filter((date) => date <= today).sort().reverse()
-    let expectedDate = loggedDays.has(today) ? today : shiftDate(today, -1)
-    let streak = 0
-    let foundGap = false
-    for (const date of dates) {
-      if (date > expectedDate) continue
-      if (date < expectedDate) {
-        foundGap = true
-        break
-      }
-      streak += 1
-      expectedDate = shiftDate(expectedDate, -1)
-    }
-
-    if (foundGap || data.length < 1000) return streak
-    offset += 1000
-  }
+export async function getLookupUsage(startDate, endDate) {
+  const { data, error } = await supabase.rpc('get_lookup_usage', {
+    p_start: startDate,
+    p_end: endDate,
+  })
+  if (error) throw error
+  return data
 }
 
 export async function getRecentExpenses(limit = 5) {
@@ -216,6 +292,12 @@ export async function getTasks() {
 
 export async function updateTask(id, values) {
   const { data, error } = await supabase.from('tasks').update(values).eq('id', id).select().single()
+  if (error) throw error
+  return data
+}
+
+export async function reorderTasks(taskIds) {
+  const { data, error } = await supabase.rpc('reorder_tasks', { task_ids: taskIds })
   if (error) throw error
   return data
 }

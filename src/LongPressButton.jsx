@@ -12,7 +12,7 @@ export default function LongPressButton({ onLongPress, onClick, title, onKeyDown
   }
 
   function handlePointerDown(event) {
-    if (event.button !== 0) return
+    if (event.button !== 0 || !onLongPress) return
     clearTimer()
     timer.current = setTimeout(() => {
       suppressClick.current = true
@@ -41,7 +41,7 @@ export default function LongPressButton({ onLongPress, onClick, title, onKeyDown
       onContextMenu={(event) => event.preventDefault()}
       onClick={handleClick}
       onKeyDown={(event) => {
-        if (event.key === 'F2') {
+        if (event.key === 'F2' && onLongPress) {
           event.preventDefault()
           onLongPress()
         } else {

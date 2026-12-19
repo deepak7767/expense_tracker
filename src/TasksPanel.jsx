@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { NoteContent } from './NotesEditor.jsx'
-import { deleteTask, getTaskCategories, getTasks, updateTask } from './db.js'
+import { deleteTask, getTaskCategories, getTasks, reorderTasks, updateTask } from './db.js'
 import TaskSheet from './TaskSheet.jsx'
 
 const isoDate = (date) => new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 10)
@@ -171,12 +171,7 @@ export default function TasksPanel({ user, members, reloadToken, onAdd }) {
       ? { ...item, sort_order: priorityById.get(item.id) }
       : item))
     try {
-      const results = await Promise.allSettled(
-        reordered.map((item, index) => updateTask(item.id, { sort_order: index }))
-      )
-      const failure = results.find((result) => result.status === 'rejected')
-      if (failure) throw failure.reason
-      const updatedTasks = results.map((result) => result.value)
+      const updatedTasks = await reorderTasks(reordered.map((item) => item.id))
       const updatedById = new Map(updatedTasks.map((item) => [item.id, item]))
       setTasks((current) => current.map((item) => updatedById.get(item.id) ?? item))
     } catch (e) {

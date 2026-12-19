@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { deleteGoal, getExpenses, getGoals, saveGoal } from './db.js'
+import { deleteGoal, getDashboardExpenseSummary, getGoals, saveGoal } from './db.js'
 import Dropdown from './Dropdown.jsx'
 
 const todayISO = () => {
@@ -37,7 +37,7 @@ export default function GoalsSheet({ user, lookups, onClose }) {
       const endDate = todayISO()
       const [goalRows, expenseRows] = await Promise.all([
         getGoals(),
-        getExpenses({ startDate, endDate }),
+        getDashboardExpenseSummary(startDate, endDate),
       ])
       setGoals(goalRows)
       setExpenses(expenseRows)
@@ -115,12 +115,16 @@ export default function GoalsSheet({ user, lookups, onClose }) {
   const start = monthStart()
   const thisMonthExpenses = expenses.filter((expense) => expense.spent_on >= start)
   const currentUserName = lookups.members.find((member) => member.id === user.id)?.name || 'You'
+  const editingGoal = goals.find((goal) => goal.id === editingId)
+  const selectableCategories = lookups.categories.filter((category) =>
+    !category.owner_id || category.owner_id === (editingGoal?.created_by ?? user.id)
+  )
 
   function spentFor(goal) {
     return thisMonthExpenses.reduce((total, expense) => {
       if (goal.goal_type === 'category' && expense.category_id !== goal.category_id) return total
       if (goal.visibility === 'personal' && expense.paid_by !== goal.created_by) return total
-      return total + Number(expense.amount)
+      return total + Number(expense.total)
     }, 0)
   }
 
@@ -227,7 +231,7 @@ export default function GoalsSheet({ user, lookups, onClose }) {
                 onChange={setCategoryId}
                 placeholder="Select category"
                 required
-                options={lookups.categories.map((category) => ({ value: category.id, label: category.name }))}
+                options={selectableCategories.map((category) => ({ value: category.id, label: category.name }))}
               />
             </div>
           )}

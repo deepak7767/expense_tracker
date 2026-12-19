@@ -42,8 +42,10 @@
 10. Test: sign in > Add expense > Save > check Table Editor > expenses. Then sign out and sign in
     with a separate account that has not accepted an invite; confirm it cannot see the test expense.
     If it can, verify the schema was applied and RLS is enabled on `expenses` before sharing the app.
-11. History supports note, amount, bank, category and date filters, plus CSV export. A day
-   breakdown links to that day's History entries; adding or editing an expense that crosses
+11. History supports note, amount, bank, category and date filters, plus CSV export. Results are
+   fetched in pages; CSV export includes every matching transaction. Dashboard totals and the
+   expense logging streak are calculated by PostgreSQL rather than by downloading transaction
+   history. A day breakdown links to that day's History entries; adding or editing an expense that crosses
    80% of a category goal shows an in-app alert.
 12. Use the bottom Expenses and Tasks navigation to switch modules. The + button offers Add
    expense or Add task. Expense categories and banks show the three most-used options first;
@@ -52,7 +54,10 @@
    strikethrough. Tasks can be personal or visible to all directly connected members, have an
    optional deadline, time, and category, and can be edited or marked complete.
    Reorder tasks within a due date by long-pressing and dragging the left handle.
-   Long-press an expense category, bank, or task category to rename it. Swipe across the task list
+   Starter expense categories and banks are shared read-only lookups. Custom expense categories
+   and banks belong to their creator; connected members who share expenses can see them on shared
+   transactions. Each user can rename their own custom entries. Long-press a task category to rename it. Swipe
+   across the task list
    to switch between To do, All and Completed. Add task categories as needed.
 13. Set monthly spending limits with Goals in the Spent this month section. Goals can cover all monthly expenses
    or a category, and can be personal or shared with directly connected members. Connected members

@@ -5,6 +5,7 @@
 create table if not exists categories (
   id uuid primary key default gen_random_uuid(),
   name text not null unique,
+  owner_id uuid references auth.users(id) on delete cascade,
   created_at timestamptz default now()
 );
 create table if not exists task_categories (
@@ -16,8 +17,21 @@ create table if not exists task_categories (
 create table if not exists banks (
   id uuid primary key default gen_random_uuid(),
   name text not null unique,
+  owner_id uuid references auth.users(id) on delete cascade,
   created_at timestamptz default now()
 );
+alter table public.categories add column if not exists owner_id uuid references auth.users(id) on delete cascade;
+alter table public.banks add column if not exists owner_id uuid references auth.users(id) on delete cascade;
+alter table public.categories drop constraint if exists categories_name_key;
+alter table public.banks drop constraint if exists banks_name_key;
+create unique index if not exists categories_global_name_idx
+  on public.categories (name) where owner_id is null;
+create unique index if not exists categories_owner_name_idx
+  on public.categories (owner_id, name) where owner_id is not null;
+create unique index if not exists banks_global_name_idx
+  on public.banks (name) where owner_id is null;
+create unique index if not exists banks_owner_name_idx
+  on public.banks (owner_id, name) where owner_id is not null;
 
 -- members = one row per signed-up user (filled automatically, see trigger below)
 create table if not exists members (
@@ -104,6 +118,7 @@ create table if not exists expenses (
   created_at timestamptz default now()
 );
 create index if not exists expenses_spent_on_idx on expenses (spent_on desc);
+create index if not exists expenses_created_by_created_at_idx on expenses (created_by, created_at desc);
 
 -- 2a) Monthly spending goals ------------------------------------------------
 create table if not exists goals (
@@ -220,7 +235,17 @@ create policy "goals read own and shared" on goals for select to authenticated
   );
 drop policy if exists "goals create own" on goals;
 create policy "goals create own" on goals for insert to authenticated
-  with check (created_by = auth.uid());
+  with check (
+    created_by = auth.uid()
+    and (
+      goal_type = 'monthly'
+      or exists (
+        select 1 from public.categories c
+        where c.id = goals.category_id
+          and (c.owner_id is null or c.owner_id = auth.uid())
+      )
+    )
+  );
 drop policy if exists "goals update own" on goals;
 create policy "goals update own" on goals for update to authenticated
   using (
@@ -228,8 +253,18 @@ create policy "goals update own" on goals for update to authenticated
     or (visibility = 'shared' and public.can_access_expenses(created_by))
   )
   with check (
-    created_by = auth.uid()
-    or (visibility = 'shared' and public.can_access_expenses(created_by))
+    (
+      created_by = auth.uid()
+      or (visibility = 'shared' and public.can_access_expenses(created_by))
+    )
+    and (
+      goal_type = 'monthly'
+      or exists (
+        select 1 from public.categories c
+        where c.id = goals.category_id
+          and (c.owner_id is null or c.owner_id = goals.created_by)
+      )
+    )
   );
 drop policy if exists "goals delete own" on goals;
 create policy "goals delete own" on goals for delete to authenticated
@@ -510,22 +545,42 @@ alter table member_invite_acceptances enable row level security;
 
 drop policy if exists "auth all" on categories;
 drop policy if exists "categories read" on categories;
-create policy "categories read" on categories for select to authenticated using (true);
+create policy "categories read" on categories for select to authenticated
+  using (owner_id is null or public.can_access_expenses(owner_id));
 drop policy if exists "categories insert" on categories;
 create policy "categories insert" on categories for insert to authenticated
-  with check (name = btrim(name) and char_length(name) between 1 and 80);
+  with check (
+    owner_id = auth.uid()
+    and name = btrim(name)
+    and char_length(name) between 1 and 80
+  );
 drop policy if exists "categories update" on categories;
 create policy "categories update" on categories for update to authenticated
-  using (true) with check (name = btrim(name) and char_length(name) between 1 and 80);
+  using (owner_id = auth.uid())
+  with check (
+    owner_id = auth.uid()
+    and name = btrim(name)
+    and char_length(name) between 1 and 80
+  );
 drop policy if exists "auth all" on banks;
 drop policy if exists "banks read" on banks;
-create policy "banks read" on banks for select to authenticated using (true);
+create policy "banks read" on banks for select to authenticated
+  using (owner_id is null or public.can_access_expenses(owner_id));
 drop policy if exists "banks insert" on banks;
 create policy "banks insert" on banks for insert to authenticated
-  with check (name = btrim(name) and char_length(name) between 1 and 80);
+  with check (
+    owner_id = auth.uid()
+    and name = btrim(name)
+    and char_length(name) between 1 and 80
+  );
 drop policy if exists "banks update" on banks;
 create policy "banks update" on banks for update to authenticated
-  using (true) with check (name = btrim(name) and char_length(name) between 1 and 80);
+  using (owner_id = auth.uid())
+  with check (
+    owner_id = auth.uid()
+    and name = btrim(name)
+    and char_length(name) between 1 and 80
+  );
 drop policy if exists "auth all" on expenses;
 drop policy if exists "expenses read connected" on expenses;
 create policy "expenses read connected" on expenses for select to authenticated
@@ -536,11 +591,33 @@ create policy "expenses read connected" on expenses for select to authenticated
   );
 drop policy if exists "expenses insert connected" on expenses;
 create policy "expenses insert connected" on expenses for insert to authenticated
-  with check (created_by = auth.uid() and public.can_access_expenses(paid_by));
+  with check (
+    created_by = auth.uid()
+    and public.can_access_expenses(paid_by)
+    and exists (
+      select 1 from public.categories c
+      where c.id = expenses.category_id and (c.owner_id is null or c.owner_id = auth.uid())
+    )
+    and exists (
+      select 1 from public.banks b
+      where b.id = expenses.bank_id and (b.owner_id is null or b.owner_id = auth.uid())
+    )
+  );
 drop policy if exists "expenses update own" on expenses;
 create policy "expenses update own" on expenses for update to authenticated
   using (created_by = auth.uid() and public.can_access_expenses(paid_by))
-  with check (created_by = auth.uid() and public.can_access_expenses(paid_by));
+  with check (
+    created_by = auth.uid()
+    and public.can_access_expenses(paid_by)
+    and exists (
+      select 1 from public.categories c
+      where c.id = expenses.category_id and (c.owner_id is null or c.owner_id = auth.uid())
+    )
+    and exists (
+      select 1 from public.banks b
+      where b.id = expenses.bank_id and (b.owner_id is null or b.owner_id = auth.uid())
+    )
+  );
 drop policy if exists "expenses delete own" on expenses;
 create policy "expenses delete own" on expenses for delete to authenticated
   using (created_by = auth.uid() and public.can_access_expenses(paid_by));
@@ -568,6 +645,126 @@ create policy "invites create own" on member_invites for insert to authenticated
   with check (
     inviter_id = auth.uid() and accepted_by is null and accepted_at is null and revoked_at is null
   );
+
+create or replace function public.get_expense_logging_streak(p_today date, p_timezone text)
+returns integer
+language sql stable set search_path = public, pg_temp as $$
+  with logged_days as (
+    select distinct (created_at at time zone p_timezone)::date as logged_on
+    from public.expenses
+    where created_by = auth.uid()
+      and created_at is not null
+      and (created_at at time zone p_timezone)::date <= p_today
+  ), streak_start as (
+    select case
+      when exists (select 1 from logged_days where logged_on = p_today) then p_today
+      else p_today - 1
+    end as logged_on
+  ), streak_days as (
+    select logged_days.logged_on
+    from logged_days, streak_start
+    where logged_days.logged_on <= streak_start.logged_on
+  ), streak_groups as (
+    select logged_on + row_number() over (order by logged_on desc)::integer as group_id
+    from streak_days
+  )
+  select count(*)::integer
+  from streak_groups
+  where group_id = (
+    select logged_on + 1
+    from streak_days
+    order by logged_on desc
+    limit 1
+  )
+$$;
+revoke all on function public.get_expense_logging_streak(date, text) from public, anon;
+grant execute on function public.get_expense_logging_streak(date, text) to authenticated;
+
+create or replace function public.get_dashboard_expense_summary(p_start date, p_end date)
+returns jsonb
+language sql stable set search_path = public, pg_temp as $$
+  select coalesce(jsonb_agg(to_jsonb(summary) order by summary.spent_on, summary.category_id, summary.paid_by), '[]'::jsonb)
+  from (
+    select e.spent_on, e.category_id, e.paid_by,
+           sum(e.amount)::numeric as total, count(*)::bigint as expense_count
+    from public.expenses e
+    where e.spent_on between p_start and p_end
+    group by e.spent_on, e.category_id, e.paid_by
+  ) as summary
+$$;
+revoke all on function public.get_dashboard_expense_summary(date, date) from public, anon;
+grant execute on function public.get_dashboard_expense_summary(date, date) to authenticated;
+
+create or replace function public.get_lookup_usage(p_start date, p_end date)
+returns jsonb
+language sql stable set search_path = public, pg_temp as $$
+  select coalesce(jsonb_agg(to_jsonb(lookup_usage_rows) order by lookup_usage_rows.lookup_type, lookup_usage_rows.lookup_id), '[]'::jsonb)
+  from (
+    select 'category'::text as lookup_type, e.category_id as lookup_id, count(*)::bigint as expense_count
+    from public.expenses e
+    where e.spent_on between p_start and p_end
+    group by e.category_id
+    union all
+    select 'bank'::text, e.bank_id, count(*)::bigint
+    from public.expenses e
+    where e.spent_on between p_start and p_end
+    group by e.bank_id
+  ) as lookup_usage_rows
+$$;
+revoke all on function public.get_lookup_usage(date, date) from public, anon;
+grant execute on function public.get_lookup_usage(date, date) to authenticated;
+
+create or replace function public.reorder_tasks(task_ids uuid[])
+returns setof public.tasks
+language plpgsql set search_path = public, pg_temp as $$
+declare
+  first_due_on date;
+  visible_count integer;
+  open_count integer;
+  updated_count integer;
+begin
+  if task_ids is null or cardinality(task_ids) = 0
+     or array_position(task_ids, null) is not null
+     or cardinality(task_ids) <> (select count(distinct item_id) from unnest(task_ids) as items(item_id)) then
+    raise exception 'Invalid task order';
+  end if;
+
+  perform 1
+  from public.tasks
+  where id = any(task_ids)
+  order by id
+  for update;
+
+  select due_on into first_due_on
+  from public.tasks
+  where id = task_ids[1];
+  if not found then
+    raise exception 'Tasks are no longer available';
+  end if;
+
+  select count(*)::integer,
+         count(*) filter (where not is_done and due_on is not distinct from first_due_on)::integer
+  into visible_count, open_count
+  from public.tasks
+  where id = any(task_ids);
+  if visible_count <> cardinality(task_ids) or open_count <> cardinality(task_ids) then
+    raise exception 'Tasks changed and could not be reordered';
+  end if;
+
+  return query
+  update public.tasks as t
+  set sort_order = ordered.position - 1
+  from unnest(task_ids) with ordinality as ordered(id, position)
+  where t.id = ordered.id
+  returning t.*;
+  get diagnostics updated_count = row_count;
+
+  if updated_count <> cardinality(task_ids) then
+    raise exception 'Tasks changed and could not be reordered';
+  end if;
+end $$;
+revoke all on function public.reorder_tasks(uuid[]) from public, anon;
+grant execute on function public.reorder_tasks(uuid[]) to authenticated;
 
 -- 5) Starter data (edit freely) ---------------------------------------------
 insert into categories (name) values ('Groceries'),('Rent'),('Salaries'),('Food'),('Transport'),('Shopping') on conflict do nothing;

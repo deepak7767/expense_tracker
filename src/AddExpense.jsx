@@ -37,11 +37,6 @@ const readLastBank = () => {
 const saveLastBank = (id) => {
   try { localStorage.setItem(LAST_BANK_KEY, id) } catch { /* Storage is optional. */ }
 }
-const countLookupUsage = (expenses, key) => expenses.reduce((counts, expense) => {
-  const id = expense[key]
-  if (id) counts[id] = (counts[id] || 0) + 1
-  return counts
-}, {})
 const money = (value) => new Intl.NumberFormat('en-IN', {
   style: 'currency',
   currency: 'INR',
@@ -84,9 +79,9 @@ function LookupChoices({
             key={item.id}
             className={`ax-chip ${value === item.id ? 'on' : ''}`}
             aria-pressed={value === item.id}
-            title={`Select ${item.name}; long press or press F2 to rename`}
+            title={item.owner_id ? `Select ${item.name}; long press or press F2 to rename` : `Select ${item.name}`}
             onClick={() => onChange(item.id)}
-            onLongPress={() => onRename(item)}
+            onLongPress={item.owner_id ? () => onRename(item) : undefined}
           >
             <span className="ax-ico">{icon(item.name)}</span>{item.name}
           </LongPressButton>
@@ -131,7 +126,7 @@ export default function AddExpense({
   initial,
   categories = [],
   banks = [],
-  expenseHistory = [],
+  lookupUsage = { categories: {}, banks: {} },
   payers = [],
   currentUserId,
   onLookupAdded,
@@ -201,7 +196,7 @@ export default function AddExpense({
     setError('')
     try {
       const table = addingLookup === 'category' ? 'categories' : 'banks'
-      const row = await addLookup(table, name)
+      const row = await addLookup(table, name, currentUserId)
       await onLookupAdded?.()
       if (table === 'categories') setCategory(row.id)
       else setBank(row.id)
@@ -282,8 +277,8 @@ export default function AddExpense({
   }
 
   const quick = date === today() ? 'today' : date === yesterday() ? 'yesterday' : 'custom'
-  const categoryUsage = countLookupUsage(expenseHistory, 'category_id')
-  const bankUsage = countLookupUsage(expenseHistory, 'bank_id')
+  const categoryUsage = lookupUsage.categories
+  const bankUsage = lookupUsage.banks
 
   return (
     <div className="ax-overlay" onClick={onClose}>
