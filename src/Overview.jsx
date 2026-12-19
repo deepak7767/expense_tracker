@@ -22,6 +22,7 @@ export default function Overview({
   compareLabel,
   onShowGoals,
   onShowHistory,
+  onCategoryLongPress,
   showCategoryGoals,
   setShowCategoryGoals,
   hasCategoryGoals,
@@ -87,7 +88,7 @@ export default function Overview({
     pendingHistoryCategoryId.current = ''
     if (categoryId) {
       window.setTimeout(() => {
-        onShowHistory(categoryId)
+        onCategoryLongPress(categoryId)
         longPressTriggered.current = false
       }, 0)
       categoryFeedbackTimer.current = window.setTimeout(() => setHeldCategoryId(''), 350)

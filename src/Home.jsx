@@ -67,6 +67,8 @@ export default function Home({ user, inviteNotice, onSignOut }) {
   const [historyDate, setHistoryDate] = useState('')
   const [historyCategoryId, setHistoryCategoryId] = useState('')
   const [historyPaidById, setHistoryPaidById] = useState('')
+  const [categoryActionId, setCategoryActionId] = useState('')
+  const [categoryEditId, setCategoryEditId] = useState('')
   const [goalsOpen, setGoalsOpen] = useState(false)
   const [showCategoryGoals, setShowCategoryGoals] = useState(false)
   const [showMonthlyGoals, setShowMonthlyGoals] = useState(false)
@@ -600,7 +602,8 @@ export default function Home({ user, inviteNotice, onSignOut }) {
             prevTotal={prevTotal}
             compareLabel={compareLabel}
             onShowGoals={() => setGoalsOpen(true)}
-            onShowHistory={(categoryId) => showHistory('', categoryId)}
+            onShowHistory={() => showHistory()}
+            onCategoryLongPress={setCategoryActionId}
             showCategoryGoals={showCategoryGoals}
             setShowCategoryGoals={setShowCategoryGoals}
             hasCategoryGoals={hasCategoryGoals}
@@ -777,19 +780,54 @@ export default function Home({ user, inviteNotice, onSignOut }) {
         </div>
       )}
 
+      {categoryActionId && (
+        <div className="backdrop" onClick={() => setCategoryActionId('')}>
+          <section className="sheet add-choice" role="dialog" aria-modal="true" aria-labelledby="category-action-title" onClick={(event) => event.stopPropagation()}>
+            <div className="grab" aria-hidden="true" />
+            <div className="sheet-head">
+              <h2 id="category-action-title">
+                {`What would you like to do with ${lookups.categories.find((category) => category.id === categoryActionId)?.name || 'this category'}?`}
+              </h2>
+              <button type="button" className="x" onClick={() => setCategoryActionId('')} aria-label="Close">×</button>
+            </div>
+            <button type="button" className="add-choice-option" onClick={() => {
+              setCategoryEditId(categoryActionId)
+              setCategoryActionId('')
+              setOpen(true)
+            }}>
+              <span className="add-choice-icon" aria-hidden="true">✎</span>
+              <span><strong>Edit category</strong><small>Update its category details</small></span>
+              <span aria-hidden="true">›</span>
+            </button>
+            <button type="button" className="add-choice-option" onClick={() => {
+              const categoryId = categoryActionId
+              setCategoryActionId('')
+              showHistory('', categoryId)
+            }}>
+              <span className="add-choice-icon" aria-hidden="true">◷</span>
+              <span><strong>View history</strong><small>See expenses in this category</small></span>
+              <span aria-hidden="true">›</span>
+            </button>
+          </section>
+        </div>
+      )}
+
       {(open || editingExpense) && (
         <AddExpense
-          key={editingExpense?.id ?? 'new'}
+          key={editingExpense?.id ?? `new-${categoryEditId}`}
           open={open || Boolean(editingExpense)}
           initial={editingExpense}
-          categories={lookups.categories.filter((category) => !category.owner_id || category.owner_id === user.id)}
+          initialCategoryEditId={categoryEditId}
+          categories={lookups.categories.filter((category) =>
+            !category.owner_id || category.owner_id === user.id || category.id === categoryEditId
+          )}
           banks={lookups.banks.filter((bank) => !bank.owner_id || bank.owner_id === user.id)}
           lookupUsage={lookupUsage}
           payers={lookups.members}
           currentUserId={user.id}
           onLookupAdded={refresh}
           onRefreshLookups={refresh}
-          onClose={() => { setOpen(false); setEditingExpense(null) }}
+          onClose={() => { setOpen(false); setEditingExpense(null); setCategoryEditId('') }}
           onSave={async (values) => {
             const wasEditing = Boolean(editingExpense)
             const savedExpense = editingExpense

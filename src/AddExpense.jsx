@@ -185,6 +185,7 @@ export default function AddExpense({
   onSave,
   onDelete,
   initial,
+  initialCategoryEditId = '',
   categories = [],
   banks = [],
   lookupUsage = { categories: {}, banks: {} },
@@ -238,12 +239,21 @@ export default function AddExpense({
     setShowAllCategories(false)
     setShowAllBanks(false)
     setAmount(initial ? String(initial.amount ?? '') : '')
-    setCategory(initial?.category_id ?? '')
+    const categoryToEdit = categories.find((item) => item.id === initialCategoryEditId)
+    setCategory(initial?.category_id ?? initialCategoryEditId)
     setBank(initial?.bank_id ?? (banks.some((item) => item.id === lastBank) ? lastBank : ''))
     setDate(initial?.spent_on ?? today())
     setPaidBy(initial?.paid_by ?? currentUserId ?? '')
     setNote(initial?.note ?? '')
     setShowNotes(false)
+    if (categoryToEdit) {
+      setEditingLookup({ table: 'categories', id: categoryToEdit.id })
+      setRenameLookup(categoryToEdit.name)
+      setRenameColor(categoryToEdit.personal_color || categoryColor(categoryToEdit.id, categories))
+      setRenameColorDirty(false)
+      setRenameEmoji(categoryIcon(categoryToEdit))
+      setRenameEmojiDirty(false)
+    }
   }, [open]) // props are initialized when the keyed sheet opens
 
   useEffect(() => {

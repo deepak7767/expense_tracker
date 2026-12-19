@@ -469,15 +469,19 @@ input.big { font-size:1.6rem; font-weight:600 }
   .share-permissions { grid-template-columns:1fr }
 }
 @media (max-width:480px) {
-  .category-pie-layout { grid-template-columns:minmax(0,1fr) minmax(0,1.2fr); gap:8px }
-  .donut { width:100% }
+  .category-pie-layout { grid-template-columns:minmax(0,1fr); gap:8px }
+  .donut { width:min(190px,72vw) }
   .donut-center { padding:0 16% }
   .donut-center-label { font-size:.65rem }
   .donut-center strong { font-size:1rem }
   .donut-center-amount.small { font-size:.8rem }
   .donut-center-amount.compact { font-size:.68rem }
   .donut-center small { font-size:.6rem }
-  .category-pie-legend { max-height:220px }
+  .category-pie-legend { max-height:none; overflow:visible }
+  .category-pie-legend-button { gap:clamp(4px,2vw,10px) }
+  .category-pie-legend-name { font-size:clamp(.75rem,3.2vw,.85rem) }
+  .category-pie-legend-value { gap:clamp(4px,2vw,8px) }
+  .category-pie-legend-value strong { font-size:clamp(.72rem,2.8vw,.82rem) }
 }
 @media (prefers-reduced-motion:reduce) {
   .category-bar-fill, .daily-bar, .dropdown-menu { animation:none; transition:none }
