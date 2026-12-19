@@ -55,8 +55,8 @@
    optional deadline, time, and category, and can be edited or marked complete.
    Reorder tasks within a due date by long-pressing and dragging the left handle.
    Starter expense categories and banks are shared read-only lookups. Custom expense categories
-   and banks belong to their creator; connected members who share expenses can see them on shared
-   transactions. Each user can rename or delete their own custom entries; entries referenced by expenses or goals cannot be
+   and banks belong to their creator; connected members can see them only when sharing expenses or tasks
+   is enabled. Each user can rename or delete their own custom entries; entries referenced by expenses or goals cannot be
    deleted. Long-press a task category to rename it. Swipe
    across the task list
    to switch between To do, All and Completed. Add task categories as needed.

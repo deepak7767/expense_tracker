@@ -550,7 +550,11 @@ alter table member_invite_acceptances enable row level security;
 drop policy if exists "auth all" on categories;
 drop policy if exists "categories read" on categories;
 create policy "categories read" on categories for select to authenticated
-  using (owner_id is null or public.can_access_expenses(owner_id));
+  using (
+    owner_id is null
+    or public.can_access_expenses(owner_id)
+    or public.can_access_tasks(owner_id)
+  );
 drop policy if exists "categories insert" on categories;
 create policy "categories insert" on categories for insert to authenticated
   with check (
@@ -572,7 +576,11 @@ create policy "categories delete" on categories for delete to authenticated
 drop policy if exists "auth all" on banks;
 drop policy if exists "banks read" on banks;
 create policy "banks read" on banks for select to authenticated
-  using (owner_id is null or public.can_access_expenses(owner_id));
+  using (
+    owner_id is null
+    or public.can_access_expenses(owner_id)
+    or public.can_access_tasks(owner_id)
+  );
 drop policy if exists "banks insert" on banks;
 create policy "banks insert" on banks for insert to authenticated
   with check (
