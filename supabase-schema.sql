@@ -8,6 +8,12 @@ create table if not exists categories (
   owner_id uuid references auth.users(id) on delete cascade,
   created_at timestamptz default now()
 );
+create table if not exists public.category_color_preferences (
+  user_id uuid not null references auth.users(id) on delete cascade,
+  category_id uuid not null references public.categories(id) on delete cascade,
+  color text not null check (color ~ '^#[0-9A-Fa-f]{6}$'),
+  primary key (user_id, category_id)
+);
 create table if not exists task_categories (
   id uuid primary key default gen_random_uuid(),
   name text not null unique,
@@ -538,6 +544,7 @@ grant execute on function public.remove_member_connection(uuid) to authenticated
 
 -- 4) Row Level Security: signed-in users see only themselves and direct invite connections.
 alter table categories enable row level security;
+alter table public.category_color_preferences enable row level security;
 alter table task_categories enable row level security;
 alter table banks      enable row level security;
 alter table members    enable row level security;
@@ -546,6 +553,29 @@ alter table goals      enable row level security;
 alter table member_connections enable row level security;
 alter table member_invites enable row level security;
 alter table member_invite_acceptances enable row level security;
+
+grant select, insert, update, delete on public.category_color_preferences to authenticated;
+drop policy if exists "category color preferences read own" on public.category_color_preferences;
+create policy "category color preferences read own" on public.category_color_preferences
+  for select to authenticated using (user_id = auth.uid());
+drop policy if exists "category color preferences insert own" on public.category_color_preferences;
+create policy "category color preferences insert own" on public.category_color_preferences
+  for insert to authenticated
+  with check (
+    user_id = auth.uid()
+    and exists (select 1 from public.categories c where c.id = category_id)
+  );
+drop policy if exists "category color preferences update own" on public.category_color_preferences;
+create policy "category color preferences update own" on public.category_color_preferences
+  for update to authenticated
+  using (user_id = auth.uid())
+  with check (
+    user_id = auth.uid()
+    and exists (select 1 from public.categories c where c.id = category_id)
+  );
+drop policy if exists "category color preferences delete own" on public.category_color_preferences;
+create policy "category color preferences delete own" on public.category_color_preferences
+  for delete to authenticated using (user_id = auth.uid());
 
 drop policy if exists "auth all" on categories;
 drop policy if exists "categories read" on categories;

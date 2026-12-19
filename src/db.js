@@ -85,10 +85,19 @@ export async function getLookups(userId) {
       const request = Promise.all([
         supabase.from('categories').select('id,name,owner_id').order('name'),
         supabase.from('banks').select('id,name,owner_id').order('name'),
-      ]).then(([categories, banks]) => {
+        supabase.from('category_color_preferences').select('category_id,color').eq('user_id', userId),
+      ]).then(([categories, banks, colors]) => {
         if (categories.error) throw categories.error
         if (banks.error) throw banks.error
-        const result = { categories: categories.data, banks: banks.data }
+        if (colors.error) throw colors.error
+        const colorsByCategory = new Map(colors.data.map(({ category_id, color }) => [category_id, color]))
+        const result = {
+          categories: categories.data.map((category) => ({
+            ...category,
+            personal_color: colorsByCategory.get(category.id) ?? null,
+          })),
+          banks: banks.data,
+        }
         if (version === lookupCacheVersion) {
           lookupCache = result
           lookupCacheExpiresAt = Date.now() + 5 * 60 * 1000
@@ -141,6 +150,18 @@ export async function updateLookup(table, id, name) {
   if (error) throw error
   if (table === 'categories' || table === 'banks') invalidateLookupCache()
   return data
+}
+
+export async function updateCategoryColor(categoryId, userId, color) {
+  if (!userId || !/^#[0-9a-f]{6}$/i.test(color)) {
+    throw new Error('Choose a valid category color')
+  }
+  const { error } = await supabase.from('category_color_preferences').upsert(
+    { user_id: userId, category_id: categoryId, color },
+    { onConflict: 'user_id,category_id' },
+  )
+  if (error) throw error
+  invalidateLookupCache()
 }
 
 export async function deleteLookup(table, id, ownerId) {

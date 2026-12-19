@@ -10,12 +10,12 @@
 
 ## Supabase next steps (project: vgiagguruiaycymxvnib)
 1. Run the schema: Dashboard > SQL Editor > New query > paste `supabase-schema.sql` > Run.
-   Creates categories, banks, members, expenses, goals, task categories and tasks, invite connections,
-   the sign-up trigger, access rules and starter data.
+   Creates categories, banks, personal category color preferences, members, expenses, goals, task categories and tasks,
+   invite connections, the sign-up trigger, access rules and starter data.
    For an existing project, also apply `alter table public.tasks add column if not exists due_time time;`
    and `alter table public.tasks add column if not exists sort_order integer not null default 0;`.
-2. Check it worked: Table Editor shows categories, banks, members, expenses, goals, task_categories,
-   tasks, member_connections and member_invites tables. `members` has a row per existing user.
+2. Check it worked: Table Editor shows categories, banks, category_color_preferences, members, expenses, goals,
+   task_categories, tasks, member_connections and member_invites tables. `members` has a row per existing user.
 3. Authentication > URL Configuration:
    - Site URL: your deployed URL (or http://localhost:5173 while testing)
    - Redirect URLs: add http://localhost:5173/** and your deployed URL/**
@@ -57,7 +57,7 @@
    Starter expense categories and banks are shared read-only lookups. Custom expense categories
    and banks belong to their creator; connected members can see them only when sharing expenses or tasks
    is enabled. Each user can rename or delete their own custom entries; entries referenced by expenses or goals cannot be
-   deleted. Long-press a task category to rename it. Swipe
+   deleted. Long-press your custom categories to rename them, choose a personal chart color, or delete them. Long-press a task category to rename it. Swipe
    across the task list
    to switch between To do, All and Completed. Add task categories as needed.
 13. Set monthly spending limits with Goals in the Spent this month section. Goals can cover all monthly expenses

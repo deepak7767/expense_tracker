@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import { addLookup, deleteLookup, updateLookup } from './db.js'
+import { addLookup, deleteLookup, updateCategoryColor, updateLookup } from './db.js'
 import DatePickerSheet from './DatePickerSheet.jsx'
+import { categoryColor } from './dashboardUtils.jsx'
 import LongPressButton from './LongPressButton.jsx'
 import NotesEditor from './NotesEditor.jsx'
 import './AddExpense.css'
@@ -48,6 +49,7 @@ const initials = (value) => (value || '?').split(' ').map((part) => part[0]).sli
 function LookupChoices({
   label, items, value, onChange, icon, adding, draft, setDraft, onStart, onCommit, onCancel,
   editingId, onRename, onRenameCommit, onRenameCancel, onDelete, busy, usage = {}, showAll, onToggleAll, currentUserId,
+  showColor, colorDraft, setColorDraft,
 }) {
   const rankedItems = [...items].sort((a, b) => (usage[b.id] || 0) - (usage[a.id] || 0) || a.name.localeCompare(b.name))
   const popularItems = rankedItems.slice(0, 3)
@@ -71,6 +73,13 @@ function LookupChoices({
                 if (event.key === 'Escape') onRenameCancel()
               }}
             />
+            {showColor && (
+              <label className="ax-color-choice">
+                <span>Chart color</span>
+                <input type="color" value={colorDraft} aria-label="Personal category chart color"
+                  onChange={(event) => setColorDraft(event.target.value)} />
+              </label>
+            )}
             <button type="button" className="ax-mini" disabled={busy || !draft.trim()} onClick={() => onRenameCommit(item)}>Save</button>
             <button type="button" className="ax-mini" disabled={busy} onClick={onRenameCancel}>Cancel</button>
             <button type="button" className="ax-mini ax-delete" disabled={busy} onClick={() => onDelete(item)}>Delete</button>
@@ -81,7 +90,7 @@ function LookupChoices({
             className={`ax-chip ${value === item.id ? 'on' : ''}`}
             aria-pressed={value === item.id}
             title={currentUserId && item.owner_id === currentUserId
-              ? `Select ${item.name}; long press or press F2 to rename`
+              ? `Select ${item.name}; long press or press F2 to edit name and chart color`
               : `Select ${item.name}; long press to check edit access`}
             onClick={() => onChange(item.id)}
             onLongPress={() => onRename(item)}
@@ -147,6 +156,8 @@ export default function AddExpense({
   const [newLookup, setNewLookup] = useState('')
   const [editingLookup, setEditingLookup] = useState(null)
   const [renameLookup, setRenameLookup] = useState('')
+  const [renameColor, setRenameColor] = useState('')
+  const [renameColorDirty, setRenameColorDirty] = useState(false)
   const [showAllCategories, setShowAllCategories] = useState(false)
   const [showAllBanks, setShowAllBanks] = useState(false)
   const [datePickerOpen, setDatePickerOpen] = useState(false)
@@ -169,6 +180,8 @@ export default function AddExpense({
     setNewLookup('')
     setEditingLookup(null)
     setRenameLookup('')
+    setRenameColor('')
+    setRenameColorDirty(false)
     setShowAllCategories(false)
     setShowAllBanks(false)
     setAmount(initial ? String(initial.amount ?? '') : '')
@@ -231,8 +244,17 @@ export default function AddExpense({
   const startRenameLookup = (table, item) => {
     setEditingLookup({ table, id: item.id })
     setRenameLookup(item.name)
+    setRenameColor(table === 'categories' ? item.personal_color || categoryColor(item.id, categories) : '')
+    setRenameColorDirty(false)
     setAddingLookup('')
     setNewLookup('')
+  }
+
+  const cancelRenameLookup = () => {
+    setEditingLookup(null)
+    setRenameLookup('')
+    setRenameColor('')
+    setRenameColorDirty(false)
   }
 
   const commitRenameLookup = async (item) => {
@@ -241,10 +263,12 @@ export default function AddExpense({
     setBusy(true)
     setError('')
     try {
-      await updateLookup(editingLookup.table, item.id, name)
+      if (name !== item.name) await updateLookup(editingLookup.table, item.id, name)
+      if (editingLookup.table === 'categories' && renameColorDirty) {
+        await updateCategoryColor(item.id, currentUserId, renameColor)
+      }
       await onLookupAdded?.()
-      setEditingLookup(null)
-      setRenameLookup('')
+      cancelRenameLookup()
     } catch (e) {
       setError(e.message || `Could not rename ${editingLookup.table === 'categories' ? 'category' : 'bank'}`)
     } finally {
@@ -266,8 +290,7 @@ export default function AddExpense({
       } else {
         setBank((current) => current === item.id ? '' : current)
       }
-      setEditingLookup(null)
-      setRenameLookup('')
+      cancelRenameLookup()
     } catch (e) {
       setError(e.code === '23503'
         ? `Cannot delete this ${type} because existing ${relatedRecords} use it`
@@ -388,8 +411,11 @@ export default function AddExpense({
                 editingId={editingLookup?.table === 'categories' ? editingLookup.id : ''}
                 onRename={(item) => handleLookupLongPress('categories', item)}
                 onRenameCommit={commitRenameLookup}
+                showColor
+                colorDraft={renameColor}
+                setColorDraft={(color) => { setRenameColor(color); setRenameColorDirty(true) }}
                 onDelete={(item) => removeLookup('categories', item)}
-                onRenameCancel={() => { setEditingLookup(null); setRenameLookup('') }}
+                onRenameCancel={cancelRenameLookup}
                 busy={busy}
                 usage={categoryUsage}
                 showAll={showAllCategories}
@@ -436,7 +462,7 @@ export default function AddExpense({
                 onRename={(item) => handleLookupLongPress('banks', item)}
                 onRenameCommit={commitRenameLookup}
                 onDelete={(item) => removeLookup('banks', item)}
-                onRenameCancel={() => { setEditingLookup(null); setRenameLookup('') }}
+                onRenameCancel={cancelRenameLookup}
                 busy={busy}
                 usage={bankUsage}
                 showAll={showAllBanks}

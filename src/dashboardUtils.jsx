@@ -27,7 +27,9 @@ export const niceMax = (value) => {
 }
 
 export const categoryColor = (categoryId, categories) => {
-  const index = categories.findIndex((category) => category.id === categoryId)
+  const category = categories.find((item) => item.id === categoryId)
+  if (category?.personal_color) return category.personal_color
+  const index = categories.findIndex((item) => item.id === categoryId)
   return index >= 0 && index < CATEGORY_COLORS.length ? CATEGORY_COLORS[index] : OTHER_COLOR
 }
 
