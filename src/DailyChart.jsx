@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { categoryColor, compactMoney, fmt, niceMax } from './dashboardUtils.jsx'
+import { categoryColor, categoryIcon, compactMoney, fmt, niceMax } from './dashboardUtils.jsx'
 
 export default function DailyChart({
   chartDays,
@@ -122,6 +122,7 @@ export default function DailyChart({
                 {breakdown.map(([categoryId, amount]) => (
                   <li key={categoryId}>
                     <i style={{ backgroundColor: categoryColor(categoryId, lookups.categories) }} />
+                    <span aria-hidden="true">{categoryIcon(lookups.categories.find((category) => category.id === categoryId))}</span>
                     <span>{name(lookups.categories, categoryId)}</span>
                     <strong>{fmt(amount)}</strong>
                   </li>
@@ -140,7 +141,7 @@ export default function DailyChart({
       })()}
       {categoryFilter ? (
         <div className="daily-chart-legend">
-          <span><i style={{ backgroundColor: categoryColor(categoryFilter, lookups.categories) }} />{name(lookups.categories, categoryFilter)}</span>
+          <span><i style={{ backgroundColor: categoryColor(categoryFilter, lookups.categories) }} />{categoryIcon(lookups.categories.find((category) => category.id === categoryFilter))}{name(lookups.categories, categoryFilter)}</span>
         </div>
       ) : (
         <div className="daily-chart-legend" aria-label="Chart category colors">
@@ -149,6 +150,7 @@ export default function DailyChart({
             .map((category) => (
               <span key={category.id}>
                 <i style={{ backgroundColor: categoryColor(category.id, lookups.categories) }} />
+                {categoryIcon(category)}
                 {category.name}
               </span>
             ))}

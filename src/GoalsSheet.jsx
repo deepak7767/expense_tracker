@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { deleteGoal, getDashboardExpenseSummary, getGoals, saveGoal } from './db.js'
 import Dropdown from './Dropdown.jsx'
+import { categoryIcon } from './dashboardUtils.jsx'
 
 const todayISO = () => {
   const now = new Date()
@@ -231,7 +232,7 @@ export default function GoalsSheet({ user, lookups, onClose }) {
                 onChange={setCategoryId}
                 placeholder="Select category"
                 required
-                options={selectableCategories.map((category) => ({ value: category.id, label: category.name }))}
+                options={selectableCategories.map((category) => ({ value: category.id, label: `${categoryIcon(category)} ${category.name}` }))}
               />
             </div>
           )}

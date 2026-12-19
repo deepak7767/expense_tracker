@@ -68,6 +68,62 @@
   border-radius: 8px; background: var(--ax-bg); cursor: pointer;
 }
 .ax-color-choice input:focus-visible { outline: 2px solid var(--ax-accent); outline-offset: 2px; }
+.ax-category-editor {
+  display: grid; gap: 14px; margin-top: 12px; padding: 16px;
+  border: 1px solid var(--ax-line); border-radius: 18px; background: var(--ax-fill);
+}
+.ax-category-hint { margin: -5px 0 10px; color: var(--ax-mute); font-size: 11px; }
+.ax-category-editor-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.ax-category-editor-heading > div { display: grid; gap: 3px; }
+.ax-category-editor-heading strong { font-size: 14px; font-weight: 650; }
+.ax-category-editor-heading span, .ax-color-choice small { color: var(--ax-mute); font-size: 12px; }
+.ax-category-editor-close {
+  display: grid; place-items: center; flex: none; width: 28px; height: 28px;
+  border: 0; border-radius: 50%; background: var(--ax-bg); color: var(--ax-mute); cursor: pointer;
+}
+.ax-category-name { display: grid; gap: 6px; color: var(--ax-mute); font-size: 12px; font-weight: 600; }
+.ax-category-name input {
+  box-sizing: border-box; width: 100%; min-height: 42px; padding: 9px 12px;
+  border: 1px solid var(--ax-line); border-radius: 11px; outline: 0;
+  background: var(--ax-bg); color: var(--ax-ink); font: inherit; font-size: 14px;
+}
+.ax-category-name input:focus { border-color: var(--ax-accent); box-shadow: 0 0 0 3px var(--ax-accent-soft); }
+.ax-category-display { display: grid; gap: 5px; }
+.ax-category-display > span, .ax-category-control-label { color: var(--ax-mute); font-size: 12px; font-weight: 600; }
+.ax-category-display > strong { font-size: 14px; }
+.ax-category-emoji { display: grid; gap: 8px; }
+.ax-emoji-options { display: grid; grid-template-columns: repeat(auto-fill, minmax(36px, 1fr)); gap: 6px; }
+.ax-emoji-options button {
+  display: grid; place-items: center; min-width: 36px; height: 38px; padding: 0;
+  border: 1px solid var(--ax-line); border-radius: 10px; background: var(--ax-bg);
+  color: var(--ax-ink); font: inherit; font-size: 19px; cursor: pointer;
+}
+.ax-emoji-options button.selected { border-color: var(--ax-accent); background: var(--ax-accent-soft); box-shadow: inset 0 0 0 1px var(--ax-accent); }
+.ax-emoji-options button:focus-visible, .ax-emoji-suggested:focus-visible {
+  outline: 2px solid var(--ax-accent); outline-offset: 2px;
+}
+.ax-emoji-options button:disabled, .ax-emoji-suggested:disabled { opacity: .5; cursor: not-allowed; }
+.ax-emoji-suggested {
+  justify-self: start; padding: 0; border: 0; background: transparent;
+  color: var(--ax-accent); font: inherit; font-size: 12px; font-weight: 650; cursor: pointer;
+}
+.ax-category-editor .ax-color-choice { justify-content: space-between; gap: 12px; }
+.ax-category-editor .ax-color-choice > span { display: grid; gap: 2px; }
+.ax-category-editor .ax-color-choice strong { color: var(--ax-ink); font-size: 13px; font-weight: 600; }
+.ax-category-editor .ax-color-choice input { width: 40px; height: 36px; border-radius: 10px; }
+.ax-category-editor-actions { display: flex; align-items: center; gap: 8px; padding-top: 4px; }
+.ax-category-editor-actions > span { flex: 1; }
+.ax-category-editor-actions button {
+  min-height: 36px; padding: 0 13px; border: 0; border-radius: 10px;
+  font: inherit; font-size: 13px; font-weight: 650; cursor: pointer;
+}
+.ax-category-delete { background: transparent; color: var(--danger, #b42318); }
+.ax-category-cancel { background: var(--ax-bg); color: var(--ax-ink); }
+.ax-category-save { background: var(--ax-accent); color: #fff; }
+.ax-category-editor-actions button:disabled, .ax-category-editor-close:disabled { opacity: .5; cursor: not-allowed; }
+.ax-category-editor-actions button:focus-visible, .ax-category-editor-close:focus-visible {
+  outline: 2px solid var(--ax-accent); outline-offset: 2px;
+}
 .ax-mini, .ax-refresh {
   border: 0; background: transparent; color: var(--ax-accent); font: inherit; font-size: 12px;
   font-weight: 650; cursor: pointer;

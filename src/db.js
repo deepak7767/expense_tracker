@@ -85,16 +85,17 @@ export async function getLookups(userId) {
       const request = Promise.all([
         supabase.from('categories').select('id,name,owner_id').order('name'),
         supabase.from('banks').select('id,name,owner_id').order('name'),
-        supabase.from('category_color_preferences').select('category_id,color').eq('user_id', userId),
-      ]).then(([categories, banks, colors]) => {
+        supabase.from('category_color_preferences').select('category_id,color,emoji').eq('user_id', userId),
+      ]).then(([categories, banks, preferences]) => {
         if (categories.error) throw categories.error
         if (banks.error) throw banks.error
-        if (colors.error) throw colors.error
-        const colorsByCategory = new Map(colors.data.map(({ category_id, color }) => [category_id, color]))
+        if (preferences.error) throw preferences.error
+        const preferencesByCategory = new Map(preferences.data.map((preference) => [preference.category_id, preference]))
         const result = {
           categories: categories.data.map((category) => ({
             ...category,
-            personal_color: colorsByCategory.get(category.id) ?? null,
+            personal_color: preferencesByCategory.get(category.id)?.color ?? null,
+            personal_emoji: preferencesByCategory.get(category.id)?.emoji ?? null,
           })),
           banks: banks.data,
         }
@@ -152,12 +153,12 @@ export async function updateLookup(table, id, name) {
   return data
 }
 
-export async function updateCategoryColor(categoryId, userId, color) {
-  if (!userId || !/^#[0-9a-f]{6}$/i.test(color)) {
-    throw new Error('Choose a valid category color')
+export async function updateCategoryAppearance(categoryId, userId, color, emoji) {
+  if (!userId || !/^#[0-9a-f]{6}$/i.test(color) || !emoji || [...emoji].length > 8) {
+    throw new Error('Choose a valid category color and emoji')
   }
   const { error } = await supabase.from('category_color_preferences').upsert(
-    { user_id: userId, category_id: categoryId, color },
+    { user_id: userId, category_id: categoryId, color, emoji },
     { onConflict: 'user_id,category_id' },
   )
   if (error) throw error

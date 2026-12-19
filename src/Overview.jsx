@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { categoryColor, CategoryDonut, EmptyState, fmt, Progress } from './dashboardUtils.jsx'
+import { categoryColor, categoryIcon, CategoryDonut, EmptyState, fmt, Progress } from './dashboardUtils.jsx'
 import DatePickerSheet from './DatePickerSheet.jsx'
 
 export default function Overview({
@@ -227,7 +227,7 @@ export default function Overview({
             <ul className="category-chart category-goal-chart">
               {categoryGoalRows.map((category) => (
                 <li key={category.id}>
-                  <strong className="category-goal-name">{category.name}</strong>
+                  <strong className="category-goal-name">{categoryIcon(category)} {category.name}</strong>
                   {category.goals.map((goal) => (
                     <Progress
                       key={goal.id}
@@ -284,6 +284,7 @@ export default function Overview({
                     >
                       <span className="category-pie-legend-name">
                         <i className="cat-dot" style={{ backgroundColor: colorFor(category.id) }} />
+                        <span className="category-pie-legend-emoji" aria-hidden="true">{categoryIcon(category)}</span>
                         <span>{category.name}</span>
                         {trend && <small className={`trend ${trend.dir}`}>{trend.text}</small>}
                       </span>

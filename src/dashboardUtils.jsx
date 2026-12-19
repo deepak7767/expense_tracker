@@ -1,6 +1,12 @@
 // Keep category colors distinct and use a neutral fallback beyond the validated palette.
 const CATEGORY_COLORS = ['#0d9488', '#7c3aed', '#ea580c', '#2563eb', '#db2777', '#65a30d', '#0891b2', '#b45309']
 const OTHER_COLOR = '#94a3b8'
+const CATEGORY_EMOJIS = {
+  food: '🍽️', groceries: '🛒', rent: '🏠', transport: '🚗', fuel: '⛽',
+  shopping: '🛍️', bills: '💡', utilities: '💡', health: '💊', medical: '💊',
+  entertainment: '🎬', travel: '✈️', education: '📚', emi: '🏦', subscriptions: '🔁',
+  gifts: '🎁', fitness: '🏋️', dining: '🍕', coffee: '☕', other: '🧾',
+}
 
 export const fmt = (n) => {
   const value = Number(n)
@@ -32,6 +38,13 @@ export const categoryColor = (categoryId, categories) => {
   const index = categories.findIndex((item) => item.id === categoryId)
   return index >= 0 && index < CATEGORY_COLORS.length ? CATEGORY_COLORS[index] : OTHER_COLOR
 }
+
+export const categoryEmoji = (name = '') => {
+  const key = Object.keys(CATEGORY_EMOJIS).find((item) => name.toLowerCase().includes(item))
+  return CATEGORY_EMOJIS[key] || '🏷️'
+}
+
+export const categoryIcon = (category) => category?.personal_emoji || categoryEmoji(category?.name)
 
 export function BreakdownRow({ label, amount, share, color }) {
   return (

@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState, useEffect } from 'react'
 import { NoteContent } from './NotesEditor.jsx'
-import { categoryColor, EmptyState, fmt } from './dashboardUtils.jsx'
+import { categoryColor, categoryIcon, EmptyState, fmt } from './dashboardUtils.jsx'
 import DatePickerSheet from './DatePickerSheet.jsx'
 import { getExpensePage, getExpenses } from './db.js'
 
@@ -314,6 +314,7 @@ export default function History({
                     <button key={category.id} type="button" className={`hx-chip${categoryId === category.id ? ' on' : ''}`} aria-pressed={categoryId === category.id}
                       onClick={() => setCategoryId(categoryId === category.id ? '' : category.id)}>
                       <i style={{ backgroundColor: categoryColor(category.id, lookups.categories) }} />
+                      <span aria-hidden="true">{categoryIcon(category)}</span>
                       {category.name}
                     </button>
                   ))}
@@ -402,11 +403,12 @@ export default function History({
                     <ul className="hx-list">
                       {group.items.map((expense) => {
                         const color = categoryColor(expense.category_id, lookups.categories)
-                        const categoryName = name(lookups.categories, expense.category_id)
+                        const categoryItem = lookups.categories.find((category) => category.id === expense.category_id)
+                        const categoryName = categoryItem?.name ?? name(lookups.categories, expense.category_id)
                         const mine = expense.created_by === userId
                         return (
                           <li key={expense.id} className="hx-row">
-                            <span className="hx-avatar" style={{ backgroundColor: `${color}26`, color }} aria-hidden="true">{categoryName.slice(0, 1).toUpperCase()}</span>
+                            <span className="hx-avatar" style={{ backgroundColor: `${color}26`, color }} aria-hidden="true">{categoryIcon(categoryItem)}</span>
                             <div className="hx-main">
                               <strong>{categoryName}</strong>
                               <small>{name(lookups.banks, expense.bank_id)} · Paid by {name(lookups.members, expense.paid_by)}</small>

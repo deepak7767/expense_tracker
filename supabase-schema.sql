@@ -12,8 +12,10 @@ create table if not exists public.category_color_preferences (
   user_id uuid not null references auth.users(id) on delete cascade,
   category_id uuid not null references public.categories(id) on delete cascade,
   color text not null check (color ~ '^#[0-9A-Fa-f]{6}$'),
+  emoji text,
   primary key (user_id, category_id)
 );
+alter table public.category_color_preferences add column if not exists emoji text;
 create table if not exists task_categories (
   id uuid primary key default gen_random_uuid(),
   name text not null unique,

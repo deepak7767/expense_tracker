@@ -1,21 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
-import { addLookup, deleteLookup, updateCategoryColor, updateLookup } from './db.js'
+import { addLookup, deleteLookup, updateCategoryAppearance, updateLookup } from './db.js'
 import DatePickerSheet from './DatePickerSheet.jsx'
-import { categoryColor } from './dashboardUtils.jsx'
+import { categoryColor, categoryEmoji, categoryIcon } from './dashboardUtils.jsx'
 import LongPressButton from './LongPressButton.jsx'
 import NotesEditor from './NotesEditor.jsx'
 import './AddExpense.css'
 
-const ICONS = {
-  food: '🍽️', groceries: '🛒', rent: '🏠', transport: '🚗', fuel: '⛽',
-  shopping: '🛍️', bills: '💡', utilities: '💡', health: '💊', medical: '💊',
-  entertainment: '🎬', travel: '✈️', education: '📚', emi: '🏦', subscriptions: '🔁',
-  gifts: '🎁', fitness: '🏋️', dining: '🍕', coffee: '☕', other: '🧾',
-}
-const iconFor = (name = '') => {
-  const key = Object.keys(ICONS).find((item) => name.toLowerCase().includes(item))
-  return ICONS[key] || '🏷️'
-}
+const CATEGORY_EMOJI_CHOICES = ['🍽️', '🛒', '🏠', '🚗', '⛽', '🛍️', '💡', '💊', '🎬', '✈️', '📚', '🏦', '🔁', '🎁', '🏋️', '🍕', '☕', '🐾', '🎮', '📦', '💰', '🎓', '🧾', '🏷️']
 const iso = (date) => {
   const localDate = new Date(date.getTime() - date.getTimezoneOffset() * 60000)
   return localDate.toISOString().slice(0, 10)
@@ -49,7 +40,7 @@ const initials = (value) => (value || '?').split(' ').map((part) => part[0]).sli
 function LookupChoices({
   label, items, value, onChange, icon, adding, draft, setDraft, onStart, onCommit, onCancel,
   editingId, onRename, onRenameCommit, onRenameCancel, onDelete, busy, usage = {}, showAll, onToggleAll, currentUserId,
-  showColor, colorDraft, setColorDraft,
+  showColor, colorDraft, setColorDraft, emojiDraft, setEmojiDraft,
 }) {
   const rankedItems = [...items].sort((a, b) => (usage[b.id] || 0) - (usage[a.id] || 0) || a.name.localeCompare(b.name))
   const popularItems = rankedItems.slice(0, 3)
@@ -59,12 +50,15 @@ function LookupChoices({
     : selectedIsOutsidePopular
       ? [...popularItems.slice(0, 2), rankedItems.find((item) => item.id === value)].filter(Boolean)
       : popularItems
+  const editingItem = items.find((item) => item.id === editingId)
+  const canEditName = Boolean(currentUserId && editingItem?.owner_id === currentUserId)
 
   return (
     <section>
       <h3>{label}</h3>
+      {showColor && <p className="ax-category-hint">Long-press or press F2 to personalize a category.</p>}
       <div className="ax-chips ax-grid">
-        {visibleItems.map((item) => editingId === item.id ? (
+        {visibleItems.map((item) => editingId === item.id && !showColor ? (
           <div className="ax-newcat" key={item.id}>
             <input autoFocus value={draft} maxLength={80} aria-label={`Rename ${label.toLowerCase()}`}
               onChange={(event) => setDraft(event.target.value)}
@@ -73,13 +67,6 @@ function LookupChoices({
                 if (event.key === 'Escape') onRenameCancel()
               }}
             />
-            {showColor && (
-              <label className="ax-color-choice">
-                <span>Chart color</span>
-                <input type="color" value={colorDraft} aria-label="Personal category chart color"
-                  onChange={(event) => setColorDraft(event.target.value)} />
-              </label>
-            )}
             <button type="button" className="ax-mini" disabled={busy || !draft.trim()} onClick={() => onRenameCommit(item)}>Save</button>
             <button type="button" className="ax-mini" disabled={busy} onClick={onRenameCancel}>Cancel</button>
             <button type="button" className="ax-mini ax-delete" disabled={busy} onClick={() => onDelete(item)}>Delete</button>
@@ -90,12 +77,14 @@ function LookupChoices({
             className={`ax-chip ${value === item.id ? 'on' : ''}`}
             aria-pressed={value === item.id}
             title={currentUserId && item.owner_id === currentUserId
-              ? `Select ${item.name}; long press or press F2 to edit name and chart color`
+              ? `Select ${item.name}; long press or press F2 to edit category`
+              : showColor
+                ? `Select ${item.name}; long press or press F2 to personalize its emoji and color`
               : `Select ${item.name}; long press to check edit access`}
             onClick={() => onChange(item.id)}
             onLongPress={() => onRename(item)}
           >
-            <span className="ax-ico">{icon(item.name)}</span>{item.name}
+            <span className="ax-ico">{showColor ? categoryIcon(item) : icon(item.name)}</span>{item.name}
           </LongPressButton>
         ))}
         {adding ? (
@@ -126,6 +115,66 @@ function LookupChoices({
           </button>
         )}
       </div>
+      {showColor && editingItem && (
+        <div className="ax-category-editor">
+          <div className="ax-category-editor-heading">
+            <div>
+              <strong>{canEditName ? 'Edit category' : 'Personalize category'}</strong>
+              <span>Choose an emoji and color just for you.</span>
+            </div>
+            <button type="button" className="ax-category-editor-close" onClick={onRenameCancel} disabled={busy} aria-label="Cancel category editing">✕</button>
+          </div>
+          {canEditName ? (
+            <label className="ax-category-name">
+              <span>Category name</span>
+              <input autoFocus value={draft} maxLength={80} aria-label="Category name"
+                onChange={(event) => setDraft(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter') { event.preventDefault(); onRenameCommit(editingItem) }
+                  if (event.key === 'Escape') onRenameCancel()
+                }}
+              />
+            </label>
+          ) : (
+            <div className="ax-category-display">
+              <span>Category</span>
+              <strong>{editingItem.name}</strong>
+            </div>
+          )}
+          <div className="ax-category-emoji">
+            <span className="ax-category-control-label">Emoji</span>
+            <div className="ax-emoji-options" role="group" aria-label="Category emoji">
+              {CATEGORY_EMOJI_CHOICES.map((emoji) => (
+                <button key={emoji} type="button" aria-pressed={emojiDraft === emoji} aria-label={`Use ${emoji}`}
+                  className={emojiDraft === emoji ? 'selected' : ''}
+                  disabled={busy} onClick={() => setEmojiDraft(emoji)}>
+                  {emoji}
+                </button>
+              ))}
+            </div>
+            <button type="button" className="ax-emoji-suggested" disabled={busy}
+              onClick={() => setEmojiDraft(categoryEmoji(editingItem.name))}>
+              Use suggested emoji
+            </button>
+          </div>
+          <label className="ax-color-choice">
+            <span>
+              <strong>Chart color</strong>
+              <small>Only your charts and views will change</small>
+            </span>
+            <input type="color" value={colorDraft} aria-label="Personal category color"
+              onChange={(event) => setColorDraft(event.target.value)} />
+          </label>
+          <div className="ax-category-editor-actions">
+            {canEditName && <button type="button" className="ax-category-delete" disabled={busy} onClick={() => onDelete(editingItem)}>Delete</button>}
+            <span />
+            <button type="button" className="ax-category-cancel" disabled={busy} onClick={onRenameCancel}>Cancel</button>
+            <button type="button" className="ax-category-save" disabled={busy || (canEditName && !draft.trim())} onClick={() => onRenameCommit(editingItem)}>
+              {busy ? 'Saving…' : 'Save'}
+            </button>
+          </div>
+        </div>
+      )}
     </section>
   )
 }
@@ -158,6 +207,8 @@ export default function AddExpense({
   const [renameLookup, setRenameLookup] = useState('')
   const [renameColor, setRenameColor] = useState('')
   const [renameColorDirty, setRenameColorDirty] = useState(false)
+  const [renameEmoji, setRenameEmoji] = useState('')
+  const [renameEmojiDirty, setRenameEmojiDirty] = useState(false)
   const [showAllCategories, setShowAllCategories] = useState(false)
   const [showAllBanks, setShowAllBanks] = useState(false)
   const [datePickerOpen, setDatePickerOpen] = useState(false)
@@ -182,6 +233,8 @@ export default function AddExpense({
     setRenameLookup('')
     setRenameColor('')
     setRenameColorDirty(false)
+    setRenameEmoji('')
+    setRenameEmojiDirty(false)
     setShowAllCategories(false)
     setShowAllBanks(false)
     setAmount(initial ? String(initial.amount ?? '') : '')
@@ -203,7 +256,7 @@ export default function AddExpense({
   if (!open) return null
 
   const handleLookupLongPress = (table, item) => {
-    if (currentUserId && item.owner_id === currentUserId) {
+    if (table === 'categories' || (currentUserId && item.owner_id === currentUserId)) {
       startRenameLookup(table, item)
       return
     }
@@ -246,6 +299,8 @@ export default function AddExpense({
     setRenameLookup(item.name)
     setRenameColor(table === 'categories' ? item.personal_color || categoryColor(item.id, categories) : '')
     setRenameColorDirty(false)
+    setRenameEmoji(table === 'categories' ? categoryIcon(item) : '')
+    setRenameEmojiDirty(false)
     setAddingLookup('')
     setNewLookup('')
   }
@@ -255,22 +310,26 @@ export default function AddExpense({
     setRenameLookup('')
     setRenameColor('')
     setRenameColorDirty(false)
+    setRenameEmoji('')
+    setRenameEmojiDirty(false)
   }
 
   const commitRenameLookup = async (item) => {
     const name = renameLookup.trim()
-    if (!name || busy || !editingLookup) return
+    const canEditName = currentUserId && item.owner_id === currentUserId
+    if (busy || !editingLookup || (canEditName && !name)) return
     setBusy(true)
     setError('')
     try {
-      if (name !== item.name) await updateLookup(editingLookup.table, item.id, name)
-      if (editingLookup.table === 'categories' && renameColorDirty) {
-        await updateCategoryColor(item.id, currentUserId, renameColor)
+      if (canEditName && name !== item.name) await updateLookup(editingLookup.table, item.id, name)
+      if (editingLookup.table === 'categories' && (renameColorDirty || renameEmojiDirty)) {
+        const emoji = renameEmojiDirty ? renameEmoji : item.personal_emoji || categoryEmoji(name || item.name)
+        await updateCategoryAppearance(item.id, currentUserId, renameColor, emoji)
       }
       await onLookupAdded?.()
       cancelRenameLookup()
     } catch (e) {
-      setError(e.message || `Could not rename ${editingLookup.table === 'categories' ? 'category' : 'bank'}`)
+      setError(e.message || `Could not save ${editingLookup.table === 'categories' ? 'category' : 'bank'} changes`)
     } finally {
       setBusy(false)
     }
@@ -401,7 +460,7 @@ export default function AddExpense({
                 items={categories}
                 value={category}
                 onChange={setCategory}
-                icon={iconFor}
+                icon={categoryEmoji}
                 adding={addingLookup === 'category'}
                 draft={newLookup}
                 setDraft={setNewLookup}
@@ -414,6 +473,8 @@ export default function AddExpense({
                 showColor
                 colorDraft={renameColor}
                 setColorDraft={(color) => { setRenameColor(color); setRenameColorDirty(true) }}
+                emojiDraft={renameEmoji}
+                setEmojiDraft={(emoji) => { setRenameEmoji(emoji); setRenameEmojiDirty(true) }}
                 onDelete={(item) => removeLookup('categories', item)}
                 onRenameCancel={cancelRenameLookup}
                 busy={busy}
