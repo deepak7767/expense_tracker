@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { deleteAccount, updateMemberName } from './db.js'
-import { applyColorGradient, COLOR_GRADIENTS, getSavedGradientId } from './theme.js'
+import { applyColorGradient, COLOR_GRADIENTS, getSavedGradientId, getSavedThemeMode, isDarkTheme, THEME_MODES } from './theme.js'
 
 export default function Settings({ user, memberName, onSignOut, onNameUpdated }) {
   const [name, setName] = useState(memberName)
@@ -11,6 +11,7 @@ export default function Settings({ user, memberName, onSignOut, onNameUpdated })
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
   const [colorGradient, setColorGradient] = useState(getSavedGradientId)
+  const [themeMode, setThemeMode] = useState(getSavedThemeMode)
   const displayName = memberName || name || user.email?.split('@')[0] || 'Your account'
   const initials = displayName.split(/\s+/).map((part) => part[0]).slice(0, 2).join('').toUpperCase()
 
@@ -19,7 +20,13 @@ export default function Settings({ user, memberName, onSignOut, onNameUpdated })
   function chooseColorGradient(id) {
     setColorGradient(id)
     localStorage.setItem('expense-tracker-color-gradient', id)
-    applyColorGradient(id)
+    applyColorGradient(id, themeMode)
+  }
+
+  function chooseThemeMode(mode) {
+    setThemeMode(mode)
+    localStorage.setItem('expense-tracker-theme-mode', mode)
+    applyColorGradient(colorGradient, mode)
   }
 
   async function saveName(event) {
@@ -88,6 +95,35 @@ export default function Settings({ user, memberName, onSignOut, onNameUpdated })
       {message && <p className="settings-feedback success" role="status">{message}</p>}
       {error && <p className="settings-feedback failure" role="alert">{error}</p>}
 
+      <section className="card settings-card settings-theme-card">
+        <div className="settings-section-heading">
+          <span className="settings-section-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+              <circle cx="12" cy="12" r="4" />
+              <path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42" />
+            </svg>
+          </span>
+          <div>
+            <h3>Appearance</h3>
+            <p>Choose a light or dark look, or follow your device.</p>
+          </div>
+        </div>
+        <div className="theme-mode-options" role="radiogroup" aria-label="App appearance">
+          {THEME_MODES.map((mode) => (
+            <button
+              className={`theme-mode-option${themeMode === mode.id ? ' selected' : ''}`}
+              type="button"
+              role="radio"
+              aria-checked={themeMode === mode.id}
+              key={mode.id}
+              onClick={() => chooseThemeMode(mode.id)}
+            >
+              <span>{mode.name}</span>
+            </button>
+          ))}
+        </div>
+      </section>
+
       <form className="card settings-card settings-profile-card" onSubmit={saveName}>
         <div className="settings-section-heading">
           <span className="settings-section-icon" aria-hidden="true">
@@ -141,7 +177,7 @@ export default function Settings({ user, memberName, onSignOut, onNameUpdated })
         </div>
         <div className="gradient-options" role="radiogroup" aria-label="Color gradient">
           {COLOR_GRADIENTS.map((gradient) => {
-            const dark = window.matchMedia('(prefers-color-scheme: dark)').matches
+            const dark = isDarkTheme(themeMode)
             const start = dark ? gradient.dark : gradient.light
             const end = dark ? gradient.darkEnd : gradient.lightEnd
             return (

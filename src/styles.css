@@ -3,9 +3,9 @@
   --brand:#0f766e; --brand-ink:#fff; --danger:#b42318; --page-glow:rgba(15,118,110,.1);
   --select-focus:rgba(15,118,110,.12); --card-shadow:0 2px 6px rgba(20,32,29,.035),0 10px 28px rgba(20,32,29,.045); --warm:#ea580c; --up:#b42318; --down:#15803d;
 }
-@media (prefers-color-scheme: dark) {
-  :root { --bg:#0c1211; --card:#141c1a; --ink:#e8f0ee; --muted:#8fa19c; --line:#25312e; --brand:#2dd4bf; --brand-ink:#04211d; --danger:#f97066; --page-glow:rgba(45,212,191,.08); --select-focus:rgba(45,212,191,.14); --card-shadow:0 8px 24px rgba(0,0,0,.12); --up:#f97066; --down:#4ade80; }
-}
+:root[data-theme="dark"] { --bg:#0c1211; --card:#141c1a; --ink:#e8f0ee; --muted:#8fa19c; --line:#25312e; --brand:#2dd4bf; --brand-ink:#04211d; --danger:#f97066; --page-glow:rgba(45,212,191,.08); --select-focus:rgba(45,212,191,.14); --card-shadow:0 8px 24px rgba(0,0,0,.12); --up:#f97066; --down:#4ade80; }
+html { color-scheme: light; }
+html[data-theme="dark"] { color-scheme: dark; }
 * { box-sizing:border-box }
 html, body { min-height:100%; overscroll-behavior-y:none }
 body { min-height:100vh; min-height:100dvh; margin:0; background:radial-gradient(ellipse at 50% 0%,var(--page-glow),transparent 46%),var(--bg); color:var(--ink); font:16px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif; -webkit-tap-highlight-color:transparent; -webkit-text-size-adjust:100% }
@@ -63,6 +63,10 @@ body { min-height:100vh; min-height:100dvh; margin:0; background:radial-gradient
 .settings-card input { min-height:46px; border-radius:13px; background:var(--bg); transition:border-color .15s,box-shadow .15s }
 .settings-card input[readonly] { border-style:dashed; color:var(--muted) }
 .settings-fields { display:grid; gap:11px }
+.theme-mode-options { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
+.theme-mode-option { min-height:44px; padding:0 10px; border:1px solid var(--line); border-radius:12px; background:var(--bg); color:var(--muted); font:inherit; font-size:.86rem; font-weight:650; cursor:pointer; }
+.theme-mode-option.selected { border-color:var(--brand); background:color-mix(in srgb,var(--brand) 8%,var(--card)); color:var(--brand); box-shadow:0 0 0 2px var(--select-focus); }
+.theme-mode-option:focus-visible { outline:2px solid var(--brand); outline-offset:2px; }
 .gradient-options { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px }
 .gradient-option { position:relative; display:grid; grid-template-columns:1fr auto; align-items:center; gap:7px; min-height:70px; padding:8px; border:1px solid var(--line); border-radius:14px; background:var(--bg); color:var(--ink); font:inherit; font-size:.78rem; font-weight:700; text-align:left; cursor:pointer; transition:border-color .15s,box-shadow .15s,transform .15s }
 .gradient-option:hover { border-color:color-mix(in srgb,var(--brand) 45%,var(--line)); transform:translateY(-1px) }

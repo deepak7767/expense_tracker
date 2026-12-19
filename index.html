@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0f766e">
+<meta name="theme-color" content="#f1f5f4">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Habits">
@@ -13,6 +13,12 @@
 <link rel="apple-touch-icon" sizes="180x180" href="./icons/icon-180.png">
 <link rel="apple-touch-icon" sizes="192x192" href="./icons/icon-192.png">
 <title>Habits – Sign in</title>
+<script>
+  const savedThemeMode = localStorage.getItem('expense-tracker-theme-mode')
+  const darkTheme = savedThemeMode === 'dark' || (savedThemeMode !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches)
+  document.documentElement.dataset.theme = darkTheme ? 'dark' : 'light'
+  document.querySelector('meta[name="theme-color"]').content = darkTheme ? '#0b1211' : '#f1f5f4'
+</script>
 <style>
   :root {
     --brand: #0f766e;
@@ -27,12 +33,10 @@
     --ok: #166534;
     --ok-bg: #dcfce7;
   }
-  @media (prefers-color-scheme: dark) {
-    :root {
-      --bg: #0b1211; --card: #131c1b; --text: #e7efed; --muted: #94a3a0;
-      --border: #263533; --danger: #fca5a5; --danger-bg: #3b1515;
-      --ok: #86efac; --ok-bg: #12301c; --brand: #14b8a6; --brand-dark: #0f9d8e;
-    }
+  :root[data-theme="dark"] {
+    --bg: #0b1211; --card: #131c1b; --text: #e7efed; --muted: #94a3a0;
+    --border: #263533; --danger: #fca5a5; --danger-bg: #3b1515;
+    --ok: #86efac; --ok-bg: #12301c; --brand: #14b8a6; --brand-dark: #0f9d8e;
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { margin: 0; min-height: 100%; }

@@ -8,6 +8,10 @@ export const CATEGORY_COLORS = [
   { name: 'Green', value: '#65a30d' },
   { name: 'Cyan', value: '#0891b2' },
   { name: 'Amber', value: '#b45309' },
+  { name: 'Indigo', value: '#4338ca' },
+  { name: 'Lime', value: '#84cc16' },
+  { name: 'Coral', value: '#f43f5e' },
+  { name: 'Slate', value: '#475569' },
 ]
 const OTHER_COLOR = '#94a3b8'
 const CATEGORY_EMOJIS = {

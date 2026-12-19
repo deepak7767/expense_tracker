@@ -42,6 +42,7 @@ function LookupChoices({
   editingId, onRename, onRenameCommit, onRenameCancel, onDelete, busy, usage = {}, showAll, onToggleAll, currentUserId,
   showColor, colorDraft, setColorDraft, emojiDraft, setEmojiDraft,
 }) {
+  const [showMoreColors, setShowMoreColors] = useState(false)
   const rankedItems = [...items].sort((a, b) => (usage[b.id] || 0) - (usage[a.id] || 0) || a.name.localeCompare(b.name))
   const popularItems = rankedItems.slice(0, 3)
   const selectedIsOutsidePopular = value && !popularItems.some((item) => item.id === value)
@@ -52,6 +53,13 @@ function LookupChoices({
       : popularItems
   const editingItem = items.find((item) => item.id === editingId)
   const canEditName = Boolean(currentUserId && editingItem?.owner_id === currentUserId)
+  const firstColors = CATEGORY_COLORS.slice(0, 8)
+  const selectedColor = CATEGORY_COLORS.find((color) => color.value === colorDraft)
+  const visibleColors = showMoreColors
+    ? CATEGORY_COLORS
+    : selectedColor && !firstColors.includes(selectedColor)
+      ? [...firstColors, selectedColor]
+      : firstColors
 
   return (
     <section>
@@ -165,7 +173,7 @@ function LookupChoices({
               <small>Only your charts and views will change</small>
             </span>
             <div className="ax-color-options" role="group" aria-label="Category chart color">
-              {CATEGORY_COLORS.map(({ name, value }) => (
+              {visibleColors.map(({ name, value }) => (
                 <button
                   key={value}
                   type="button"
@@ -179,6 +187,17 @@ function LookupChoices({
                   <span style={{ backgroundColor: value }} />
                 </button>
               ))}
+              {CATEGORY_COLORS.length > firstColors.length && (
+                <button
+                  type="button"
+                  className="ax-color-more"
+                  aria-expanded={showMoreColors}
+                  aria-label={showMoreColors ? 'Show fewer category colors' : 'Show more category colors'}
+                  onClick={() => setShowMoreColors((shown) => !shown)}
+                >
+                  {showMoreColors ? 'Fewer' : 'More'}
+                </button>
+              )}
             </div>
           </div>
           <div className="ax-category-editor-actions">

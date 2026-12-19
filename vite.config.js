@@ -17,7 +17,7 @@ export default defineConfig({
         name: 'Habits',
         short_name: 'Habits',
         description: 'Track and share household expenses',
-        theme_color: '#0f766e',
+        theme_color: '#f3f6f5',
         background_color: '#f1f5f4',
         display: 'standalone',
         start_url: './',
