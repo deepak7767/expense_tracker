@@ -47,7 +47,7 @@ const initials = (value) => (value || '?').split(' ').map((part) => part[0]).sli
 
 function LookupChoices({
   label, items, value, onChange, icon, adding, draft, setDraft, onStart, onCommit, onCancel,
-  editingId, onRename, onRenameCommit, onRenameCancel, busy, usage = {}, showAll, onToggleAll,
+  editingId, onRename, onRenameCommit, onRenameCancel, busy, usage = {}, showAll, onToggleAll, currentUserId,
 }) {
   const rankedItems = [...items].sort((a, b) => (usage[b.id] || 0) - (usage[a.id] || 0) || a.name.localeCompare(b.name))
   const popularItems = rankedItems.slice(0, 3)
@@ -79,9 +79,11 @@ function LookupChoices({
             key={item.id}
             className={`ax-chip ${value === item.id ? 'on' : ''}`}
             aria-pressed={value === item.id}
-            title={item.owner_id ? `Select ${item.name}; long press or press F2 to rename` : `Select ${item.name}`}
+            title={currentUserId && item.owner_id === currentUserId
+              ? `Select ${item.name}; long press or press F2 to rename`
+              : `Select ${item.name}; long press to check edit access`}
             onClick={() => onChange(item.id)}
-            onLongPress={item.owner_id ? () => onRename(item) : undefined}
+            onLongPress={() => onRename(item)}
           >
             <span className="ax-ico">{icon(item.name)}</span>{item.name}
           </LongPressButton>
@@ -150,13 +152,17 @@ export default function AddExpense({
   const [busy, setBusy] = useState(false)
   const [done, setDone] = useState(false)
   const [error, setError] = useState('')
+  const [lookupNotice, setLookupNotice] = useState('')
   const amountRef = useRef(null)
+  const lookupNoticeTimer = useRef(null)
 
   useEffect(() => {
     if (!open) return
+    clearTimeout(lookupNoticeTimer.current)
     const lastBank = readLastBank()
     setDone(false)
     setError('')
+    setLookupNotice('')
     setBusy(false)
     setAddingLookup('')
     setNewLookup('')
@@ -178,7 +184,19 @@ export default function AddExpense({
     return () => { document.body.style.overflow = '' }
   }, [open])
 
+  useEffect(() => () => clearTimeout(lookupNoticeTimer.current), [])
+
   if (!open) return null
+
+  const handleLookupLongPress = (table, item) => {
+    if (currentUserId && item.owner_id === currentUserId) {
+      startRenameLookup(table, item)
+      return
+    }
+    setLookupNotice(`You can't edit this ${table === 'categories' ? 'category' : 'bank'}`)
+    clearTimeout(lookupNoticeTimer.current)
+    lookupNoticeTimer.current = setTimeout(() => setLookupNotice(''), 2200)
+  }
 
   const amt = Number(amount)
   const valid = Number.isFinite(amt) && amt > 0 && category && bank && paidBy && date
@@ -342,13 +360,14 @@ export default function AddExpense({
                 onCommit={commitLookup}
                 onCancel={() => { setAddingLookup(''); setNewLookup('') }}
                 editingId={editingLookup?.table === 'categories' ? editingLookup.id : ''}
-                onRename={(item) => startRenameLookup('categories', item)}
+                onRename={(item) => handleLookupLongPress('categories', item)}
                 onRenameCommit={commitRenameLookup}
                 onRenameCancel={() => { setEditingLookup(null); setRenameLookup('') }}
                 busy={busy}
                 usage={categoryUsage}
                 showAll={showAllCategories}
                 onToggleAll={() => setShowAllCategories((shown) => !shown)}
+                currentUserId={currentUserId}
               />
 
               <section>
@@ -387,13 +406,14 @@ export default function AddExpense({
                 onCommit={commitLookup}
                 onCancel={() => { setAddingLookup(''); setNewLookup('') }}
                 editingId={editingLookup?.table === 'banks' ? editingLookup.id : ''}
-                onRename={(item) => startRenameLookup('banks', item)}
+                onRename={(item) => handleLookupLongPress('banks', item)}
                 onRenameCommit={commitRenameLookup}
                 onRenameCancel={() => { setEditingLookup(null); setRenameLookup('') }}
                 busy={busy}
                 usage={bankUsage}
                 showAll={showAllBanks}
                 onToggleAll={() => setShowAllBanks((shown) => !shown)}
+                currentUserId={currentUserId}
               />
 
               <section>
@@ -431,6 +451,7 @@ export default function AddExpense({
             </footer>
           </>
         )}
+        {lookupNotice && <div className="ax-lookup-notice" role="status">{lookupNotice}</div>}
       </div>
     </div>
   )
