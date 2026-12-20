@@ -103,9 +103,8 @@ export function HabitFormSheet({ habit, groups, defaultGroupId = '', onClose, on
 
         {!editing && (
           <div className="field">
-            <span>Who is doing it?</span>
+            <span>Group</span>
             <div className="chips">
-              <button type="button" className={`chip${groupId === '' ? ' on' : ''}`} onClick={() => setGroupId('')}>Just me</button>
               {groups.map((group) => (
                 <button type="button" key={group.id} className={`chip${groupId === group.id ? ' on' : ''}`} onClick={() => setGroupId(group.id)}>
                   {GROUP_KINDS[group.kind].emoji} {group.name}
@@ -113,12 +112,12 @@ export function HabitFormSheet({ habit, groups, defaultGroupId = '', onClose, on
               ))}
             </div>
             {groupId && <p className="muted hb-note">Everyone in this group will track this habit and compete on it.</p>}
-            {groups.length === 0 && <p className="muted hb-note">Create a group in the Friends tab to track habits together.</p>}
+            {groups.length === 0 && <p className="muted hb-note">Create a group in the Groups tab before adding a habit.</p>}
           </div>
         )}
 
         {error && <p className="error" role="alert">{error}</p>}
-        <button type="submit" className="mini hb-primary" disabled={saving}>{saving ? 'Saving…' : editing ? 'Save changes' : 'Add habit'}</button>
+        <button type="submit" className="mini hb-primary" disabled={saving || (!editing && (!groups.length || !groupId))}>{saving ? 'Saving…' : editing ? 'Save changes' : 'Add habit'}</button>
       </form>
     </Sheet>
   )
@@ -205,7 +204,7 @@ export function HabitDetailSheet({ habit, group, rows, names, userId, onClose, o
     <Sheet title={`${habit.emoji || '🎯'} ${habit.title}`} labelId="habit-detail-title" onClose={onClose}>
       <p className="muted hb-sub">
         {habit.kind === 'number' ? `Goal: ${Number(habit.target).toLocaleString('en-IN')}${habit.unit ? ` ${habit.unit}` : ''} a day` : 'Goal: check in every day'}
-        {group ? ` · ${GROUP_KINDS[group.kind].emoji} ${group.name}` : ' · Personal'}
+        {group ? ` · ${GROUP_KINDS[group.kind].emoji} ${group.name}` : ''}
       </p>
 
       <section className="hb-log card" aria-label="Log a day">
@@ -264,12 +263,11 @@ export function GroupSheet({ group, friends, names, userId, onClose, onChanged }
   const creating = !group
   const isOwner = group?.created_by === userId
   const [name, setName] = useState(group?.name ?? '')
-  const [kind, setKind] = useState(group?.kind ?? 'couple')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const memberIds = group?.member_ids ?? []
   const addable = friends.filter((friend) => !memberIds.includes(friend.id))
-  const full = group?.kind === 'couple' && memberIds.length >= 2
+  const full = memberIds.length >= 20
 
   async function run(action, done) {
     setBusy(true)
@@ -287,7 +285,7 @@ export function GroupSheet({ group, friends, names, userId, onClose, onChanged }
   async function create(event) {
     event.preventDefault()
     if (!name.trim()) return setError('Give the group a name.')
-    await run(async () => { await createHabitGroup(name, kind) }, 'Group created')
+    await run(async () => { await createHabitGroup(name) }, 'Group created')
     onClose()
   }
 
@@ -299,21 +297,13 @@ export function GroupSheet({ group, friends, names, userId, onClose, onChanged }
             <span>Group name</span>
             <input value={name} maxLength={60} placeholder="e.g. Us, Gym gang" autoFocus onChange={(event) => setName(event.target.value)} />
           </label>
-          <div className="field">
-            <span>Type</span>
-            <div className="chips">
-              {Object.entries(GROUP_KINDS).map(([id, item]) => (
-                <button type="button" key={id} className={`chip${kind === id ? ' on' : ''}`} onClick={() => setKind(id)}>{item.emoji} {item.label}</button>
-              ))}
-            </div>
-            <p className="muted hb-note">{GROUP_KINDS[kind].hint}. You can add people from your friends list after creating it.</p>
-          </div>
+          <p className="muted hb-note">Groups can have up to 20 people, including groups of two. Add people from your People list after creating the group.</p>
           {error && <p className="error" role="alert">{error}</p>}
           <button type="submit" className="mini hb-primary" disabled={busy}>Create group</button>
         </form>
       ) : (
         <>
-          <p className="muted hb-sub">{GROUP_KINDS[group.kind].emoji} {GROUP_KINDS[group.kind].label} group · {memberIds.length} {memberIds.length === 1 ? 'person' : 'people'}</p>
+          <p className="muted hb-sub">{GROUP_KINDS[group.kind].emoji} Group · {memberIds.length} {memberIds.length === 1 ? 'person' : 'people'}</p>
           {error && <p className="error" role="alert">{error}</p>}
 
           <section aria-label="Members">
@@ -336,8 +326,8 @@ export function GroupSheet({ group, friends, names, userId, onClose, onChanged }
 
           {isOwner && (
             <section aria-label="Add people">
-              <h3 className="hb-h3">Add a friend</h3>
-              {full ? <p className="muted hb-note">A couple group holds two people.</p>
+              <h3 className="hb-h3">Add people</h3>
+              {full ? <p className="muted hb-note">Groups can have up to 20 people.</p>
                 : addable.length === 0 ? <p className="muted hb-note">Everyone in your People list is already here. Add another person from the general People dialog.</p>
                 : (
                   <div className="chips">

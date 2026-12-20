@@ -17,9 +17,9 @@ export async function getHabitGroups() {
   }))
 }
 
-export async function createHabitGroup(name, kind) {
+export async function createHabitGroup(name) {
   const { data, error } = await supabase.from('habit_groups')
-    .insert({ name: name.trim(), kind })
+    .insert({ name: name.trim(), kind: 'friends' })
     .select('id')
     .single()
   fail(error)
@@ -52,6 +52,7 @@ export async function getHabits() {
 }
 
 export async function createHabit({ title, emoji, kind, target, unit, groupId }) {
+  if (!groupId) throw new Error('Choose a group for this habit')
   const { error } = await supabase.from('habits').insert({
     title: title.trim(),
     emoji: emoji || null,

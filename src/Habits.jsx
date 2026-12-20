@@ -57,7 +57,15 @@ export default function Habits({ user, members = [], addToken, notice, onAddPeop
   }, [user.id, today])
 
   useEffect(() => { load() }, [load])
-  useEffect(() => { if (addToken > 0) setSheet({ type: 'new' }) }, [addToken])
+  useEffect(() => {
+    if (addToken > 0) {
+      if (data.groups.length) setSheet({ type: 'new', groupId: data.groups[0].id })
+      else {
+        setTab('groups')
+        setSheet({ type: 'group' })
+      }
+    }
+  }, [addToken])
 
   const names = useMemo(() => new Map(members.map((person) => [person.id, person.name])), [members])
   const friends = useMemo(() => members.filter((person) => person.id !== user.id).map((person) => ({ id: person.id, name: person.name })).sort((a, b) => a.name.localeCompare(b.name)), [members, user.id])
@@ -98,11 +106,10 @@ export default function Habits({ user, members = [], addToken, notice, onAddPeop
 
   const myStat = (habitId) => (statsByHabit.get(habitId) || []).find((row) => row.member_id === user.id)
   const sections = useMemo(() => {
-    const personal = data.habits.filter((habit) => !habit.group_id)
     const grouped = data.groups
       .map((group) => ({ group, habits: data.habits.filter((habit) => habit.group_id === group.id) }))
       .filter((section) => section.habits.length > 0)
-    return { personal, grouped }
+    return grouped
   }, [data.habits, data.groups])
 
   const detailHabit = sheet?.type === 'detail' || sheet?.type === 'edit' ? data.habits.find((habit) => habit.id === sheet.habitId) : null
@@ -163,14 +170,14 @@ export default function Habits({ user, members = [], addToken, notice, onAddPeop
               {data.habits.length === 0 && (
                 <div className="hb-empty card">
                   <span className="hb-empty-icon" aria-hidden="true">🌱</span>
-                  <strong>Build your first habit</strong>
-                  <p className="muted">Track something daily, alone or with your partner and friends, and watch the streaks grow.</p>
-                  <button type="button" className="mini hb-primary" onClick={() => setSheet({ type: 'new' })}>Add a habit</button>
+                  <strong>{data.groups.length ? 'Build your first group habit' : 'Create a group to get started'}</strong>
+                  <p className="muted">Habits belong to a group, even if it is just you and one other person.</p>
+                  {data.groups.length
+                    ? <button type="button" className="mini hb-primary" onClick={() => setSheet({ type: 'new', groupId: data.groups[0].id })}>Add a habit</button>
+                    : <button type="button" className="mini hb-primary" onClick={() => { setTab('groups'); setSheet({ type: 'group' }) }}>Create a group</button>}
                 </div>
               )}
-              {sections.personal.length > 0 && <h3 className="hb-h3">Personal</h3>}
-              {sections.personal.map(card)}
-              {sections.grouped.map(({ group, habits }) => (
+              {sections.map(({ group, habits }) => (
                 <div key={group.id} className="hb-section">
                   <h3 className="hb-h3">{GROUP_KINDS[group.kind].emoji} {group.name}</h3>
                   {habits.map(card)}
@@ -184,8 +191,8 @@ export default function Habits({ user, members = [], addToken, notice, onAddPeop
               {data.groups.length === 0 ? (
                 <div className="hb-empty card">
                   <span className="hb-empty-icon" aria-hidden="true">🏆</span>
-                  <strong>Compete with someone</strong>
-                  <p className="muted">Make a couple or friends group, add the same habit for everyone, and the leaderboard appears here.</p>
+                  <strong>Create a group to get started</strong>
+                  <p className="muted">Create a group, add people from your People list, and track the same habits together.</p>
                   <button type="button" className="mini hb-primary" onClick={() => setTab('groups')}>Set up a group</button>
                 </div>
               ) : (
@@ -279,7 +286,7 @@ export default function Habits({ user, members = [], addToken, notice, onAddPeop
                   <button type="button" className="mini" onClick={() => setSheet({ type: 'group' })}>+ New group</button>
                 </div>
                 {data.groups.length === 0 ? (
-                  <p className="muted hb-note">A group is where you compete. Make a couple group for you and your partner, or a friends group for a crew.</p>
+                  <p className="muted hb-note">Create a group for two or more people, then add people from your People list.</p>
                 ) : (
                   <ul className="hb-list card">
                     {data.groups.map((group) => (

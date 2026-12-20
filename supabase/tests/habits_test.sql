@@ -45,18 +45,20 @@ select pg_temp.expect(is_habit_friend(:b), 'general connection enables Habits');
 
 -- Groups ----------------------------------------------------------------------------
 select pg_temp.as_user(:a);
-insert into habit_groups (name, kind) values ('Us', 'couple'), ('Gym gang', 'friends');
-select set_config('t.couple', (select id::text from habit_groups where kind = 'couple'), false);
-select set_config('t.gang', (select id::text from habit_groups where kind = 'friends'), false);
-select pg_temp.expect((select count(*) from habit_group_members where group_id = current_setting('t.couple')::uuid) = 1, 'creator is auto-added to their group');
-select add_habit_group_member(current_setting('t.couple')::uuid, :b);
-select pg_temp.expect(pg_temp.fails(format('select add_habit_group_member(%L, %L)', current_setting('t.couple'), :c), 'two people'), 'couple group is capped at two');
-select pg_temp.expect(pg_temp.fails(format('select add_habit_group_member(%L, %L)', current_setting('t.gang'), :d), 'habit friends'), 'only habit friends can be added');
+insert into habit_groups (name) values ('Two person group'), ('Gym gang'), ('Solo streak');
+select set_config('t.duo', (select id::text from habit_groups where name = 'Two person group'), false);
+select set_config('t.gang', (select id::text from habit_groups where name = 'Gym gang'), false);
+select set_config('t.solo_group', (select id::text from habit_groups where name = 'Solo streak'), false);
+select pg_temp.expect(pg_temp.fails($q$insert into habit_groups (name, kind) values ('Couple', 'couple')$q$, '23514'), 'couple group type is no longer available');
+select pg_temp.expect((select count(*) from habit_group_members where group_id = current_setting('t.duo')::uuid) = 1, 'creator is auto-added to their group');
+select add_habit_group_member(current_setting('t.duo')::uuid, :b);
+select pg_temp.expect((select count(*) from habit_group_members where group_id = current_setting('t.duo')::uuid) = 2, 'a group can contain exactly two people');
+select pg_temp.expect(pg_temp.fails(format('select add_habit_group_member(%L, %L)', current_setting('t.gang'), :d), 'People list'), 'only general People connections can be added');
 select pg_temp.expect(pg_temp.fails(format($q$insert into habit_group_members (group_id, member_id) values (%L, %L)$q$, current_setting('t.gang'), :c)), 'cannot insert group members directly');
 select add_habit_group_member(current_setting('t.gang')::uuid, :b);
 select add_habit_group_member(current_setting('t.gang')::uuid, :c);
 select pg_temp.expect((select count(*) from habit_network_names()) = 3, 'group mates and friends can see each other''s names');
-select pg_temp.expect((select count(*) from members) = 4, 'general people remain visible through the shared module');
+select pg_temp.expect((select count(*) from members) = 1, 'other member names are not exposed through the members table');
 select pg_temp.as_user(:b);
 select pg_temp.expect(pg_temp.fails(format('select add_habit_group_member(%L, %L)', current_setting('t.gang'), :d), 'owner'), 'non-owner cannot add people');
 select pg_temp.as_user(:d);
@@ -65,18 +67,19 @@ select pg_temp.expect((select count(*) from habit_groups) = 0 and (select count(
 -- Habits and logging ------------------------------------------------------------------
 select pg_temp.as_user(:a);
 insert into habits (title, kind, target, unit, group_id) values ('Steps', 'number', 8000, 'steps', current_setting('t.gang')::uuid);
-insert into habits (title, kind, group_id) values ('Date night', 'check', current_setting('t.couple')::uuid);
-insert into habits (title, kind) values ('Meditate', 'check');
+insert into habits (title, kind, group_id) values ('Morning walk', 'check', current_setting('t.duo')::uuid);
+insert into habits (title, kind, group_id) values ('Meditate', 'check', current_setting('t.solo_group')::uuid);
 select set_config('t.steps', (select id::text from habits where title = 'Steps'), false);
 select set_config('t.solo', (select id::text from habits where title = 'Meditate'), false);
-select set_config('t.date', (select id::text from habits where title = 'Date night'), false);
-select pg_temp.expect(pg_temp.fails($q$insert into habits (title, kind, target) values ('Bad', 'check', 5)$q$), 'yes/no habit must have target 1');
+select set_config('t.date', (select id::text from habits where title = 'Morning walk'), false);
+select pg_temp.expect(pg_temp.fails($q$insert into habits (title, kind) values ('Unassigned', 'check')$q$), 'habit must belong to a group');
+select pg_temp.expect(pg_temp.fails(format($q$insert into habits (title, kind, target, group_id) values ('Bad', 'check', 5, %L)$q$, current_setting('t.duo'))), 'yes/no habit must have target 1');
 
 select pg_temp.as_user(:b);
-select pg_temp.expect((select count(*) from habits) = 2, 'partner sees the group habits, not the personal one');
+select pg_temp.expect((select count(*) from habits) = 2, 'partner sees only habits in their groups');
 insert into habit_logs (habit_id, log_date, value) values (current_setting('t.steps')::uuid, current_date, 9000);
 select pg_temp.expect(pg_temp.fails(format($q$insert into habit_logs (habit_id, member_id, log_date, value) values (%L, %L, current_date, 1)$q$, current_setting('t.steps'), :a)), 'cannot log on behalf of someone else');
-select pg_temp.expect(pg_temp.fails(format($q$insert into habit_logs (habit_id, log_date, value) values (%L, current_date, 1)$q$, current_setting('t.solo'))), 'cannot log on someone else''s personal habit');
+select pg_temp.expect(pg_temp.fails(format($q$insert into habit_logs (habit_id, log_date, value) values (%L, current_date, 1)$q$, current_setting('t.solo'))), 'cannot log on a habit outside their groups');
 select pg_temp.expect(pg_temp.fails(format($q$insert into habit_logs (habit_id, log_date, value) values (%L, current_date - 10, 9000)$q$, current_setting('t.steps'))), 'cannot back-date more than 3 days');
 select pg_temp.expect(pg_temp.fails(format($q$insert into habit_logs (habit_id, log_date, value) values (%L, current_date + 5, 9000)$q$, current_setting('t.steps'))), 'cannot log in the future');
 select pg_temp.expect(pg_temp.fails(format($q$update habits set title = 'Hacked' where id = %L$q$, current_setting('t.steps'))) = false, 'update by non-owner silently affects nothing');
@@ -89,7 +92,7 @@ select pg_temp.expect((select value from habit_logs where member_id = :b and hab
 select pg_temp.expect(pg_temp.fails(format($q$update habits set kind = 'check', target = 1 where id = %L$q$, current_setting('t.steps')), 'cannot be changed'), 'habit type cannot be changed');
 
 select pg_temp.as_user(:c);
-select pg_temp.expect((select count(*) from habit_logs where habit_id = current_setting('t.date')::uuid) = 0 and (select count(*) from habits) = 1, 'friend outside the couple group sees only the friends habit');
+select pg_temp.expect((select count(*) from habit_logs where habit_id = current_setting('t.date')::uuid) = 0 and (select count(*) from habits) = 1, 'person outside the two-person group sees only their group habit');
 select pg_temp.as_user(:d);
 select pg_temp.expect((select count(*) from habits) = 0 and (select count(*) from habit_logs) = 0, 'stranger sees no habits or logs');
 

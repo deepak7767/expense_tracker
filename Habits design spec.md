@@ -1,17 +1,17 @@
 # Habits module: design spec
 
-A fourth section of the app, next to Expenses and Tasks. You track daily habits alone, with
-a partner, or with friends, and compete on streaks, points and measurable results.
+A fourth section of the app, next to Expenses and Tasks. Habits belong to a group of up to
+20 connected people, and compete on streaks, points and measurable results.
 
 ## What you can do
 
 | | |
 |---|---|
 | **People** | Uses the app's general People connections. The same person can appear in Expenses, Tasks and Habits. |
-| **Groups** | A **Couple** group (exactly 2 people) or a **Friends** group (up to 20). Only the owner adds people, and only from the general People list. |
-| **Habits** | **Personal** (just you) or **in a group**. Everyone in the group tracks every habit in it, so it is head to head. |
+| **Groups** | Groups hold up to 20 people and can be as small as two. Only the owner adds people, and only from the general People list. |
+| **Habits** | Every habit belongs to a group. Everyone in that group tracks it, so it is head to head. |
 | **Tracking** | **Yes / no**: one check-in a day. **Measure a number**: a daily target with a unit (8000 steps, 2 litres, 30 pages). A day is *done* when the logged value reaches the target. |
-| **Competing** | Per-habit and group-wide leaderboards sorted by Streak, Points or This week. Couple groups also get a head-to-head points bar. |
+| **Competing** | Per-habit and group-wide leaderboards sorted by Streak, Points or This week. Two-person groups also get a head-to-head points bar. |
 | **Motivation** | Points and badges, all derived from the logs. |
 
 ## Rules
@@ -30,9 +30,9 @@ a partner, or with friends, and compete on streaks, points and measurable result
 ## Data model (`supabase-schema.sql`)
 
 ```
-habit_groups(id, name, kind couple|friends, created_by)
+habit_groups(id, name, kind='friends', created_by)
 habit_group_members(group_id, member_id)
-habits(id, owner_id, group_id null=personal, title, emoji, kind check|number, target, unit)
+habits(id, owner_id, group_id, title, emoji, kind check|number, target, unit)
 habit_logs(habit_id, member_id, log_date, value)    one row per person per habit per day
 ```
 
@@ -44,37 +44,37 @@ query (gaps-and-islands in SQL, so history is never downloaded to the phone).
 
 - Row Level Security on every table. The same rules apply whatever the app code does.
 - Friends and group membership change only through functions that check who is asking.
-- Group size limits, invite rate limits (5 a day) and "owner/group/type never change" are database triggers.
-- `habit_network_names()` supplies names for the Habits screens. There is deliberately **no**
-  policy on `members`, otherwise habit friends would leak into the Expenses "Paid by" list.
+- Group size limits and "owner/group/type never change" are enforced by database triggers.
+- `habit_network_names()` supplies names for the Habits screens. The module does not broaden
+  access to the `members` table.
 - Deleting your account deletes your habits, logs and groups (cascade). **A group you own is
   deleted for everyone**, and habits you created in someone else's group disappear for them too.
 
 ## Screens
 
-1. **Today**: progress for the day, then Personal and each group. Each card has a 7-day strip,
+1. **Today**: progress for the day, then each group. Each card has a 7-day strip,
    your streak, your standing in the group, and a one-tap check (or a number box). Tap a card
    for its detail.
 2. **Habit detail**: log any of the last 4 days, 14-day dots per person, leaderboard with sorting,
    edit / delete for the habit's owner.
 3. **Leaderboard**: choose a group; combined ranking across its habits, then habit by habit.
-4. **Friends**: friend list, invite links (1, 3, 5, 10 people or open for 7 days), groups.
+4. **Groups**: create and manage groups, add people from the shared People connections, and create habits for a group.
 
 The `+` button on the Habits tab adds a habit. Long-pressing it offers Expense / Task / Habit.
 
 ## Not in this version (easy follow-ups)
 
 - Weekly-frequency habits ("4 times a week") and "less than" targets (screen time).
-- Group-join invite links (today: friend first, then owner adds them).
+- Group invite links (connect through People first, then the owner adds people to the group).
 - Reminders and push notifications.
 - Challenges with an end date and a winner.
 - Reactions or nudges between friends.
 
 ## Testing
 
-`supabase/tests/run-habits-tests.sh` runs the schema (twice, to prove it is safe to re-run) and 52
-checks on plain Postgres: invites, group limits, who can see and write what, streak and points maths,
-leaving and removing. No Supabase project needed:
+`supabase/tests/run-habits-tests.sh` runs the schema twice to prove it is safe to re-run, then checks
+group membership, group-only habits, access controls, streaks and points on plain Postgres. No
+Supabase project is needed:
 
 ```
 PGHOST=localhost PGUSER=postgres supabase/tests/run-habits-tests.sh

@@ -891,8 +891,8 @@ insert into banks (name) values ('HDFC Debit'),('SBI Debit'),('AXIS Debit'),('Ca
 -- through the general People dialog; no separate habit invite or friend network exists.
 --
 -- Concepts
---   habit         one thing to track. Personal (group_id null) or belonging to a group.
---   group         'couple' (max 2 members) or 'friends' (max 20). Every member of a
+--   habit         one thing to track inside a group.
+--   group         up to 20 members, including groups of two. Every member of a
 --                 group tracks every habit in it, which is what makes it head to head.
 --   kind          'check'  = yes/no each day (target is 1)
 --                 'number' = measurable daily target, e.g. 8000 steps, 2 litres
@@ -905,19 +905,49 @@ insert into banks (name) values ('HDFC Debit'),('SBI Debit'),('AXIS Debit'),('Ca
 -- 1) Tables -------------------------------------------------------------------
 drop table if exists public.habit_invite_acceptances;
 drop table if exists public.habit_invites;
-drop table if exists public.habit_friendships;
+do $$
+begin
+  if exists (
+    select 1 from pg_class c join pg_namespace n on n.oid = c.relnamespace
+    where n.nspname = 'public' and c.relname = 'habit_friendships' and c.relkind = 'v'
+  ) then
+    drop view public.habit_friendships;
+  elsif exists (
+    select 1 from pg_class c join pg_namespace n on n.oid = c.relnamespace
+    where n.nspname = 'public' and c.relname = 'habit_friendships' and c.relkind in ('r', 'p')
+  ) then
+    drop table public.habit_friendships cascade;
+  end if;
+end $$;
 drop function if exists public.accept_habit_invite(uuid);
 drop function if exists public.revoke_habit_invite(uuid);
 drop function if exists public.remove_habit_friend(uuid);
 drop function if exists public.prepare_habit_invite();
 
+-- Compatibility view for older clients still expecting the old Habits friend table.
+-- It resolves people from general member_connections, so no isolated Habits network remains.
+grant select (member_one, member_two, created_at) on public.member_connections to authenticated;
+create or replace view public.habit_friendships
+with (security_invoker = true) as
+  select
+    least(member_one, member_two) as member_one,
+    greatest(member_one, member_two) as member_two,
+    created_at
+  from public.member_connections
+  where member_one = auth.uid() or member_two = auth.uid();
+grant select on public.habit_friendships to authenticated;
+
 create table if not exists public.habit_groups (
   id uuid primary key default gen_random_uuid(),
   name text not null check (name = btrim(name) and char_length(name) between 1 and 60),
-  kind text not null check (kind in ('couple', 'friends')),
+  kind text not null default 'friends' check (kind = 'friends'),
   created_by uuid not null default auth.uid() references public.members(id) on delete cascade,
   created_at timestamptz not null default now()
 );
+alter table public.habit_groups drop constraint if exists habit_groups_kind_check;
+drop trigger if exists prevent_habit_group_kind_change on public.habit_groups;
+update public.habit_groups set kind = 'friends' where kind = 'couple';
+alter table public.habit_groups add constraint habit_groups_kind_check check (kind = 'friends');
 
 create table if not exists public.habit_group_members (
   group_id uuid not null references public.habit_groups(id) on delete cascade,
@@ -930,7 +960,7 @@ create index if not exists habit_group_members_member_idx on public.habit_group_
 create table if not exists public.habits (
   id uuid primary key default gen_random_uuid(),
   owner_id uuid not null default auth.uid() references public.members(id) on delete cascade,
-  group_id uuid references public.habit_groups(id) on delete cascade,
+  group_id uuid not null references public.habit_groups(id) on delete cascade,
   title text not null check (title = btrim(title) and char_length(title) between 1 and 80),
   emoji text check (emoji is null or char_length(emoji) <= 8),
   kind text not null default 'check' check (kind in ('check', 'number')),
@@ -939,6 +969,22 @@ create table if not exists public.habits (
   created_at timestamptz not null default now(),
   check (kind = 'number' or target = 1)
 );
+do $$
+declare
+  v_owner uuid;
+  v_group uuid;
+begin
+  for v_owner in select distinct owner_id from public.habits where group_id is null loop
+    insert into public.habit_groups (name, kind, created_by)
+    values ('My habits', 'friends', v_owner)
+    returning id into v_group;
+    insert into public.habit_group_members (group_id, member_id)
+    values (v_group, v_owner)
+    on conflict do nothing;
+    update public.habits set group_id = v_group where owner_id = v_owner and group_id is null;
+  end loop;
+end $$;
+alter table public.habits alter column group_id set not null;
 create index if not exists habits_owner_idx on public.habits (owner_id);
 create index if not exists habits_group_idx on public.habits (group_id);
 
@@ -984,16 +1030,15 @@ language sql stable security definer set search_path = public, pg_temp as $$
     select 1 from public.habits h
     where h.id = p_habit
       and (
-        (h.group_id is null and h.owner_id = p_member)
-        or (h.group_id is not null and exists (
+        h.group_id is not null and exists (
           select 1 from public.habit_group_members gm
           where gm.group_id = h.group_id and gm.member_id = p_member
-        ))
+        )
       )
   )
 $$;
 
--- Whose name the habit screens may show: yourself, habit friends and people who share a group with you.
+-- Whose name the habit screens may show: yourself, connected people and group mates.
 create or replace function public.can_see_habit_member(target uuid) returns boolean
 language sql stable security definer set search_path = public, pg_temp as $$
   select coalesce(target = auth.uid(), false)
@@ -1046,12 +1091,12 @@ drop policy if exists "habits insert" on public.habits;
 create policy "habits insert" on public.habits for insert to authenticated
   with check (
     owner_id = auth.uid()
-    and (group_id is null or public.is_habit_group_member(group_id))
+      and group_id is not null and public.is_habit_group_member(group_id)
   );
 drop policy if exists "habits update own" on public.habits;
 create policy "habits update own" on public.habits for update to authenticated
   using (owner_id = auth.uid())
-  with check (owner_id = auth.uid() and (group_id is null or public.is_habit_group_member(group_id)));
+  with check (owner_id = auth.uid() and group_id is not null and public.is_habit_group_member(group_id));
 drop policy if exists "habits delete own" on public.habits;
 create policy "habits delete own" on public.habits for delete to authenticated
   using (owner_id = auth.uid());
@@ -1084,8 +1129,7 @@ drop policy if exists "habit logs delete own" on public.habit_logs;
 create policy "habit logs delete own" on public.habit_logs for delete to authenticated
   using (member_id = auth.uid() and log_date between current_date - 3 and current_date + 1);
 
--- Names of habit friends and group mates come from this function, NOT from a policy on
--- members, so they never show up in the expense side's "Paid by" or "Sharing with" lists.
+-- Names come from this function, not a broader members policy.
 create or replace function public.habit_network_names() returns table (id uuid, name text)
 language sql stable security definer set search_path = public, pg_temp as $$
   select m.id, m.name from public.members m where public.can_see_habit_member(m.id)
@@ -1129,10 +1173,8 @@ declare
 begin
   select kind into v_kind from public.habit_groups where id = new.group_id for update;
   select count(*) into v_count from public.habit_group_members where group_id = new.group_id;
-  if v_kind = 'couple' and v_count >= 2 then
-    raise exception 'A couple group can only have two people';
-  elsif v_kind = 'friends' and v_count >= 20 then
-    raise exception 'A friends group can have up to 20 people';
+  if v_count >= 20 then
+    raise exception 'A group can have up to 20 people';
   end if;
   return new;
 end $$;
@@ -1238,10 +1280,7 @@ returns table (
 )
 language sql stable set search_path = public, pg_temp as $$
   with parts as (
-    select h.id as habit_id, h.owner_id as member_id
-    from public.habits h where h.group_id is null
-    union
-    select h.id, gm.member_id
+    select h.id as habit_id, gm.member_id
     from public.habits h
     join public.habit_group_members gm on gm.group_id = h.group_id
   ),
@@ -1302,3 +1341,6 @@ language sql stable set search_path = public, pg_temp as $$
 $$;
 revoke all on function public.habit_stats_all(date) from public, anon;
 grant execute on function public.habit_stats_all(date) to authenticated;
+
+-- Tell Supabase/PostgREST to refresh its table and RPC schema cache after this migration.
+NOTIFY pgrst, 'reload schema';

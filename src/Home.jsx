@@ -578,15 +578,6 @@ export default function Home({ user, inviteNotice, onSignOut }) {
             </svg>
             <span>Expenses</span>
           </button>
-          <LongPressButton
-            className="add-btn"
-            aria-label="Add"
-            title="Add to this screen; long press to choose expense, task or habit"
-            onClick={addForCurrentView}
-            onLongPress={() => setAddChoiceOpen(true)}
-          >
-            <span className="plus" aria-hidden="true">+</span>
-          </LongPressButton>
           <button type="button" className={`bottom-nav-button${activeView === 'reminders' ? ' active' : ''}`} aria-current={activeView === 'reminders' ? 'page' : undefined} onClick={() => setActiveView('reminders')}>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <rect x="4" y="5" width="16" height="16" rx="2" />
@@ -601,6 +592,15 @@ export default function Home({ user, inviteNotice, onSignOut }) {
             </svg>
             <span>Habits</span>
           </button>
+          <LongPressButton
+            className="add-btn"
+            aria-label="Add"
+            title="Add to this screen; long press to choose expense, task or habit"
+            onClick={addForCurrentView}
+            onLongPress={() => setAddChoiceOpen(true)}
+          >
+            <span className="plus" aria-hidden="true">+</span>
+          </LongPressButton>
         </div>
 
         {activeView === 'expenses' && inviteNotice && <p className={inviteNotice.startsWith('Invite accepted') ? 'invite-message' : 'error'} role="status">{inviteNotice}</p>}

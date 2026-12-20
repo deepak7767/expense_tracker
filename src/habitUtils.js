@@ -92,6 +92,5 @@ export function combineStats(statRows) {
 }
 
 export const GROUP_KINDS = {
-  couple: { label: 'Couple', emoji: '💞', hint: 'Just the two of you' },
-  friends: { label: 'Friends', emoji: '👯', hint: 'Up to 20 people' },
+  friends: { label: 'Group', emoji: '👥', hint: 'Up to 20 people' },
 }
