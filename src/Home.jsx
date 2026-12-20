@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import AddExpense from './AddExpense.jsx'
 import DailyChart from './DailyChart.jsx'
 import GoalsSheet from './GoalsSheet.jsx'
@@ -8,6 +8,7 @@ import Overview from './Overview.jsx'
 import Settings from './Settings.jsx'
 import TaskSheet from './TaskSheet.jsx'
 import TasksPanel from './TasksPanel.jsx'
+const Habits = lazy(() => import('./Habits.jsx'))
 import { addExpense, createMemberInvite, deleteExpense, getDashboardExpenseSummary, getExpenseLoggingStreak, getGoals, getLookups, getLookupUsage, getMemberInvites, removeMemberConnection, revokeMemberInvite, updateExpense } from './db.js'
 import { BreakdownRow, EmptyState, fmt, Progress, compactMoney } from './dashboardUtils.jsx'
 
@@ -57,9 +58,10 @@ function dashboardFetchStart(period, startDate, endDate, today) {
   return [startDate, previousStart, localISODate(trendStart), monthStart(today)].sort()[0]
 }
 
-export default function Home({ user, inviteNotice, onSignOut }) {
+export default function Home({ user, inviteNotice, habitNotice = '', onSignOut }) {
   const [open, setOpen] = useState(false)
-  const [activeView, setActiveView] = useState('expenses')
+  const [activeView, setActiveView] = useState(habitNotice ? 'habits' : 'expenses')
+  const [habitAddToken, setHabitAddToken] = useState(0)
   const [addChoiceOpen, setAddChoiceOpen] = useState(false)
   const [taskAddOpen, setTaskAddOpen] = useState(false)
   const [tasksReload, setTasksReload] = useState(0)
@@ -526,6 +528,7 @@ export default function Home({ user, inviteNotice, onSignOut }) {
   function addForCurrentView() {
     if (activeView === 'expenses') setOpen(true)
     else if (activeView === 'reminders') setTaskAddOpen(true)
+    else if (activeView === 'habits') setHabitAddToken((current) => current + 1)
     else setAddChoiceOpen(true)
   }
 
@@ -537,20 +540,20 @@ export default function Home({ user, inviteNotice, onSignOut }) {
           <h1>Hi, {firstName}</h1>
         </div>
         <div className="top-actions">
-          <button className="invite-btn" aria-label="People and invites" onClick={showInvite}>
+          {activeView !== 'habits' && <button className="invite-btn" aria-label="People and invites" onClick={showInvite}>
             <span aria-hidden="true">+</span>
             <svg className="invite-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
               <circle cx="10" cy="7" r="4" />
               <path d="M20 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" />
             </svg>
-          </button>
-          <span className="streak-indicator" aria-label={`${streakDays} day expense logging streak`}>
+          </button>}
+          {activeView !== 'habits' && <span className="streak-indicator" aria-label={`${streakDays} day expense logging streak`}>
             <svg className={`streak-icon${streakDays > 0 ? ' lit' : ''}`} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
               <path d="M12.5 2s5.5 4.6 5.5 10.2A6 6 0 0 1 12 18a6 6 0 0 1-6-5.8c0-2.2 1.1-3.8 1.1-3.8s1.3 1.7 2.6 1.9C9.4 6.8 12.5 2 12.5 2Z" />
             </svg>
             {streakDays}
-          </span>
+          </span>}
           <button
             type="button"
             className={`settings-nav-btn${activeView === 'settings' ? ' active' : ''}`}
@@ -578,7 +581,7 @@ export default function Home({ user, inviteNotice, onSignOut }) {
           <LongPressButton
             className="add-btn"
             aria-label="Add"
-            title="Add to this screen; long press to choose expense or task"
+            title="Add to this screen; long press to choose expense, task or habit"
             onClick={addForCurrentView}
             onLongPress={() => setAddChoiceOpen(true)}
           >
@@ -590,6 +593,13 @@ export default function Home({ user, inviteNotice, onSignOut }) {
               <path d="M8 3v4M16 3v4M8 11h8M8 15h5" />
             </svg>
             <span>Tasks</span>
+          </button>
+          <button type="button" className={`bottom-nav-button${activeView === 'habits' ? ' active' : ''}`} aria-current={activeView === 'habits' ? 'page' : undefined} onClick={() => setActiveView('habits')}>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M12.5 2s5.5 4.6 5.5 10.2A6 6 0 0 1 12 18a6 6 0 0 1-6-5.8c0-2.2 1.1-3.8 1.1-3.8s1.3 1.7 2.6 1.9C9.4 6.8 12.5 2 12.5 2Z" />
+              <path d="M9 21h6" />
+            </svg>
+            <span>Habits</span>
           </button>
         </div>
 
@@ -758,6 +768,11 @@ export default function Home({ user, inviteNotice, onSignOut }) {
             </section>
           )}
         </section>
+        {activeView === 'habits' && (
+          <Suspense fallback={<p className="muted" role="status">Loading habits…</p>}>
+            <Habits user={user} addToken={habitAddToken} notice={habitNotice} />
+          </Suspense>
+        )}
         {activeView === 'reminders' && <TasksPanel user={user} members={lookups.members} reloadToken={tasksReload} onAdd={() => setTaskAddOpen(true)} />}
         {activeView === 'settings' && (
           <Settings
@@ -788,6 +803,11 @@ export default function Home({ user, inviteNotice, onSignOut }) {
             <button type="button" className="add-choice-option" onClick={() => { setAddChoiceOpen(false); setActiveView('reminders'); setTaskAddOpen(true) }}>
               <span className="add-choice-icon" aria-hidden="true">✓</span>
               <span><strong>Add task</strong><small>Create or assign a task</small></span>
+              <span aria-hidden="true">›</span>
+            </button>
+            <button type="button" className="add-choice-option" onClick={() => { setAddChoiceOpen(false); setActiveView('habits'); setHabitAddToken((current) => current + 1) }}>
+              <span className="add-choice-icon" aria-hidden="true">🔥</span>
+              <span><strong>Add habit</strong><small>Track a streak alone or with friends</small></span>
               <span aria-hidden="true">›</span>
             </button>
           </section>

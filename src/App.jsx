@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import Home from './Home.jsx'
 import { acceptMemberInvite, supabase, LOGIN_PAGE } from './db.js'
+import { acceptHabitInvite } from './habitsDb.js'
 import { applyColorGradient } from './theme.js'
 
 // Auth guard: no session -> back to your login page (index.html).
@@ -8,6 +9,7 @@ export default function App() {
   const [user, setUser] = useState(null)
   const [ready, setReady] = useState(false)
   const [inviteNotice, setInviteNotice] = useState('')
+  const [habitNotice, setHabitNotice] = useState('')
   const [authError, setAuthError] = useState('')
   const [retryCount, setRetryCount] = useState(0)
 
@@ -19,10 +21,13 @@ export default function App() {
 
     let active = true
     const inviteToken = new URLSearchParams(location.search).get('invite')
+    const habitInviteToken = new URLSearchParams(location.search).get('habit_invite')
     const getLoginUrl = () => {
       const url = new URL(LOGIN_PAGE, location.href)
       const pendingInvite = new URLSearchParams(location.search).get('invite')
       if (pendingInvite) url.searchParams.set('invite', pendingInvite)
+      const pendingHabitInvite = new URLSearchParams(location.search).get('habit_invite')
+      if (pendingHabitInvite) url.searchParams.set('habit_invite', pendingHabitInvite)
       return url.href
     }
 
@@ -52,8 +57,23 @@ export default function App() {
           history.replaceState(null, '', cleanUrl)
         }
 
+        let habitMessage = ''
+        if (habitInviteToken) {
+          try {
+            await acceptHabitInvite(habitInviteToken)
+            habitMessage = 'Friend added. You are now habit friends. Add them to a group to compete.'
+          } catch (e) {
+            habitMessage = e.message || 'Could not accept habit invite'
+          }
+          if (!active) return
+          const cleanUrl = new URL(location.href)
+          cleanUrl.searchParams.delete('habit_invite')
+          history.replaceState(null, '', cleanUrl)
+        }
+
         if (!active) return
         setInviteNotice(notice)
+        setHabitNotice(habitMessage)
         setUser(data.session.user)
         setReady(true)
       } catch (e) {
@@ -86,5 +106,5 @@ export default function App() {
     if (error) throw error
   }
 
-  return <Home user={user} inviteNotice={inviteNotice} onSignOut={signOut} />
+  return <Home user={user} inviteNotice={inviteNotice} habitNotice={habitNotice} onSignOut={signOut} />
 }

@@ -71,6 +71,12 @@
    signed-in user and uses Supabase's server-side service role key to delete that account and its
    expenses, tasks, goals, invites and connections. Never expose the service role key in the app.
 
+16. **Habits module.** It is included in `supabase-schema.sql`, so run that single file once in the
+   SQL Editor. It is safe to re-run. Habit friends are separate from expense connections, and are
+   added with invite links of the form `index.html?habit_invite=...`. Design, rules and screens
+   are in `docs/HABITS.md`. To check the database rules locally, run
+   `supabase/tests/run-habits-tests.sh` against a local Postgres (tested on 16).
+
 ## Install as an app
 After deploying over HTTPS, open the site in Chrome and choose **Install app** in the Chrome
 menu (or the install icon in the address bar). The app opens without browser navigation controls

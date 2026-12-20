@@ -1,0 +1,105 @@
+/* Habits module. Uses the app's existing colour variables, so themes and dark mode just work. */
+.hb-page { display:grid; gap:14px; min-width:0 }
+.hb-tabs { flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none; gap:8px }
+.hb-tabs .chip { flex:1 0 auto; min-height:40px; padding:0 16px; font-size:.88rem }
+.hb-today, .hb-board, .hb-friends, .hb-section { display:grid; gap:12px; min-width:0 }
+.hb-h3 { margin:6px 0 0; font-size:.78rem; font-weight:750; letter-spacing:.08em; text-transform:uppercase; color:var(--muted) }
+.hb-board-head { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap }
+.hb-board-head h3 { margin:0 }
+.hb-sorts { gap:6px; flex-wrap:nowrap }
+.hb-groups { flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none }
+.hb-groups .chip { flex:none }
+.hb-note { margin:0; font-size:.78rem }
+.hb-sub { margin:-6px 0 0; font-size:.86rem }
+.hb-legend { margin-top:8px }
+.muted { color:var(--muted) }
+
+.hb-summary { display:grid; grid-template-columns:auto 1fr; align-items:baseline; gap:2px 8px; padding:14px 16px }
+.hb-summary strong { font-size:1.3rem; letter-spacing:-.02em }
+.hb-summary span:not(.hb-meter) { color:var(--muted); font-size:.85rem }
+.hb-meter { grid-column:1 / -1; display:block; height:6px; margin-top:8px; border-radius:99px; background:var(--line); overflow:hidden }
+.hb-meter i { display:block; height:100%; border-radius:inherit; background:var(--brand-gradient); transition:width .3s ease }
+
+.hb-empty { display:grid; justify-items:center; gap:8px; padding:26px 18px; text-align:center }
+.hb-empty p { margin:0; max-width:30ch; font-size:.88rem }
+.hb-empty-icon { font-size:2rem }
+.hb-emoji-lg { display:grid; place-items:center; flex:none; width:42px; height:42px; border-radius:13px; background:color-mix(in srgb,var(--brand) 10%,var(--card)); font-size:1.35rem }
+
+.hb-card { display:grid; gap:10px; padding:12px 14px 14px; transition:border-color .2s, background-color .2s }
+.hb-card.is-done { border-color:color-mix(in srgb,var(--down) 40%,var(--line)); background:color-mix(in srgb,var(--down) 5%,var(--card)) }
+.hb-card-head { display:flex; align-items:center; gap:12px; width:100%; padding:0; border:0; background:none; color:inherit; font:inherit; text-align:left; cursor:pointer }
+.hb-card-title { display:grid; flex:1; min-width:0; gap:1px }
+.hb-card-title strong { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.hb-card-title small, .hb-leader-main small, .hb-item-main small, .hb-mini-main small { color:var(--muted); font-size:.78rem }
+.hb-streak { flex:none; padding:4px 10px; border-radius:99px; background:var(--bg); color:var(--muted); font-size:.82rem; font-weight:700; font-variant-numeric:tabular-nums }
+.hb-streak.lit { color:var(--warm); background:color-mix(in srgb,var(--warm) 12%,var(--card)) }
+.hb-card-body { display:flex; align-items:center; justify-content:space-between; gap:12px }
+.hb-week { display:flex; gap:5px }
+.hb-day { display:grid; justify-items:center; gap:3px; color:var(--muted); font-size:.62rem; font-weight:700 }
+.hb-day i { width:14px; height:14px; border-radius:50%; background:var(--line) }
+.hb-day.part i { background:color-mix(in srgb,var(--brand) 38%,var(--line)) }
+.hb-day.done i { background:var(--brand) }
+.hb-day.today { color:var(--ink) }
+.hb-day.today i { box-shadow:0 0 0 2px var(--card),0 0 0 3.5px var(--line) }
+.hb-check { display:grid; place-items:center; flex:none; width:48px; height:48px; border:2px solid var(--line); border-radius:50%; background:var(--bg); color:var(--brand-ink); font-size:1.4rem; font-weight:800; cursor:pointer; transition:transform .15s, background-color .15s, border-color .15s }
+.hb-check.on { border-color:var(--brand); background:var(--brand-gradient) }
+.hb-check:active { transform:scale(.92) }
+.hb-number { display:flex; align-items:center; gap:6px; flex:none }
+.hb-number input { width:92px; min-height:44px; text-align:right; font-variant-numeric:tabular-nums }
+.hb-number .mini { min-height:44px }
+
+.hb-form { display:grid; gap:14px }
+.hb-row { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:end; gap:10px }
+.hb-form .hb-row { grid-template-columns:1fr 1fr }
+.hb-emojis { gap:6px }
+.hb-emoji { min-height:44px; min-width:44px; padding:0; font-size:1.2rem }
+.hb-primary { width:100%; min-height:50px; background:var(--brand-gradient) }
+.hb-row .hb-primary { width:auto; padding:0 18px }
+.hb-undo { background:var(--line); color:var(--ink) }
+.hb-danger { color:var(--danger) }
+.hb-actions { grid-template-columns:1fr 1fr }
+.hb-log { display:grid; gap:12px }
+.hb-days { flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none }
+.hb-days .chip { flex:none; min-height:40px; padding:0 14px; font-size:.84rem }
+.hb-sheet select { width:100%; min-height:48px; padding:0 12px; border:1px solid var(--line); border-radius:12px; background:var(--bg); color:var(--ink); font:inherit }
+
+.hb-leaders { display:grid; gap:2px; margin:0; padding:6px; list-style:none }
+.hb-leader { display:grid; grid-template-columns:auto auto minmax(0,1fr) auto; align-items:center; gap:10px; padding:10px 8px; border-radius:14px }
+.hb-leader.me { background:color-mix(in srgb,var(--brand) 8%,transparent) }
+.hb-leader-main { display:grid; gap:3px; min-width:0 }
+.hb-leader-main strong { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.hb-rank { display:grid; place-items:center; width:26px; height:26px; border-radius:50%; background:var(--line); color:var(--muted); font-size:.78rem; font-weight:800 }
+.hb-rank.r1 { background:#f5c542; color:#4a3500 }
+.hb-rank.r2 { background:#c9d1d9; color:#2b3138 }
+.hb-rank.r3 { background:#d9a066; color:#3d2300 }
+.hb-avatar { width:34px; height:34px; font-size:.75rem }
+.hb-badges { font-size:1rem; letter-spacing:2px }
+.hb-dots { display:flex; gap:3px; margin-top:2px }
+.hb-dot { width:9px; height:9px; border-radius:3px; background:var(--line) }
+.hb-dot.part { background:color-mix(in srgb,var(--brand) 38%,var(--line)) }
+.hb-dot.done { background:var(--brand) }
+
+.hb-versus { display:grid; gap:8px; padding:14px 16px }
+.hb-versus-names { display:flex; justify-content:space-between; font-size:.9rem; font-weight:700 }
+.hb-versus-bar { display:block; height:10px; border-radius:99px; background:color-mix(in srgb,var(--warm) 55%,var(--line)); overflow:hidden }
+.hb-versus-bar i { display:block; height:100%; background:var(--brand-gradient); transition:width .3s ease }
+
+.hb-mini { display:flex; align-items:center; gap:12px; width:100%; padding:12px 14px; color:inherit; font:inherit; text-align:left; cursor:pointer }
+.hb-mini-main { display:grid; flex:1; min-width:0; gap:1px }
+.hb-mini-main small { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+
+.hb-list { display:grid; gap:2px; margin:0; padding:6px; list-style:none }
+.hb-item { display:flex; align-items:center; gap:10px; padding:8px; border-radius:14px }
+.hb-item .mini { min-height:40px; font-size:.82rem }
+.hb-item-main { display:grid; flex:1; min-width:0; gap:1px }
+.hb-item-btn { width:100%; border:0; background:none; color:inherit; font:inherit; text-align:left; cursor:pointer }
+.hb-item-btn:active { background:var(--select-focus) }
+
+@media (max-width:380px) {
+  .hb-week { gap:3px }
+  .hb-day i { width:12px; height:12px }
+  .hb-number input { width:76px }
+}
+@media (prefers-reduced-motion:reduce) {
+  .hb-meter i, .hb-versus-bar i, .hb-check { transition:none }
+}

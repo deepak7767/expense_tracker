@@ -1,0 +1,2318 @@
+diff --git a/README.md b/README.md
+index 0c0f290..66ca432 100644
+--- a/README.md
++++ b/README.md
+@@ -71,6 +71,12 @@
+    signed-in user and uses Supabase's server-side service role key to delete that account and its
+    expenses, tasks, goals, invites and connections. Never expose the service role key in the app.
+ 
++16. **Habits module.** Run `habits-schema.sql` once in the SQL Editor, after `supabase-schema.sql`.
++   It is safe to re-run. Habit friends are separate from expense connections, and are added with
++   invite links of the form `index.html?habit_invite=...`. Design, rules and screens are in
++   `docs/HABITS.md`. To check the database rules locally, run `supabase/tests/run-habits-tests.sh`
++   against a local Postgres (tested on 16).
++
+ ## Install as an app
+ After deploying over HTTPS, open the site in Chrome and choose **Install app** in the Chrome
+ menu (or the install icon in the address bar). The app opens without browser navigation controls
+diff --git a/docs/HABITS.md b/docs/HABITS.md
+new file mode 100644
+index 0000000..0a9af4b
+--- /dev/null
++++ b/docs/HABITS.md
+@@ -0,0 +1,85 @@
++# Habits module: design spec
++
++A fourth section of the app, next to Expenses and Tasks. You track daily habits alone, with
++a partner, or with friends, and compete on streaks, points and measurable results.
++
++## What you can do
++
++| | |
++|---|---|
++| **Friends** | Invite people with a link (same flow as expense invites). Friends are a separate list from expense/task connections: a habit friend never sees your expenses or tasks, and never appears in "Paid by". |
++| **Groups** | A **Couple** group (exactly 2 people) or a **Friends** group (up to 20). Only the owner adds people, and only from their friends list. |
++| **Habits** | **Personal** (just you) or **in a group**. Everyone in the group tracks every habit in it, so it is head to head. |
++| **Tracking** | **Yes / no**: one check-in a day. **Measure a number**: a daily target with a unit (8000 steps, 2 litres, 30 pages). A day is *done* when the logged value reaches the target. |
++| **Competing** | Per-habit and group-wide leaderboards sorted by Streak, Points or This week. Couple groups also get a head-to-head points bar. |
++| **Motivation** | Points and badges, all derived from the logs. |
++
++## Rules
++
++- **Streak**: consecutive done days. A streak stays alive until the end of the *next* day, so
++  at 9am you still have today to keep it. Miss a whole day and it resets to 0 (your best streak is kept).
++- **Points**: 10 per done day, plus 5 bonus on every day that is the 7th or later of an unbroken run.
++  Example: an 8-day run is 8 x 10 + 2 x 5 = 90.
++- **Badges** (derived, never stored): First check-in, 7 / 30 / 100 / 365-day streak, 50 and 100 days done.
++- **Back-filling**: you can log today and the previous 3 days, never further and never the future.
++  This is enforced in the database, not just the UI.
++- **Time zones**: the app sends your local date, so streaks follow your calendar, not the server's.
++- **Ties** share a rank. Nobody is crowned by an arbitrary tiebreak.
++- You only ever write your own logs. Nobody can log on someone else's behalf.
++
++## Data model (`habits-schema.sql`)
++
++```
++habit_friendships(member_one, member_two)           separate from member_connections
++habit_invites(token, inviter_id, expires_at, revoked_at, max_uses, accepted_count)
++habit_invite_acceptances(invite_token, member_id)
++habit_groups(id, name, kind couple|friends, created_by)
++habit_group_members(group_id, member_id)
++habits(id, owner_id, group_id null=personal, title, emoji, kind check|number, target, unit)
++habit_logs(habit_id, member_id, log_date, value)    one row per person per habit per day
++```
++
++Functions: `accept_habit_invite`, `revoke_habit_invite`, `remove_habit_friend`,
++`add_habit_group_member`, `remove_habit_group_member`, `habit_network_names`, and
++`habit_stats_all(p_today)`, which returns every streak, point total and weekly count in one
++query (gaps-and-islands in SQL, so history is never downloaded to the phone).
++
++## Security
++
++- Row Level Security on every table. The same rules apply whatever the app code does.
++- Friends and group membership change only through functions that check who is asking.
++- Group size limits, invite rate limits (5 a day) and "owner/group/type never change" are database triggers.
++- `habit_network_names()` supplies names for the Habits screens. There is deliberately **no**
++  policy on `members`, otherwise habit friends would leak into the Expenses "Paid by" list.
++- Deleting your account deletes your habits, logs and groups (cascade). **A group you own is
++  deleted for everyone**, and habits you created in someone else's group disappear for them too.
++
++## Screens
++
++1. **Today**: progress for the day, then Personal and each group. Each card has a 7-day strip,
++   your streak, your standing in the group, and a one-tap check (or a number box). Tap a card
++   for its detail.
++2. **Habit detail**: log any of the last 4 days, 14-day dots per person, leaderboard with sorting,
++   edit / delete for the habit's owner.
++3. **Leaderboard**: choose a group; combined ranking across its habits, then habit by habit.
++4. **Friends**: friend list, invite links (1, 3, 5, 10 people or open for 7 days), groups.
++
++The `+` button on the Habits tab adds a habit. Long-pressing it offers Expense / Task / Habit.
++
++## Not in this version (easy follow-ups)
++
++- Weekly-frequency habits ("4 times a week") and "less than" targets (screen time).
++- Group-join invite links (today: friend first, then owner adds them).
++- Reminders and push notifications.
++- Challenges with an end date and a winner.
++- Reactions or nudges between friends.
++
++## Testing
++
++`supabase/tests/run-habits-tests.sh` runs the schema (twice, to prove it is safe to re-run) and 52
++checks on plain Postgres: invites, group limits, who can see and write what, streak and points maths,
++leaving and removing. No Supabase project needed:
++
++```
++PGHOST=localhost PGUSER=postgres supabase/tests/run-habits-tests.sh
++```
+diff --git a/habits-schema.sql b/habits-schema.sql
+new file mode 100644
+index 0000000..c825af4
+--- /dev/null
++++ b/habits-schema.sql
+@@ -0,0 +1,564 @@
++-- Habits module ---------------------------------------------------------------
++-- Run once in the Supabase SQL editor AFTER supabase-schema.sql. Safe to re-run.
++--
++-- Habits has its own friend network (habit_friendships), separate from the
++-- expense/task connections, so adding a habit friend never exposes expenses.
++-- Friends are added with invite links, the same flow as the rest of the app.
++--
++-- Concepts
++--   habit         one thing to track. Personal (group_id null) or belonging to a group.
++--   group         'couple' (max 2 members) or 'friends' (max 20). Every member of a
++--                 group tracks every habit in it, which is what makes it head to head.
++--   kind          'check'  = yes/no each day (target is 1)
++--                 'number' = measurable daily target, e.g. 8000 steps, 2 litres
++--   done day      a day whose logged value is >= the habit's target
++--   streak        consecutive done days. A streak stays alive until the end of the
++--                 following day, so it is not lost before you have had your chance today.
++--   points        10 per done day, plus 5 bonus for each day that is the 7th or later
++--                 day of an unbroken run. Badges are derived from streaks and totals.
++
++-- 1) Tables -------------------------------------------------------------------
++create table if not exists public.habit_friendships (
++  member_one uuid not null references public.members(id) on delete cascade,
++  member_two uuid not null references public.members(id) on delete cascade,
++  created_at timestamptz not null default now(),
++  primary key (member_one, member_two),
++  check (member_one < member_two)
++);
++
++create table if not exists public.habit_invites (
++  token uuid primary key default gen_random_uuid(),
++  inviter_id uuid not null references public.members(id) on delete cascade,
++  created_at timestamptz not null default now(),
++  expires_at timestamptz not null default (now() + interval '7 days'),
++  revoked_at timestamptz,
++  max_uses integer default 1 check (max_uses is null or max_uses in (1, 3, 5, 10)),
++  accepted_count integer not null default 0 check (accepted_count >= 0)
++);
++
++create table if not exists public.habit_invite_acceptances (
++  invite_token uuid not null references public.habit_invites(token) on delete cascade,
++  member_id uuid not null references public.members(id) on delete cascade,
++  accepted_at timestamptz not null default now(),
++  primary key (invite_token, member_id)
++);
++
++create table if not exists public.habit_groups (
++  id uuid primary key default gen_random_uuid(),
++  name text not null check (name = btrim(name) and char_length(name) between 1 and 60),
++  kind text not null check (kind in ('couple', 'friends')),
++  created_by uuid not null default auth.uid() references public.members(id) on delete cascade,
++  created_at timestamptz not null default now()
++);
++
++create table if not exists public.habit_group_members (
++  group_id uuid not null references public.habit_groups(id) on delete cascade,
++  member_id uuid not null references public.members(id) on delete cascade,
++  joined_at timestamptz not null default now(),
++  primary key (group_id, member_id)
++);
++create index if not exists habit_group_members_member_idx on public.habit_group_members (member_id);
++
++create table if not exists public.habits (
++  id uuid primary key default gen_random_uuid(),
++  owner_id uuid not null default auth.uid() references public.members(id) on delete cascade,
++  group_id uuid references public.habit_groups(id) on delete cascade,
++  title text not null check (title = btrim(title) and char_length(title) between 1 and 80),
++  emoji text check (emoji is null or char_length(emoji) <= 8),
++  kind text not null default 'check' check (kind in ('check', 'number')),
++  target numeric(12,2) not null default 1 check (target > 0),
++  unit text check (unit is null or char_length(unit) <= 20),
++  created_at timestamptz not null default now(),
++  check (kind = 'number' or target = 1)
++);
++create index if not exists habits_owner_idx on public.habits (owner_id);
++create index if not exists habits_group_idx on public.habits (group_id);
++
++create table if not exists public.habit_logs (
++  habit_id uuid not null references public.habits(id) on delete cascade,
++  member_id uuid not null default auth.uid() references public.members(id) on delete cascade,
++  log_date date not null,
++  value numeric(12,2) not null check (value >= 0 and value <= 1000000),
++  updated_at timestamptz not null default now(),
++  primary key (habit_id, member_id, log_date)
++);
++create index if not exists habit_logs_member_date_idx on public.habit_logs (member_id, log_date desc);
++
++alter table public.habit_friendships enable row level security;
++alter table public.habit_invites enable row level security;
++alter table public.habit_invite_acceptances enable row level security;
++alter table public.habit_groups enable row level security;
++alter table public.habit_group_members enable row level security;
++alter table public.habits enable row level security;
++alter table public.habit_logs enable row level security;
++
++-- 2) Access helpers (security definer so policies never recurse) ----------------
++create or replace function public.is_habit_friend(target uuid) returns boolean
++language sql stable security definer set search_path = public, pg_temp as $$
++  select exists (
++    select 1 from public.habit_friendships
++    where member_one = least(auth.uid(), target) and member_two = greatest(auth.uid(), target)
++  )
++$$;
++
++create or replace function public.is_habit_group_member(p_group uuid) returns boolean
++language sql stable security definer set search_path = public, pg_temp as $$
++  select exists (
++    select 1 from public.habit_group_members where group_id = p_group and member_id = auth.uid()
++  )
++$$;
++
++create or replace function public.is_habit_group_creator(p_group uuid) returns boolean
++language sql stable security definer set search_path = public, pg_temp as $$
++  select exists (
++    select 1 from public.habit_groups where id = p_group and created_by = auth.uid()
++  )
++$$;
++
++-- Is p_member one of the people who track this habit?
++create or replace function public.is_habit_participant(p_habit uuid, p_member uuid) returns boolean
++language sql stable security definer set search_path = public, pg_temp as $$
++  select exists (
++    select 1 from public.habits h
++    where h.id = p_habit
++      and (
++        (h.group_id is null and h.owner_id = p_member)
++        or (h.group_id is not null and exists (
++          select 1 from public.habit_group_members gm
++          where gm.group_id = h.group_id and gm.member_id = p_member
++        ))
++      )
++  )
++$$;
++
++-- Whose name the habit screens may show: yourself, habit friends and people who share a group with you.
++create or replace function public.can_see_habit_member(target uuid) returns boolean
++language sql stable security definer set search_path = public, pg_temp as $$
++  select coalesce(target = auth.uid(), false)
++    or public.is_habit_friend(target)
++    or exists (
++      select 1
++      from public.habit_group_members mine
++      join public.habit_group_members theirs on theirs.group_id = mine.group_id
++      where mine.member_id = auth.uid() and theirs.member_id = target
++    )
++$$;
++
++revoke all on function public.is_habit_friend(uuid) from public, anon;
++revoke all on function public.is_habit_group_member(uuid) from public, anon;
++revoke all on function public.is_habit_group_creator(uuid) from public, anon;
++revoke all on function public.is_habit_participant(uuid, uuid) from public, anon;
++revoke all on function public.can_see_habit_member(uuid) from public, anon;
++grant execute on function public.is_habit_friend(uuid) to authenticated;
++grant execute on function public.is_habit_group_member(uuid) to authenticated;
++grant execute on function public.is_habit_group_creator(uuid) to authenticated;
++grant execute on function public.is_habit_participant(uuid, uuid) to authenticated;
++grant execute on function public.can_see_habit_member(uuid) to authenticated;
++
++-- 3) Row Level Security -----------------------------------------------------------
++grant select on public.habit_friendships to authenticated;
++drop policy if exists "habit friendships read own" on public.habit_friendships;
++create policy "habit friendships read own" on public.habit_friendships for select to authenticated
++  using (member_one = auth.uid() or member_two = auth.uid());
++
++grant select, insert on public.habit_invites to authenticated;
++drop policy if exists "habit invites read own" on public.habit_invites;
++create policy "habit invites read own" on public.habit_invites for select to authenticated
++  using (inviter_id = auth.uid());
++drop policy if exists "habit invites insert own" on public.habit_invites;
++create policy "habit invites insert own" on public.habit_invites for insert to authenticated
++  with check (inviter_id = auth.uid());
++
++-- Group visibility and creation. Members are added only through add_habit_group_member().
++grant select, insert, update, delete on public.habit_groups to authenticated;
++drop policy if exists "habit groups read" on public.habit_groups;
++create policy "habit groups read" on public.habit_groups for select to authenticated
++  using (created_by = auth.uid() or public.is_habit_group_member(id));
++drop policy if exists "habit groups insert" on public.habit_groups;
++create policy "habit groups insert" on public.habit_groups for insert to authenticated
++  with check (created_by = auth.uid());
++drop policy if exists "habit groups update" on public.habit_groups;
++create policy "habit groups update" on public.habit_groups for update to authenticated
++  using (created_by = auth.uid()) with check (created_by = auth.uid());
++drop policy if exists "habit groups delete" on public.habit_groups;
++create policy "habit groups delete" on public.habit_groups for delete to authenticated
++  using (created_by = auth.uid());
++
++grant select on public.habit_group_members to authenticated;
++drop policy if exists "habit group members read" on public.habit_group_members;
++create policy "habit group members read" on public.habit_group_members for select to authenticated
++  using (public.is_habit_group_member(group_id));
++
++grant select, insert, update, delete on public.habits to authenticated;
++drop policy if exists "habits read" on public.habits;
++create policy "habits read" on public.habits for select to authenticated
++  using (owner_id = auth.uid() or (group_id is not null and public.is_habit_group_member(group_id)));
++drop policy if exists "habits insert" on public.habits;
++create policy "habits insert" on public.habits for insert to authenticated
++  with check (
++    owner_id = auth.uid()
++    and (group_id is null or public.is_habit_group_member(group_id))
++  );
++drop policy if exists "habits update own" on public.habits;
++create policy "habits update own" on public.habits for update to authenticated
++  using (owner_id = auth.uid())
++  with check (owner_id = auth.uid() and (group_id is null or public.is_habit_group_member(group_id)));
++drop policy if exists "habits delete own" on public.habits;
++create policy "habits delete own" on public.habits for delete to authenticated
++  using (owner_id = auth.uid());
++
++-- Logs: you write only your own; you read yours and your co-participants'. The date
++-- window allows for time zones and a little back-filling, but not rewriting history.
++grant select, insert, update, delete on public.habit_logs to authenticated;
++drop policy if exists "habit logs read" on public.habit_logs;
++create policy "habit logs read" on public.habit_logs for select to authenticated
++  using (
++    public.is_habit_participant(habit_id, auth.uid())
++    and public.is_habit_participant(habit_id, member_id)
++  );
++drop policy if exists "habit logs insert own" on public.habit_logs;
++create policy "habit logs insert own" on public.habit_logs for insert to authenticated
++  with check (
++    member_id = auth.uid()
++    and public.is_habit_participant(habit_id, auth.uid())
++    and log_date between current_date - 3 and current_date + 1
++  );
++drop policy if exists "habit logs update own" on public.habit_logs;
++create policy "habit logs update own" on public.habit_logs for update to authenticated
++  using (member_id = auth.uid() and log_date between current_date - 3 and current_date + 1)
++  with check (
++    member_id = auth.uid()
++    and public.is_habit_participant(habit_id, auth.uid())
++    and log_date between current_date - 3 and current_date + 1
++  );
++drop policy if exists "habit logs delete own" on public.habit_logs;
++create policy "habit logs delete own" on public.habit_logs for delete to authenticated
++  using (member_id = auth.uid() and log_date between current_date - 3 and current_date + 1);
++
++-- Names of habit friends and group mates come from this function, NOT from a policy on
++-- members, so they never show up in the expense side's "Paid by" or "Sharing with" lists.
++create or replace function public.habit_network_names() returns table (id uuid, name text)
++language sql stable security definer set search_path = public, pg_temp as $$
++  select m.id, m.name from public.members m where public.can_see_habit_member(m.id)
++$$;
++revoke all on function public.habit_network_names() from public, anon;
++grant execute on function public.habit_network_names() to authenticated;
++
++-- 4) Triggers -----------------------------------------------------------------------
++-- The creator of a group is its first member.
++create or replace function public.add_habit_group_creator() returns trigger
++language plpgsql security definer set search_path = public, pg_temp as $$
++begin
++  insert into public.habit_group_members (group_id, member_id)
++  values (new.id, new.created_by)
++  on conflict do nothing;
++  return new;
++end $$;
++revoke all on function public.add_habit_group_creator() from public, anon, authenticated;
++drop trigger if exists add_habit_group_creator on public.habit_groups;
++create trigger add_habit_group_creator after insert on public.habit_groups
++  for each row execute function public.add_habit_group_creator();
++
++-- Group kind is fixed once created, and a group is limited in size.
++create or replace function public.prevent_habit_group_kind_change() returns trigger
++language plpgsql set search_path = public, pg_temp as $$
++begin
++  if new.kind is distinct from old.kind or new.created_by is distinct from old.created_by then
++    raise exception 'A group''s type and owner cannot be changed';
++  end if;
++  return new;
++end $$;
++drop trigger if exists prevent_habit_group_kind_change on public.habit_groups;
++create trigger prevent_habit_group_kind_change before update on public.habit_groups
++  for each row execute function public.prevent_habit_group_kind_change();
++
++create or replace function public.limit_habit_group_size() returns trigger
++language plpgsql security definer set search_path = public, pg_temp as $$
++declare
++  v_kind text;
++  v_count integer;
++begin
++  select kind into v_kind from public.habit_groups where id = new.group_id for update;
++  select count(*) into v_count from public.habit_group_members where group_id = new.group_id;
++  if v_kind = 'couple' and v_count >= 2 then
++    raise exception 'A couple group can only have two people';
++  elsif v_kind = 'friends' and v_count >= 20 then
++    raise exception 'A friends group can have up to 20 people';
++  end if;
++  return new;
++end $$;
++revoke all on function public.limit_habit_group_size() from public, anon, authenticated;
++drop trigger if exists limit_habit_group_size on public.habit_group_members;
++create trigger limit_habit_group_size before insert on public.habit_group_members
++  for each row execute function public.limit_habit_group_size();
++
++-- Rate limit invites and force server-controlled fields, like member invites.
++create or replace function public.prepare_habit_invite() returns trigger
++language plpgsql security definer set search_path = public, pg_temp as $$
++declare
++  v_recent integer;
++begin
++  if auth.uid() is null or new.inviter_id is distinct from auth.uid() then
++    raise exception 'You can only create your own invite';
++  end if;
++  perform pg_advisory_xact_lock(hashtextextended('habit-invite:' || new.inviter_id::text, 0));
++  select count(*) into v_recent from public.habit_invites
++  where inviter_id = new.inviter_id and created_at > now() - interval '24 hours';
++  if v_recent >= 5 then
++    raise exception 'Invite limit reached. Try again tomorrow.';
++  end if;
++  new.created_at := now();
++  new.expires_at := new.created_at + interval '7 days';
++  new.accepted_count := 0;
++  new.revoked_at := null;
++  return new;
++end $$;
++revoke all on function public.prepare_habit_invite() from public, anon, authenticated;
++drop trigger if exists prepare_habit_invite on public.habit_invites;
++create trigger prepare_habit_invite before insert on public.habit_invites
++  for each row execute function public.prepare_habit_invite();
++
++-- A habit cannot move between owners or groups, and a number habit's kind is fixed.
++create or replace function public.prevent_habit_identity_change() returns trigger
++language plpgsql set search_path = public, pg_temp as $$
++begin
++  if new.owner_id is distinct from old.owner_id
++     or new.group_id is distinct from old.group_id
++     or new.kind is distinct from old.kind then
++    raise exception 'A habit''s owner, group and type cannot be changed';
++  end if;
++  return new;
++end $$;
++drop trigger if exists prevent_habit_identity_change on public.habits;
++create trigger prevent_habit_identity_change before update on public.habits
++  for each row execute function public.prevent_habit_identity_change();
++
++create or replace function public.touch_habit_log() returns trigger
++language plpgsql set search_path = public, pg_temp as $$
++begin
++  new.updated_at := now();
++  return new;
++end $$;
++drop trigger if exists touch_habit_log on public.habit_logs;
++create trigger touch_habit_log before insert or update on public.habit_logs
++  for each row execute function public.touch_habit_log();
++
++-- 5) RPCs ---------------------------------------------------------------------------
++create or replace function public.accept_habit_invite(invite_token uuid) returns uuid
++language plpgsql security definer set search_path = public, pg_temp as $$
++declare
++  v_user uuid := auth.uid();
++  v_invite public.habit_invites%rowtype;
++begin
++  if v_user is null then
++    raise exception 'Sign in before accepting an invite';
++  end if;
++  select * into v_invite from public.habit_invites where token = invite_token for update;
++  if not found then
++    raise exception 'Invite link is invalid';
++  end if;
++  if v_invite.inviter_id = v_user then
++    raise exception 'You cannot accept your own invite';
++  end if;
++  if exists (
++    select 1 from public.habit_invite_acceptances a
++    where a.invite_token = v_invite.token and a.member_id = v_user
++  ) then
++    return v_invite.inviter_id;
++  end if;
++  if v_invite.revoked_at is not null then
++    raise exception 'This invite has been revoked';
++  end if;
++  if v_invite.expires_at <= now() then
++    raise exception 'This invite has expired';
++  end if;
++  if v_invite.max_uses is not null and v_invite.accepted_count >= v_invite.max_uses then
++    raise exception 'This invite has reached its limit';
++  end if;
++
++  insert into public.habit_friendships (member_one, member_two)
++  values (least(v_invite.inviter_id, v_user), greatest(v_invite.inviter_id, v_user))
++  on conflict do nothing;
++  insert into public.habit_invite_acceptances (invite_token, member_id) values (invite_token, v_user);
++  update public.habit_invites set accepted_count = accepted_count + 1 where token = invite_token;
++  return v_invite.inviter_id;
++end $$;
++revoke all on function public.accept_habit_invite(uuid) from public, anon;
++grant execute on function public.accept_habit_invite(uuid) to authenticated;
++
++create or replace function public.revoke_habit_invite(invite_token uuid) returns void
++language plpgsql security definer set search_path = public, pg_temp as $$
++begin
++  if auth.uid() is null then
++    raise exception 'Sign in before revoking an invite';
++  end if;
++  update public.habit_invites
++  set revoked_at = coalesce(revoked_at, now())
++  where token = invite_token and inviter_id = auth.uid();
++  if not found then
++    raise exception 'Invite not found';
++  end if;
++end $$;
++revoke all on function public.revoke_habit_invite(uuid) from public, anon;
++grant execute on function public.revoke_habit_invite(uuid) to authenticated;
++
++-- Removing a friend ends the friendship and also takes each of you out of the other's
++-- groups: they leave groups you own, and you leave groups they own.
++create or replace function public.remove_habit_friend(target_member uuid) returns void
++language plpgsql security definer set search_path = public, pg_temp as $$
++begin
++  if auth.uid() is null then
++    raise exception 'Sign in before removing a friend';
++  end if;
++  if target_member is null or target_member = auth.uid() then
++    raise exception 'Select another person';
++  end if;
++  delete from public.habit_friendships
++  where member_one = least(auth.uid(), target_member)
++    and member_two = greatest(auth.uid(), target_member);
++  if not found then
++    raise exception 'Friend not found';
++  end if;
++  delete from public.habit_group_members gm
++  using public.habit_groups g
++  where gm.group_id = g.id
++    and ((g.created_by = auth.uid() and gm.member_id = target_member)
++      or (g.created_by = target_member and gm.member_id = auth.uid()));
++end $$;
++revoke all on function public.remove_habit_friend(uuid) from public, anon;
++grant execute on function public.remove_habit_friend(uuid) to authenticated;
++
++create or replace function public.add_habit_group_member(p_group uuid, p_member uuid) returns void
++language plpgsql security definer set search_path = public, pg_temp as $$
++begin
++  if auth.uid() is null then
++    raise exception 'Sign in first';
++  end if;
++  if not exists (select 1 from public.habit_groups where id = p_group and created_by = auth.uid()) then
++    raise exception 'Only the group owner can add people';
++  end if;
++  if p_member is null or p_member = auth.uid() then
++    raise exception 'Select another person';
++  end if;
++  if not exists (
++    select 1 from public.habit_friendships
++    where member_one = least(auth.uid(), p_member) and member_two = greatest(auth.uid(), p_member)
++  ) then
++    raise exception 'You can only add habit friends';
++  end if;
++  insert into public.habit_group_members (group_id, member_id) values (p_group, p_member)
++  on conflict do nothing;
++end $$;
++revoke all on function public.add_habit_group_member(uuid, uuid) from public, anon;
++grant execute on function public.add_habit_group_member(uuid, uuid) to authenticated;
++
++-- The owner can remove anyone else; anyone else can remove only themselves (leave).
++create or replace function public.remove_habit_group_member(p_group uuid, p_member uuid) returns void
++language plpgsql security definer set search_path = public, pg_temp as $$
++declare
++  v_owner uuid;
++begin
++  if auth.uid() is null then
++    raise exception 'Sign in first';
++  end if;
++  select created_by into v_owner from public.habit_groups where id = p_group;
++  if v_owner is null then
++    raise exception 'Group not found';
++  end if;
++  if p_member = v_owner then
++    raise exception 'The owner cannot leave. Delete the group instead.';
++  end if;
++  if auth.uid() <> v_owner and auth.uid() <> p_member then
++    raise exception 'You can only remove yourself';
++  end if;
++  delete from public.habit_group_members where group_id = p_group and member_id = p_member;
++  if not found then
++    raise exception 'Member not found';
++  end if;
++end $$;
++revoke all on function public.remove_habit_group_member(uuid, uuid) from public, anon;
++grant execute on function public.remove_habit_group_member(uuid, uuid) to authenticated;
++
++-- 6) Stats ----------------------------------------------------------------------------
++-- One row per (habit, participant) for every habit the caller can see. p_today is the
++-- caller's local date, so streaks follow their calendar rather than the server's.
++-- Runs as the caller, so Row Level Security decides which habits and logs are counted.
++create or replace function public.habit_stats_all(p_today date)
++returns table (
++  habit_id uuid,
++  member_id uuid,
++  current_streak integer,
++  best_streak integer,
++  total_done integer,
++  done_7 integer,
++  done_30 integer,
++  total_value numeric,
++  today_value numeric,
++  points integer
++)
++language sql stable set search_path = public, pg_temp as $$
++  with parts as (
++    select h.id as habit_id, h.owner_id as member_id
++    from public.habits h where h.group_id is null
++    union
++    select h.id, gm.member_id
++    from public.habits h
++    join public.habit_group_members gm on gm.group_id = h.group_id
++  ),
++  logs as (
++    select l.habit_id, l.member_id, l.log_date, l.value, (l.value >= h.target) as is_done
++    from public.habit_logs l
++    join public.habits h on h.id = l.habit_id
++    join parts p on p.habit_id = l.habit_id and p.member_id = l.member_id
++    where l.log_date <= p_today
++  ),
++  done_days as (
++    select d.habit_id, d.member_id, d.log_date,
++      d.log_date - (row_number() over (partition by d.habit_id, d.member_id order by d.log_date))::integer as island
++    from logs d where d.is_done
++  ),
++  ranked as (
++    select r.habit_id, r.member_id, r.log_date, r.island,
++      row_number() over (partition by r.habit_id, r.member_id, r.island order by r.log_date) as run_pos
++    from done_days r
++  ),
++  islands as (
++    select i.habit_id, i.member_id, max(i.log_date) as last_day, count(*)::integer as len
++    from ranked i group by i.habit_id, i.member_id, i.island
++  ),
++  streaks as (
++    select s.habit_id, s.member_id,
++      coalesce(max(s.len) filter (where s.last_day >= p_today - 1), 0) as current_streak,
++      max(s.len) as best_streak
++    from islands s group by s.habit_id, s.member_id
++  ),
++  agg as (
++    select a.habit_id, a.member_id,
++      (count(*) filter (where a.is_done))::integer as total_done,
++      (count(*) filter (where a.is_done and a.log_date > p_today - 7))::integer as done_7,
++      (count(*) filter (where a.is_done and a.log_date > p_today - 30))::integer as done_30,
++      sum(a.value) as total_value,
++      coalesce(sum(a.value) filter (where a.log_date = p_today), 0) as today_value
++    from logs a group by a.habit_id, a.member_id
++  ),
++  pts as (
++    select r.habit_id, r.member_id,
++      (sum(10 + case when r.run_pos >= 7 then 5 else 0 end))::integer as points
++    from ranked r group by r.habit_id, r.member_id
++  )
++  select p.habit_id, p.member_id,
++    coalesce(s.current_streak, 0)::integer,
++    coalesce(s.best_streak, 0)::integer,
++    coalesce(a.total_done, 0),
++    coalesce(a.done_7, 0),
++    coalesce(a.done_30, 0),
++    coalesce(a.total_value, 0),
++    coalesce(a.today_value, 0),
++    coalesce(t.points, 0)
++  from parts p
++  left join streaks s on s.habit_id = p.habit_id and s.member_id = p.member_id
++  left join agg a on a.habit_id = p.habit_id and a.member_id = p.member_id
++  left join pts t on t.habit_id = p.habit_id and t.member_id = p.member_id
++$$;
++revoke all on function public.habit_stats_all(date) from public, anon;
++grant execute on function public.habit_stats_all(date) to authenticated;
+diff --git a/index.html b/index.html
+index 4d4bc95..ef5d83e 100644
+--- a/index.html
++++ b/index.html
+@@ -197,10 +197,12 @@ if (!configured) $("setup").classList.add("show");
+ const sb = configured ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
+ let mode = "in"; // "in" | "up"
+ const inviteToken = new URLSearchParams(location.search).get("invite");
+-const invited = Boolean(inviteToken);
++const habitInviteToken = new URLSearchParams(location.search).get("habit_invite");
++const invited = Boolean(inviteToken || habitInviteToken);
+ function dashboardUrl() {
+   const url = new URL(AFTER_LOGIN_PAGE, location.href);
+   if (inviteToken) url.searchParams.set("invite", inviteToken);
++  if (habitInviteToken) url.searchParams.set("habit_invite", habitInviteToken);
+   return url.href;
+ }
+ 
+diff --git a/src/App.jsx b/src/App.jsx
+index 4d94a03..c8b8955 100644
+--- a/src/App.jsx
++++ b/src/App.jsx
+@@ -1,6 +1,7 @@
+ import { useEffect, useState } from 'react'
+ import Home from './Home.jsx'
+ import { acceptMemberInvite, supabase, LOGIN_PAGE } from './db.js'
++import { acceptHabitInvite } from './habitsDb.js'
+ import { applyColorGradient } from './theme.js'
+ 
+ // Auth guard: no session -> back to your login page (index.html).
+@@ -8,6 +9,7 @@ export default function App() {
+   const [user, setUser] = useState(null)
+   const [ready, setReady] = useState(false)
+   const [inviteNotice, setInviteNotice] = useState('')
++  const [habitNotice, setHabitNotice] = useState('')
+   const [authError, setAuthError] = useState('')
+   const [retryCount, setRetryCount] = useState(0)
+ 
+@@ -19,10 +21,13 @@ export default function App() {
+ 
+     let active = true
+     const inviteToken = new URLSearchParams(location.search).get('invite')
++    const habitInviteToken = new URLSearchParams(location.search).get('habit_invite')
+     const getLoginUrl = () => {
+       const url = new URL(LOGIN_PAGE, location.href)
+       const pendingInvite = new URLSearchParams(location.search).get('invite')
+       if (pendingInvite) url.searchParams.set('invite', pendingInvite)
++      const pendingHabitInvite = new URLSearchParams(location.search).get('habit_invite')
++      if (pendingHabitInvite) url.searchParams.set('habit_invite', pendingHabitInvite)
+       return url.href
+     }
+ 
+@@ -52,8 +57,23 @@ export default function App() {
+           history.replaceState(null, '', cleanUrl)
+         }
+ 
++        let habitMessage = ''
++        if (habitInviteToken) {
++          try {
++            await acceptHabitInvite(habitInviteToken)
++            habitMessage = 'Friend added. You are now habit friends. Add them to a group to compete.'
++          } catch (e) {
++            habitMessage = e.message || 'Could not accept habit invite'
++          }
++          if (!active) return
++          const cleanUrl = new URL(location.href)
++          cleanUrl.searchParams.delete('habit_invite')
++          history.replaceState(null, '', cleanUrl)
++        }
++
+         if (!active) return
+         setInviteNotice(notice)
++        setHabitNotice(habitMessage)
+         setUser(data.session.user)
+         setReady(true)
+       } catch (e) {
+@@ -86,5 +106,5 @@ export default function App() {
+     if (error) throw error
+   }
+ 
+-  return <Home user={user} inviteNotice={inviteNotice} onSignOut={signOut} />
++  return <Home user={user} inviteNotice={inviteNotice} habitNotice={habitNotice} onSignOut={signOut} />
+ }
+diff --git a/src/HabitSheets.jsx b/src/HabitSheets.jsx
+new file mode 100644
+index 0000000..26191b8
+--- /dev/null
++++ b/src/HabitSheets.jsx
+@@ -0,0 +1,464 @@
++import { useEffect, useMemo, useState } from 'react'
++import {
++  addHabitGroupMember, clearHabitLog, createHabit, createHabitGroup, createHabitInvite, deleteHabit, deleteHabitGroup,
++  getHabitInvites, getHabitLogs, removeHabitGroupMember, renameHabitGroup, revokeHabitInvite, saveHabitLog, updateHabit,
++} from './habitsDb.js'
++import {
++  GROUP_KINDS, HABIT_EMOJIS, SORTS, badgesFor, dayLabel, formatValue, initials, isDone, lastDays, rankRows, todayISO,
++} from './habitUtils.js'
++
++function useSheetScrollLock() {
++  useEffect(() => {
++    document.body.style.overflow = 'hidden'
++    return () => { document.body.style.overflow = '' }
++  }, [])
++}
++
++function Sheet({ title, labelId, onClose, children }) {
++  useSheetScrollLock()
++  return (
++    <div className="backdrop" onClick={onClose}>
++      <section className="sheet hb-sheet" role="dialog" aria-modal="true" aria-labelledby={labelId} onClick={(event) => event.stopPropagation()}>
++        <div className="grab" aria-hidden="true" />
++        <div className="sheet-head">
++          <h2 id={labelId}>{title}</h2>
++          <button type="button" className="x" onClick={onClose} aria-label="Close">×</button>
++        </div>
++        {children}
++      </section>
++    </div>
++  )
++}
++
++// New habit / edit habit ---------------------------------------------------------------------
++export function HabitFormSheet({ habit, groups, defaultGroupId = '', onClose, onSaved }) {
++  const editing = Boolean(habit)
++  const [title, setTitle] = useState(habit?.title ?? '')
++  const [emoji, setEmoji] = useState(habit?.emoji ?? HABIT_EMOJIS[0])
++  const [kind, setKind] = useState(habit?.kind ?? 'check')
++  const [target, setTarget] = useState(habit ? String(habit.target) : '')
++  const [unit, setUnit] = useState(habit?.unit ?? '')
++  const [groupId, setGroupId] = useState(habit?.group_id ?? defaultGroupId)
++  const [saving, setSaving] = useState(false)
++  const [error, setError] = useState('')
++
++  async function submit(event) {
++    event.preventDefault()
++    const trimmed = title.trim()
++    const targetNumber = Number(target)
++    if (!trimmed) return setError('Give the habit a name.')
++    if (kind === 'number' && !(targetNumber > 0)) return setError('Enter a daily target above zero.')
++    setSaving(true)
++    setError('')
++    try {
++      if (editing) await updateHabit(habit.id, { title: trimmed, emoji, ...(kind === 'number' ? { target: targetNumber, unit } : {}) })
++      else await createHabit({ title: trimmed, emoji, kind, target: targetNumber, unit, groupId })
++      onSaved(editing ? 'Habit updated' : 'Habit added')
++    } catch (e) {
++      setError(e.message || 'Could not save the habit')
++      setSaving(false)
++    }
++  }
++
++  return (
++    <Sheet title={editing ? 'Edit habit' : 'New habit'} labelId="habit-form-title" onClose={onClose}>
++      <form className="hb-form" onSubmit={submit}>
++        <label className="field">
++          <span>Name</span>
++          <input value={title} maxLength={80} placeholder="e.g. Morning walk" autoFocus={!editing} onChange={(event) => setTitle(event.target.value)} />
++        </label>
++
++        <div className="field">
++          <span>Icon</span>
++          <div className="chips hb-emojis" role="radiogroup" aria-label="Icon">
++            {HABIT_EMOJIS.map((item) => (
++              <button type="button" key={item} role="radio" aria-checked={emoji === item} className={`chip hb-emoji${emoji === item ? ' on' : ''}`} onClick={() => setEmoji(item)}>{item}</button>
++            ))}
++          </div>
++        </div>
++
++        {!editing && (
++          <div className="field">
++            <span>How do you track it?</span>
++            <div className="chips">
++              <button type="button" className={`chip${kind === 'check' ? ' on' : ''}`} onClick={() => setKind('check')}>Yes / no each day</button>
++              <button type="button" className={`chip${kind === 'number' ? ' on' : ''}`} onClick={() => setKind('number')}>Measure a number</button>
++            </div>
++          </div>
++        )}
++
++        {kind === 'number' && (
++          <div className="hb-row">
++            <label className="field">
++              <span>Daily target</span>
++              <input inputMode="decimal" value={target} placeholder="8000" onChange={(event) => setTarget(event.target.value.replace(/[^0-9.]/g, ''))} />
++            </label>
++            <label className="field">
++              <span>Unit</span>
++              <input value={unit} maxLength={20} placeholder="steps, litres, pages" onChange={(event) => setUnit(event.target.value)} />
++            </label>
++          </div>
++        )}
++        {kind === 'number' && editing && <p className="muted hb-note">Changing the target applies to all days, so past days may flip between done and not done.</p>}
++
++        {!editing && (
++          <div className="field">
++            <span>Who is doing it?</span>
++            <div className="chips">
++              <button type="button" className={`chip${groupId === '' ? ' on' : ''}`} onClick={() => setGroupId('')}>Just me</button>
++              {groups.map((group) => (
++                <button type="button" key={group.id} className={`chip${groupId === group.id ? ' on' : ''}`} onClick={() => setGroupId(group.id)}>
++                  {GROUP_KINDS[group.kind].emoji} {group.name}
++                </button>
++              ))}
++            </div>
++            {groupId && <p className="muted hb-note">Everyone in this group will track this habit and compete on it.</p>}
++            {groups.length === 0 && <p className="muted hb-note">Create a group in the Friends tab to track habits together.</p>}
++          </div>
++        )}
++
++        {error && <p className="error" role="alert">{error}</p>}
++        <button type="submit" className="mini hb-primary" disabled={saving}>{saving ? 'Saving…' : editing ? 'Save changes' : 'Add habit'}</button>
++      </form>
++    </Sheet>
++  )
++}
++
++// One person's row in a leaderboard -------------------------------------------------------------------
++export function LeaderRow({ row, name, isMe, habit, logs = [], days, weekMax = 7 }) {
++  const badges = badgesFor(row)
++  const logByDate = new Map(logs.map((log) => [log.log_date, log.value]))
++  return (
++    <li className={`hb-leader${isMe ? ' me' : ''}`}>
++      <span className={`hb-rank r${Math.min(row.rank, 4)}`}>{row.rank}</span>
++      <span className="avatar hb-avatar" aria-hidden="true">{initials(name)}</span>
++      <div className="hb-leader-main">
++        <strong>{isMe ? 'You' : name}</strong>
++        <small>
++          🔥 {row.current_streak} · {row.points} pts · {row.done_7}/{weekMax} this week
++          {habit?.kind === 'number' && ` · ${Number(row.total_value).toLocaleString('en-IN')}${habit.unit ? ` ${habit.unit}` : ''} total`}
++        </small>
++        {days && (
++          <span className="hb-dots" aria-hidden="true">
++            {days.map((date) => {
++              const value = logByDate.get(date)
++              const state = value === undefined ? '' : isDone(habit, value) ? ' done' : ' part'
++              return <i key={date} className={`hb-dot${state}`} title={date} />
++            })}
++          </span>
++        )}
++      </div>
++      {badges.length > 0 && <span className="hb-badges" title={badges.map((badge) => badge.label).join(', ')}>{badges.slice(-3).map((badge) => badge.emoji).join('')}</span>}
++    </li>
++  )
++}
++
++// Habit detail: log a day, see the leaderboard ------------------------------------------------------------
++export function HabitDetailSheet({ habit, group, rows, names, userId, onClose, onChanged, onEdit, onDeleted }) {
++  const today = todayISO()
++  const days = useMemo(() => lastDays(14, today), [today])
++  const loggable = useMemo(() => lastDays(4, today).reverse(), [today])
++  const [logs, setLogs] = useState([])
++  const [date, setDate] = useState(today)
++  const [sort, setSort] = useState('streak')
++  const [draft, setDraft] = useState('')
++  const [busy, setBusy] = useState(false)
++  const [error, setError] = useState('')
++  const isOwner = habit.owner_id === userId
++
++  async function loadLogs() {
++    try { setLogs(await getHabitLogs({ since: days[0], habitId: habit.id })) } catch (e) { setError(e.message || 'Could not load history') }
++  }
++  useEffect(() => { loadLogs() }, [habit.id])
++
++  const mine = logs.find((log) => log.member_id === userId && log.log_date === date)
++  useEffect(() => { setDraft(mine ? formatValue(mine.value) : '') }, [date, mine?.value])
++
++  async function save(value) {
++    setBusy(true)
++    setError('')
++    try {
++      if (value > 0) await saveHabitLog(habit.id, userId, date, value)
++      else await clearHabitLog(habit.id, userId, date)
++      await Promise.all([loadLogs(), onChanged()])
++    } catch (e) {
++      setError(e.message || 'Could not save')
++    } finally {
++      setBusy(false)
++    }
++  }
++
++  async function remove() {
++    if (!window.confirm(`Delete "${habit.title}"${group ? ' for everyone in the group' : ''}? All history is lost.`)) return
++    try {
++      await deleteHabit(habit.id)
++      onDeleted()
++    } catch (e) {
++      setError(e.message || 'Could not delete')
++    }
++  }
++
++  const ranked = rankRows(rows, sort)
++  const logsByMember = (memberId) => logs.filter((log) => log.member_id === memberId)
++
++  return (
++    <Sheet title={`${habit.emoji || '🎯'} ${habit.title}`} labelId="habit-detail-title" onClose={onClose}>
++      <p className="muted hb-sub">
++        {habit.kind === 'number' ? `Goal: ${Number(habit.target).toLocaleString('en-IN')}${habit.unit ? ` ${habit.unit}` : ''} a day` : 'Goal: check in every day'}
++        {group ? ` · ${GROUP_KINDS[group.kind].emoji} ${group.name}` : ' · Personal'}
++      </p>
++
++      <section className="hb-log card" aria-label="Log a day">
++        <div className="chips hb-days" role="radiogroup" aria-label="Day to log">
++          {loggable.map((item) => (
++            <button type="button" key={item} role="radio" aria-checked={date === item} className={`chip${date === item ? ' on' : ''}`} onClick={() => setDate(item)}>{dayLabel(item, today)}</button>
++          ))}
++        </div>
++        {habit.kind === 'check' ? (
++          <button type="button" className={`mini hb-primary${mine ? ' hb-undo' : ''}`} disabled={busy} onClick={() => save(mine ? 0 : 1)}>
++            {mine ? 'Undo check-in' : `Mark ${dayLabel(date, today).toLowerCase()} as done`}
++          </button>
++        ) : (
++          <form className="hb-row" onSubmit={(event) => { event.preventDefault(); const value = Number(draft); if (draft !== '' && value >= 0) save(value) }}>
++            <label className="field">
++              <span>{habit.unit || 'Amount'} on {dayLabel(date, today).toLowerCase()}</span>
++              <input inputMode="decimal" value={draft} placeholder={formatValue(habit.target)} onChange={(event) => setDraft(event.target.value.replace(/[^0-9.]/g, ''))} />
++            </label>
++            <button type="submit" className="mini hb-primary" disabled={busy || draft === ''}>Save</button>
++          </form>
++        )}
++        {error && <p className="error" role="alert">{error}</p>}
++      </section>
++
++      <section aria-label="Leaderboard">
++        <div className="hb-board-head">
++          <h3>{group ? 'Leaderboard' : 'Your progress'}</h3>
++          {rows.length > 1 && (
++            <div className="chips hb-sorts" role="radiogroup" aria-label="Sort by">
++              {SORTS.map((item) => (
++                <button type="button" key={item.id} role="radio" aria-checked={sort === item.id} className={`chip pick${sort === item.id ? ' on' : ''}`} onClick={() => setSort(item.id)}>{item.label}</button>
++              ))}
++            </div>
++          )}
++        </div>
++        <ul className="hb-leaders">
++          {ranked.map((row) => (
++            <LeaderRow key={row.member_id} row={row} name={names.get(row.member_id) || 'Someone'} isMe={row.member_id === userId} habit={habit} logs={logsByMember(row.member_id)} days={days} />
++          ))}
++        </ul>
++        <p className="muted hb-note hb-legend">Dots show the last 14 days: filled = target met, half = logged but short. Points: 10 per day, +5 on each day from the 7th of an unbroken run.</p>
++      </section>
++
++      {isOwner && (
++        <div className="hb-row hb-actions">
++          <button type="button" className="mini ghost" onClick={onEdit}>Edit</button>
++          <button type="button" className="mini ghost hb-danger" onClick={remove}>Delete</button>
++        </div>
++      )}
++    </Sheet>
++  )
++}
++
++// Friends: invite links ------------------------------------------------------------------------------------
++export function InviteSheet({ userId, onClose }) {
++  const [invites, setInvites] = useState([])
++  const [maxUses, setMaxUses] = useState('1')
++  const [loading, setLoading] = useState(true)
++  const [message, setMessage] = useState('')
++  const linkFor = (token) => {
++    const url = new URL('./index.html', window.location.href)
++    url.searchParams.set('habit_invite', token)
++    return url.href
++  }
++
++  async function load() {
++    setLoading(true)
++    try { setInvites(await getHabitInvites(userId)) } catch (e) { setMessage(e.message || 'Could not load invites') } finally { setLoading(false) }
++  }
++  useEffect(() => { load() }, [])
++
++  async function create() {
++    setMessage('')
++    try {
++      await createHabitInvite(userId, maxUses === 'unlimited' ? null : Number(maxUses))
++      await load()
++    } catch (e) {
++      setMessage(e.message || 'Could not create invite')
++    }
++  }
++
++  async function share(token) {
++    const link = linkFor(token)
++    try {
++      if (navigator.share) {
++        await navigator.share({ title: 'Join me on Habits', text: 'Be my habit buddy — create an account and join with this link.', url: link })
++        return
++      }
++      await navigator.clipboard.writeText(link)
++      setMessage('Link copied')
++    } catch (e) {
++      if (e?.name !== 'AbortError') setMessage('Could not share. Copy the link manually.')
++    }
++  }
++
++  async function revoke(token) {
++    try { await revokeHabitInvite(token); await load() } catch (e) { setMessage(e.message || 'Could not revoke invite') }
++  }
++
++  return (
++    <Sheet title="Invite a friend" labelId="habit-invite-title" onClose={onClose}>
++      <p className="muted hb-sub">Friends you add here only see your habits and the groups you share. Your expenses and tasks stay private.</p>
++      {message && <p className="invite-message" role="status">{message}</p>}
++      <div className="hb-row">
++        <label className="field">
++          <span>People who can use the link</span>
++          <select value={maxUses} onChange={(event) => setMaxUses(event.target.value)}>
++            <option value="1">1 person</option>
++            <option value="3">3 people</option>
++            <option value="5">5 people</option>
++            <option value="10">10 people</option>
++            <option value="unlimited">Anyone, for 7 days</option>
++          </select>
++        </label>
++        <button type="button" className="mini hb-primary" onClick={create}>New link</button>
++      </div>
++      {loading ? <p className="muted">Loading…</p> : invites.length === 0 ? <p className="muted">No active links yet.</p> : (
++        <ul className="hb-list">
++          {invites.map((invite) => (
++            <li className="hb-item" key={invite.token}>
++              <div className="hb-item-main">
++                <strong>{invite.max_uses === null ? 'Open link' : `${invite.accepted_count}/${invite.max_uses} used`}</strong>
++                <small>Expires {new Date(invite.expires_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}</small>
++              </div>
++              <button type="button" className="mini" onClick={() => share(invite.token)}>Share</button>
++              <button type="button" className="mini ghost" onClick={() => revoke(invite.token)}>Revoke</button>
++            </li>
++          ))}
++        </ul>
++      )}
++    </Sheet>
++  )
++}
++
++// Groups: create, then manage ---------------------------------------------------------------------------------
++export function GroupSheet({ group, friends, names, userId, onClose, onChanged }) {
++  const creating = !group
++  const isOwner = group?.created_by === userId
++  const [name, setName] = useState(group?.name ?? '')
++  const [kind, setKind] = useState(group?.kind ?? 'couple')
++  const [busy, setBusy] = useState(false)
++  const [error, setError] = useState('')
++  const memberIds = group?.member_ids ?? []
++  const addable = friends.filter((friend) => !memberIds.includes(friend.id))
++  const full = group?.kind === 'couple' && memberIds.length >= 2
++
++  async function run(action, done) {
++    setBusy(true)
++    setError('')
++    try {
++      await action()
++      await onChanged(done)
++    } catch (e) {
++      setError(e.message || 'Something went wrong')
++    } finally {
++      setBusy(false)
++    }
++  }
++
++  async function create(event) {
++    event.preventDefault()
++    if (!name.trim()) return setError('Give the group a name.')
++    await run(async () => { await createHabitGroup(name, kind) }, 'Group created')
++    onClose()
++  }
++
++  return (
++    <Sheet title={creating ? 'New group' : group.name} labelId="habit-group-title" onClose={onClose}>
++      {creating ? (
++        <form className="hb-form" onSubmit={create}>
++          <label className="field">
++            <span>Group name</span>
++            <input value={name} maxLength={60} placeholder="e.g. Us, Gym gang" autoFocus onChange={(event) => setName(event.target.value)} />
++          </label>
++          <div className="field">
++            <span>Type</span>
++            <div className="chips">
++              {Object.entries(GROUP_KINDS).map(([id, item]) => (
++                <button type="button" key={id} className={`chip${kind === id ? ' on' : ''}`} onClick={() => setKind(id)}>{item.emoji} {item.label}</button>
++              ))}
++            </div>
++            <p className="muted hb-note">{GROUP_KINDS[kind].hint}. You can add people from your friends list after creating it.</p>
++          </div>
++          {error && <p className="error" role="alert">{error}</p>}
++          <button type="submit" className="mini hb-primary" disabled={busy}>Create group</button>
++        </form>
++      ) : (
++        <>
++          <p className="muted hb-sub">{GROUP_KINDS[group.kind].emoji} {GROUP_KINDS[group.kind].label} group · {memberIds.length} {memberIds.length === 1 ? 'person' : 'people'}</p>
++          {error && <p className="error" role="alert">{error}</p>}
++
++          <section aria-label="Members">
++            <h3 className="hb-h3">Members</h3>
++            <ul className="hb-list">
++              {memberIds.map((id) => (
++                <li className="hb-item" key={id}>
++                  <span className="avatar hb-avatar" aria-hidden="true">{initials(names.get(id))}</span>
++                  <div className="hb-item-main">
++                    <strong>{id === userId ? 'You' : names.get(id) || 'Someone'}</strong>
++                    {id === group.created_by && <small>Owner</small>}
++                  </div>
++                  {isOwner && id !== userId && (
++                    <button type="button" className="mini ghost" disabled={busy} onClick={() => window.confirm(`Remove ${names.get(id) || 'this person'} from the group?`) && run(() => removeHabitGroupMember(group.id, id), 'Removed')}>Remove</button>
++                  )}
++                </li>
++              ))}
++            </ul>
++          </section>
++
++          {isOwner && (
++            <section aria-label="Add people">
++              <h3 className="hb-h3">Add a friend</h3>
++              {full ? <p className="muted hb-note">A couple group holds two people.</p>
++                : addable.length === 0 ? <p className="muted hb-note">Everyone in your friends list is already here. Invite more people from the Friends tab.</p>
++                : (
++                  <div className="chips">
++                    {addable.map((friend) => (
++                      <button type="button" key={friend.id} className="chip pick" disabled={busy} onClick={() => run(() => addHabitGroupMember(group.id, friend.id), `${friend.name} added`)}>
++                        <span className="avatar" aria-hidden="true">{initials(friend.name)}</span>{friend.name}
++                      </button>
++                    ))}
++                  </div>
++                )}
++            </section>
++          )}
++
++          {isOwner && (
++            <form className="hb-row" onSubmit={(event) => { event.preventDefault(); if (name.trim() && name.trim() !== group.name) run(() => renameHabitGroup(group.id, name), 'Renamed') }}>
++              <label className="field">
++                <span>Rename</span>
++                <input value={name} maxLength={60} onChange={(event) => setName(event.target.value)} />
++              </label>
++              <button type="submit" className="mini ghost" disabled={busy || !name.trim() || name.trim() === group.name}>Rename</button>
++            </form>
++          )}
++
++          <div className="hb-row hb-actions">
++            {isOwner ? (
++              <button type="button" className="mini ghost hb-danger" disabled={busy} onClick={async () => {
++                if (!window.confirm(`Delete "${group.name}"? Its habits and history are deleted for everyone.`)) return
++                await run(() => deleteHabitGroup(group.id), 'Group deleted')
++                onClose()
++              }}>Delete group</button>
++            ) : (
++              <button type="button" className="mini ghost hb-danger" disabled={busy} onClick={async () => {
++                if (!window.confirm(`Leave "${group.name}"?`)) return
++                await run(() => removeHabitGroupMember(group.id, userId), 'You left the group')
++                onClose()
++              }}>Leave group</button>
++            )}
++          </div>
++        </>
++      )}
++    </Sheet>
++  )
++}
+diff --git a/src/Habits.css b/src/Habits.css
+new file mode 100644
+index 0000000..c4acc4a
+--- /dev/null
++++ b/src/Habits.css
+@@ -0,0 +1,105 @@
++/* Habits module. Uses the app's existing colour variables, so themes and dark mode just work. */
++.hb-page { display:grid; gap:14px; min-width:0 }
++.hb-tabs { flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none; gap:8px }
++.hb-tabs .chip { flex:1 0 auto; min-height:40px; padding:0 16px; font-size:.88rem }
++.hb-today, .hb-board, .hb-friends, .hb-section { display:grid; gap:12px; min-width:0 }
++.hb-h3 { margin:6px 0 0; font-size:.78rem; font-weight:750; letter-spacing:.08em; text-transform:uppercase; color:var(--muted) }
++.hb-board-head { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap }
++.hb-board-head h3 { margin:0 }
++.hb-sorts { gap:6px; flex-wrap:nowrap }
++.hb-groups { flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none }
++.hb-groups .chip { flex:none }
++.hb-note { margin:0; font-size:.78rem }
++.hb-sub { margin:-6px 0 0; font-size:.86rem }
++.hb-legend { margin-top:8px }
++.muted { color:var(--muted) }
++
++.hb-summary { display:grid; grid-template-columns:auto 1fr; align-items:baseline; gap:2px 8px; padding:14px 16px }
++.hb-summary strong { font-size:1.3rem; letter-spacing:-.02em }
++.hb-summary span:not(.hb-meter) { color:var(--muted); font-size:.85rem }
++.hb-meter { grid-column:1 / -1; display:block; height:6px; margin-top:8px; border-radius:99px; background:var(--line); overflow:hidden }
++.hb-meter i { display:block; height:100%; border-radius:inherit; background:var(--brand-gradient); transition:width .3s ease }
++
++.hb-empty { display:grid; justify-items:center; gap:8px; padding:26px 18px; text-align:center }
++.hb-empty p { margin:0; max-width:30ch; font-size:.88rem }
++.hb-empty-icon { font-size:2rem }
++.hb-emoji-lg { display:grid; place-items:center; flex:none; width:42px; height:42px; border-radius:13px; background:color-mix(in srgb,var(--brand) 10%,var(--card)); font-size:1.35rem }
++
++.hb-card { display:grid; gap:10px; padding:12px 14px 14px; transition:border-color .2s, background-color .2s }
++.hb-card.is-done { border-color:color-mix(in srgb,var(--down) 40%,var(--line)); background:color-mix(in srgb,var(--down) 5%,var(--card)) }
++.hb-card-head { display:flex; align-items:center; gap:12px; width:100%; padding:0; border:0; background:none; color:inherit; font:inherit; text-align:left; cursor:pointer }
++.hb-card-title { display:grid; flex:1; min-width:0; gap:1px }
++.hb-card-title strong { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
++.hb-card-title small, .hb-leader-main small, .hb-item-main small, .hb-mini-main small { color:var(--muted); font-size:.78rem }
++.hb-streak { flex:none; padding:4px 10px; border-radius:99px; background:var(--bg); color:var(--muted); font-size:.82rem; font-weight:700; font-variant-numeric:tabular-nums }
++.hb-streak.lit { color:var(--warm); background:color-mix(in srgb,var(--warm) 12%,var(--card)) }
++.hb-card-body { display:flex; align-items:center; justify-content:space-between; gap:12px }
++.hb-week { display:flex; gap:5px }
++.hb-day { display:grid; justify-items:center; gap:3px; color:var(--muted); font-size:.62rem; font-weight:700 }
++.hb-day i { width:14px; height:14px; border-radius:50%; background:var(--line) }
++.hb-day.part i { background:color-mix(in srgb,var(--brand) 38%,var(--line)) }
++.hb-day.done i { background:var(--brand) }
++.hb-day.today { color:var(--ink) }
++.hb-day.today i { box-shadow:0 0 0 2px var(--card),0 0 0 3.5px var(--line) }
++.hb-check { display:grid; place-items:center; flex:none; width:48px; height:48px; border:2px solid var(--line); border-radius:50%; background:var(--bg); color:var(--brand-ink); font-size:1.4rem; font-weight:800; cursor:pointer; transition:transform .15s, background-color .15s, border-color .15s }
++.hb-check.on { border-color:var(--brand); background:var(--brand-gradient) }
++.hb-check:active { transform:scale(.92) }
++.hb-number { display:flex; align-items:center; gap:6px; flex:none }
++.hb-number input { width:92px; min-height:44px; text-align:right; font-variant-numeric:tabular-nums }
++.hb-number .mini { min-height:44px }
++
++.hb-form { display:grid; gap:14px }
++.hb-row { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:end; gap:10px }
++.hb-form .hb-row { grid-template-columns:1fr 1fr }
++.hb-emojis { gap:6px }
++.hb-emoji { min-height:44px; min-width:44px; padding:0; font-size:1.2rem }
++.hb-primary { width:100%; min-height:50px; background:var(--brand-gradient) }
++.hb-row .hb-primary { width:auto; padding:0 18px }
++.hb-undo { background:var(--line); color:var(--ink) }
++.hb-danger { color:var(--danger) }
++.hb-actions { grid-template-columns:1fr 1fr }
++.hb-log { display:grid; gap:12px }
++.hb-days { flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none }
++.hb-days .chip { flex:none; min-height:40px; padding:0 14px; font-size:.84rem }
++.hb-sheet select { width:100%; min-height:48px; padding:0 12px; border:1px solid var(--line); border-radius:12px; background:var(--bg); color:var(--ink); font:inherit }
++
++.hb-leaders { display:grid; gap:2px; margin:0; padding:6px; list-style:none }
++.hb-leader { display:grid; grid-template-columns:auto auto minmax(0,1fr) auto; align-items:center; gap:10px; padding:10px 8px; border-radius:14px }
++.hb-leader.me { background:color-mix(in srgb,var(--brand) 8%,transparent) }
++.hb-leader-main { display:grid; gap:3px; min-width:0 }
++.hb-leader-main strong { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
++.hb-rank { display:grid; place-items:center; width:26px; height:26px; border-radius:50%; background:var(--line); color:var(--muted); font-size:.78rem; font-weight:800 }
++.hb-rank.r1 { background:#f5c542; color:#4a3500 }
++.hb-rank.r2 { background:#c9d1d9; color:#2b3138 }
++.hb-rank.r3 { background:#d9a066; color:#3d2300 }
++.hb-avatar { width:34px; height:34px; font-size:.75rem }
++.hb-badges { font-size:1rem; letter-spacing:2px }
++.hb-dots { display:flex; gap:3px; margin-top:2px }
++.hb-dot { width:9px; height:9px; border-radius:3px; background:var(--line) }
++.hb-dot.part { background:color-mix(in srgb,var(--brand) 38%,var(--line)) }
++.hb-dot.done { background:var(--brand) }
++
++.hb-versus { display:grid; gap:8px; padding:14px 16px }
++.hb-versus-names { display:flex; justify-content:space-between; font-size:.9rem; font-weight:700 }
++.hb-versus-bar { display:block; height:10px; border-radius:99px; background:color-mix(in srgb,var(--warm) 55%,var(--line)); overflow:hidden }
++.hb-versus-bar i { display:block; height:100%; background:var(--brand-gradient); transition:width .3s ease }
++
++.hb-mini { display:flex; align-items:center; gap:12px; width:100%; padding:12px 14px; color:inherit; font:inherit; text-align:left; cursor:pointer }
++.hb-mini-main { display:grid; flex:1; min-width:0; gap:1px }
++.hb-mini-main small { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
++
++.hb-list { display:grid; gap:2px; margin:0; padding:6px; list-style:none }
++.hb-item { display:flex; align-items:center; gap:10px; padding:8px; border-radius:14px }
++.hb-item .mini { min-height:40px; font-size:.82rem }
++.hb-item-main { display:grid; flex:1; min-width:0; gap:1px }
++.hb-item-btn { width:100%; border:0; background:none; color:inherit; font:inherit; text-align:left; cursor:pointer }
++.hb-item-btn:active { background:var(--select-focus) }
++
++@media (max-width:380px) {
++  .hb-week { gap:3px }
++  .hb-day i { width:12px; height:12px }
++  .hb-number input { width:76px }
++}
++@media (prefers-reduced-motion:reduce) {
++  .hb-meter i, .hb-versus-bar i, .hb-check { transition:none }
++}
+diff --git a/src/Habits.jsx b/src/Habits.jsx
+new file mode 100644
+index 0000000..e6d59c5
+--- /dev/null
++++ b/src/Habits.jsx
+@@ -0,0 +1,379 @@
++import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
++import {
++  clearHabitLog, getHabitFriendIds, getHabitGroups, getHabitLogs, getHabitNetwork, getHabits, getHabitStats, removeHabitFriend, saveHabitLog,
++} from './habitsDb.js'
++import { GroupSheet, HabitDetailSheet, HabitFormSheet, InviteSheet, LeaderRow } from './HabitSheets.jsx'
++import {
++  GROUP_KINDS, SORTS, addDays, combineStats, formatValue, initials, isDone, lastDays, progressText, rankRows, todayISO, weekdayLetter,
++} from './habitUtils.js'
++import './Habits.css'
++
++// Keeps "today" correct if the app stays open past midnight.
++function useToday() {
++  const [today, setToday] = useState(todayISO)
++  useEffect(() => {
++    const refresh = () => setToday(todayISO())
++    const timer = window.setInterval(refresh, 60000)
++    document.addEventListener('visibilitychange', refresh)
++    return () => { window.clearInterval(timer); document.removeEventListener('visibilitychange', refresh) }
++  }, [])
++  return today
++}
++
++const TABS = [['today', 'Today'], ['board', 'Leaderboard'], ['friends', 'Friends']]
++
++export default function Habits({ user, addToken, notice }) {
++  const today = useToday()
++  const [tab, setTab] = useState('today')
++  const [data, setData] = useState({ habits: [], groups: [], friendIds: [], network: [], myLogs: [], stats: [] })
++  const [loading, setLoading] = useState(true)
++  const [error, setError] = useState('')
++  const [toast, setToast] = useState('')
++  const [sheet, setSheet] = useState(null)
++  const [boardGroupId, setBoardGroupId] = useState('')
++  const [boardSort, setBoardSort] = useState('points')
++  const loadCount = useRef(0)
++
++  const flash = useCallback((text) => {
++    setToast(text)
++    window.setTimeout(() => setToast(''), 2200)
++  }, [])
++
++  const load = useCallback(async () => {
++    const run = ++loadCount.current
++    try {
++      const [habits, groups, friendIds, network, myLogs, stats] = await Promise.all([
++        getHabits(), getHabitGroups(), getHabitFriendIds(user.id), getHabitNetwork(),
++        getHabitLogs({ since: addDays(today, -6), memberId: user.id }), getHabitStats(today),
++      ])
++      if (run !== loadCount.current) return
++      setData({ habits, groups, friendIds, network, myLogs, stats })
++      setError('')
++    } catch (e) {
++      if (run === loadCount.current) setError(e.message || 'Could not load habits')
++    } finally {
++      if (run === loadCount.current) setLoading(false)
++    }
++  }, [user.id, today])
++
++  useEffect(() => { load() }, [load])
++  useEffect(() => { if (addToken > 0) setSheet({ type: 'new' }) }, [addToken])
++
++  const names = useMemo(() => new Map(data.network.map((person) => [person.id, person.name])), [data.network])
++  const friends = useMemo(() => data.friendIds.map((id) => ({ id, name: names.get(id) || 'Friend' })).sort((a, b) => a.name.localeCompare(b.name)), [data.friendIds, names])
++  const groupById = useMemo(() => new Map(data.groups.map((group) => [group.id, group])), [data.groups])
++  const statsByHabit = useMemo(() => {
++    const map = new Map()
++    for (const row of data.stats) map.set(row.habit_id, [...(map.get(row.habit_id) || []), row])
++    return map
++  }, [data.stats])
++  const logValue = useMemo(() => {
++    const map = new Map(data.myLogs.map((log) => [`${log.habit_id}|${log.log_date}`, log.value]))
++    return (habitId, date) => map.get(`${habitId}|${date}`) ?? 0
++  }, [data.myLogs])
++
++  async function refreshStats() {
++    try { const stats = await getHabitStats(today); setData((current) => ({ ...current, stats })) } catch (e) { setError(e.message || 'Could not refresh') }
++  }
++
++  // Optimistic: update the card at once, then confirm with the server.
++  async function logToday(habit, value) {
++    const key = (log) => log.habit_id === habit.id && log.log_date === today
++    setData((current) => ({
++      ...current,
++      myLogs: value > 0
++        ? [...current.myLogs.filter((log) => !key(log)), { habit_id: habit.id, member_id: user.id, log_date: today, value }]
++        : current.myLogs.filter((log) => !key(log)),
++    }))
++    try {
++      if (value > 0) await saveHabitLog(habit.id, user.id, today, value)
++      else await clearHabitLog(habit.id, user.id, today)
++      await refreshStats()
++      if (value > 0 && isDone(habit, value)) flash('Nice — logged ✓')
++    } catch (e) {
++      setError(e.message || 'Could not save')
++      load()
++    }
++  }
++
++  const myStat = (habitId) => (statsByHabit.get(habitId) || []).find((row) => row.member_id === user.id)
++  const sections = useMemo(() => {
++    const personal = data.habits.filter((habit) => !habit.group_id)
++    const grouped = data.groups
++      .map((group) => ({ group, habits: data.habits.filter((habit) => habit.group_id === group.id) }))
++      .filter((section) => section.habits.length > 0)
++    return { personal, grouped }
++  }, [data.habits, data.groups])
++
++  const detailHabit = sheet?.type === 'detail' || sheet?.type === 'edit' ? data.habits.find((habit) => habit.id === sheet.habitId) : null
++  const doneToday = data.habits.filter((habit) => isDone(habit, logValue(habit.id, today))).length
++
++  function card(habit) {
++    const rows = statsByHabit.get(habit.id) || []
++    const mine = myStat(habit.id)
++    const ranked = rankRows(rows, 'streak')
++    const myRank = ranked.find((row) => row.member_id === user.id)
++    const leader = ranked[0]
++    const value = logValue(habit.id, today)
++    return (
++      <HabitCard
++        key={habit.id} habit={habit} stat={mine} value={value} today={today}
++        weekValue={(date) => logValue(habit.id, date)}
++        standing={groupById.has(habit.group_id) && ranked.length > 1 && myRank
++          ? (myRank.rank === 1
++            ? (ranked.filter((row) => row.rank === 1).length === 1 ? 'You lead 🏁' : 'Tied for 1st')
++            : `#${myRank.rank} of ${ranked.length} · ${names.get(leader.member_id) || 'Someone'} leads`)
++          : ''}
++        onSave={(next) => logToday(habit, next)}
++        onOpen={() => setSheet({ type: 'detail', habitId: habit.id })}
++      />
++    )
++  }
++
++  // Leaderboard tab -------------------------------------------------------------------------------------
++  const boardGroup = groupById.get(boardGroupId) || data.groups[0]
++  const boardHabits = boardGroup ? data.habits.filter((habit) => habit.group_id === boardGroup.id) : []
++  const boardRows = boardGroup
++    ? rankRows(combineStats(boardHabits.flatMap((habit) => (statsByHabit.get(habit.id) || []).filter((row) => boardGroup.member_ids.includes(row.member_id)))), boardSort)
++    : []
++  const totalPoints = boardRows.reduce((sum, row) => sum + row.points, 0)
++
++  return (
++    <section className="hb-page" aria-label="Habits">
++      {notice && <p className={notice.startsWith('Friend added') ? 'invite-message' : 'error'} role="status">{notice}</p>}
++      {error && <p className="error" role="alert">{error}</p>}
++
++      <div className="chips hb-tabs" role="tablist" aria-label="Habits sections">
++        {TABS.map(([id, label]) => (
++          <button type="button" key={id} role="tab" aria-selected={tab === id} className={`chip${tab === id ? ' on' : ''}`} onClick={() => setTab(id)}>{label}</button>
++        ))}
++      </div>
++
++      {loading ? <p className="muted hb-empty" role="status">Loading habits…</p> : (
++        <>
++          {tab === 'today' && (
++            <div className="hb-today">
++              {data.habits.length > 0 && (
++                <div className="hb-summary card">
++                  <strong>{doneToday} of {data.habits.length}</strong>
++                  <span>done today</span>
++                  <span className="hb-meter" aria-hidden="true"><i style={{ width: `${(doneToday / data.habits.length) * 100}%` }} /></span>
++                </div>
++              )}
++              {data.habits.length === 0 && (
++                <div className="hb-empty card">
++                  <span className="hb-empty-icon" aria-hidden="true">🌱</span>
++                  <strong>Build your first habit</strong>
++                  <p className="muted">Track something daily, alone or with your partner and friends, and watch the streaks grow.</p>
++                  <button type="button" className="mini hb-primary" onClick={() => setSheet({ type: 'new' })}>Add a habit</button>
++                </div>
++              )}
++              {sections.personal.length > 0 && <h3 className="hb-h3">Personal</h3>}
++              {sections.personal.map(card)}
++              {sections.grouped.map(({ group, habits }) => (
++                <div key={group.id} className="hb-section">
++                  <h3 className="hb-h3">{GROUP_KINDS[group.kind].emoji} {group.name}</h3>
++                  {habits.map(card)}
++                </div>
++              ))}
++            </div>
++          )}
++
++          {tab === 'board' && (
++            <div className="hb-board">
++              {data.groups.length === 0 ? (
++                <div className="hb-empty card">
++                  <span className="hb-empty-icon" aria-hidden="true">🏆</span>
++                  <strong>Compete with someone</strong>
++                  <p className="muted">Make a couple or friends group, add the same habit for everyone, and the leaderboard appears here.</p>
++                  <button type="button" className="mini hb-primary" onClick={() => setTab('friends')}>Set up a group</button>
++                </div>
++              ) : (
++                <>
++                  <div className="chips hb-groups" role="tablist" aria-label="Group">
++                    {data.groups.map((group) => (
++                      <button type="button" key={group.id} role="tab" aria-selected={boardGroup?.id === group.id} className={`chip pick${boardGroup?.id === group.id ? ' on' : ''}`} onClick={() => setBoardGroupId(group.id)}>
++                        {GROUP_KINDS[group.kind].emoji} {group.name}
++                      </button>
++                    ))}
++                  </div>
++
++                  {boardHabits.length === 0 ? (
++                    <div className="hb-empty card">
++                      <strong>No habits in {boardGroup.name} yet</strong>
++                      <p className="muted">Add one and everyone in the group will track it.</p>
++                      <button type="button" className="mini hb-primary" onClick={() => setSheet({ type: 'new', groupId: boardGroup.id })}>Add a group habit</button>
++                    </div>
++                  ) : (
++                    <>
++                      {boardRows.length === 2 && totalPoints > 0 && (
++                        <div className="card hb-versus" aria-label="Head to head by points">
++                          <div className="hb-versus-names">
++                            {boardRows.map((row) => <span key={row.member_id}>{row.member_id === user.id ? 'You' : names.get(row.member_id) || 'Someone'} · {row.points}</span>)}
++                          </div>
++                          <div className="hb-versus-bar" aria-hidden="true">
++                            <i style={{ width: `${(boardRows[0].points / totalPoints) * 100}%` }} />
++                          </div>
++                        </div>
++                      )}
++                      <div className="hb-board-head">
++                        <h3 className="hb-h3">All habits together</h3>
++                        <div className="chips hb-sorts" role="radiogroup" aria-label="Sort by">
++                          {SORTS.map((item) => (
++                            <button type="button" key={item.id} role="radio" aria-checked={boardSort === item.id} className={`chip pick${boardSort === item.id ? ' on' : ''}`} onClick={() => setBoardSort(item.id)}>{item.label}</button>
++                          ))}
++                        </div>
++                      </div>
++                      <ul className="hb-leaders card">
++                        {boardRows.map((row) => (
++                          <LeaderRow key={row.member_id} row={row} weekMax={boardHabits.length * 7} name={names.get(row.member_id) || 'Someone'} isMe={row.member_id === user.id} />
++                        ))}
++                      </ul>
++                      <p className="muted hb-note">Streak is the longest current streak across the group's habits. “This week” counts completed habit-days out of {boardHabits.length * 7}.</p>
++
++                      <h3 className="hb-h3">Habit by habit</h3>
++                      {boardHabits.map((habit) => {
++                        const ranked = rankRows((statsByHabit.get(habit.id) || []).filter((row) => boardGroup.member_ids.includes(row.member_id)), 'streak')
++                        return (
++                          <button type="button" key={habit.id} className="hb-mini card" onClick={() => setSheet({ type: 'detail', habitId: habit.id })}>
++                            <span className="hb-emoji-lg" aria-hidden="true">{habit.emoji || '🎯'}</span>
++                            <span className="hb-mini-main">
++                              <strong>{habit.title}</strong>
++                              <small>{ranked.slice(0, 3).map((row) => `${row.member_id === user.id ? 'You' : names.get(row.member_id) || 'Someone'} 🔥${row.current_streak}`).join('  ·  ')}</small>
++                            </span>
++                            <span aria-hidden="true">›</span>
++                          </button>
++                        )
++                      })}
++                    </>
++                  )}
++                </>
++              )}
++            </div>
++          )}
++
++          {tab === 'friends' && (
++            <div className="hb-friends">
++              <section>
++                <div className="hb-board-head">
++                  <h3 className="hb-h3">Friends</h3>
++                  <button type="button" className="mini" onClick={() => setSheet({ type: 'invite' })}>+ Invite</button>
++                </div>
++                {friends.length === 0 ? (
++                  <p className="muted hb-note">No habit friends yet. Send an invite link to your partner or a friend. They create an account (or sign in) and you are connected.</p>
++                ) : (
++                  <ul className="hb-list card">
++                    {friends.map((friend) => (
++                      <li className="hb-item" key={friend.id}>
++                        <span className="avatar hb-avatar" aria-hidden="true">{initials(friend.name)}</span>
++                        <div className="hb-item-main"><strong>{friend.name}</strong></div>
++                        <button type="button" className="mini ghost" onClick={async () => {
++                          if (!window.confirm(`Remove ${friend.name}? You will both leave each other's groups.`)) return
++                          try { await removeHabitFriend(friend.id); await load(); flash('Friend removed') } catch (e) { setError(e.message || 'Could not remove friend') }
++                        }}>Remove</button>
++                      </li>
++                    ))}
++                  </ul>
++                )}
++              </section>
++
++              <section>
++                <div className="hb-board-head">
++                  <h3 className="hb-h3">Groups</h3>
++                  <button type="button" className="mini" onClick={() => setSheet({ type: 'group' })}>+ New group</button>
++                </div>
++                {data.groups.length === 0 ? (
++                  <p className="muted hb-note">A group is where you compete. Make a couple group for you and your partner, or a friends group for a crew.</p>
++                ) : (
++                  <ul className="hb-list card">
++                    {data.groups.map((group) => (
++                      <li key={group.id}>
++                        <button type="button" className="hb-item hb-item-btn" onClick={() => setSheet({ type: 'group', groupId: group.id })}>
++                          <span className="hb-emoji-lg" aria-hidden="true">{GROUP_KINDS[group.kind].emoji}</span>
++                          <span className="hb-item-main">
++                            <strong>{group.name}</strong>
++                            <small>{group.member_ids.map((id) => (id === user.id ? 'You' : names.get(id) || 'Someone')).join(', ')}</small>
++                          </span>
++                          <span aria-hidden="true">›</span>
++                        </button>
++                      </li>
++                    ))}
++                  </ul>
++                )}
++              </section>
++            </div>
++          )}
++        </>
++      )}
++
++      {sheet?.type === 'new' && (
++        <HabitFormSheet groups={data.groups} defaultGroupId={sheet.groupId} onClose={() => setSheet(null)} onSaved={(text) => { setSheet(null); flash(text); load() }} />
++      )}
++      {sheet?.type === 'edit' && detailHabit && (
++        <HabitFormSheet habit={detailHabit} groups={data.groups} onClose={() => setSheet({ type: 'detail', habitId: detailHabit.id })} onSaved={(text) => { setSheet({ type: 'detail', habitId: detailHabit.id }); flash(text); load() }} />
++      )}
++      {sheet?.type === 'detail' && detailHabit && (
++        <HabitDetailSheet
++          habit={detailHabit} group={groupById.get(detailHabit.group_id)} rows={statsByHabit.get(detailHabit.id) || []}
++          names={names} userId={user.id} onClose={() => setSheet(null)} onChanged={load}
++          onEdit={() => setSheet({ type: 'edit', habitId: detailHabit.id })}
++          onDeleted={() => { setSheet(null); flash('Habit deleted'); load() }}
++        />
++      )}
++      {sheet?.type === 'invite' && <InviteSheet userId={user.id} onClose={() => setSheet(null)} />}
++      {sheet?.type === 'group' && (
++        <GroupSheet
++          group={groupById.get(sheet.groupId)} friends={friends} names={names} userId={user.id}
++          onClose={() => setSheet(null)}
++          onChanged={async (text) => { await load(); if (text) flash(text) }}
++        />
++      )}
++      {toast && <div className="toast" role="status">{toast}</div>}
++    </section>
++  )
++}
++
++// One habit on the Today tab --------------------------------------------------------------------------------------
++function HabitCard({ habit, stat, value, today, weekValue, standing, onSave, onOpen }) {
++  const [draft, setDraft] = useState(value ? formatValue(value) : '')
++  useEffect(() => { setDraft(value ? formatValue(value) : '') }, [value])
++  const done = isDone(habit, value)
++  const streak = stat?.current_streak ?? 0
++  const days = lastDays(7, today)
++  const percent = Math.min(100, (Number(value) / habit.target) * 100)
++
++  return (
++    <article className={`hb-card card${done ? ' is-done' : ''}`}>
++      <button type="button" className="hb-card-head" onClick={onOpen} aria-label={`${habit.title}, open details`}>
++        <span className="hb-emoji-lg" aria-hidden="true">{habit.emoji || '🎯'}</span>
++        <span className="hb-card-title">
++          <strong>{habit.title}</strong>
++          <small>{habit.kind === 'number' ? progressText(habit, value) : done ? 'Done today' : 'Not done yet'}{standing ? ` · ${standing}` : ''}</small>
++        </span>
++        <span className={`hb-streak${streak > 0 ? ' lit' : ''}`} title="Current streak">🔥 {streak}</span>
++      </button>
++
++      <div className="hb-card-body">
++        <span className="hb-week" aria-label="Last 7 days">
++          {days.map((date) => {
++            const dayValue = weekValue(date)
++            const state = dayValue > 0 ? (isDone(habit, dayValue) ? ' done' : ' part') : ''
++            return <span key={date} className={`hb-day${state}${date === today ? ' today' : ''}`}><i />{weekdayLetter(date)}</span>
++          })}
++        </span>
++
++        {habit.kind === 'check' ? (
++          <button type="button" className={`hb-check${done ? ' on' : ''}`} aria-pressed={done} aria-label={done ? `Undo ${habit.title}` : `Mark ${habit.title} done`} onClick={() => onSave(done ? 0 : 1)}>
++            {done ? '✓' : ''}
++          </button>
++        ) : (
++          <form className="hb-number" onSubmit={(event) => { event.preventDefault(); const next = Number(draft); if (draft === '') onSave(0); else if (next >= 0) onSave(next) }}>
++            <input aria-label={`${habit.title} today`} inputMode="decimal" value={draft} placeholder={formatValue(habit.target)} onChange={(event) => setDraft(event.target.value.replace(/[^0-9.]/g, ''))} />
++            <button type="submit" className="mini" disabled={draft === formatValue(value) || (draft === '' && !value)}>Save</button>
++          </form>
++        )}
++      </div>
++      {habit.kind === 'number' && <span className="hb-meter" aria-hidden="true"><i style={{ width: `${percent}%` }} /></span>}
++    </article>
++  )
++}
+diff --git a/src/Home.jsx b/src/Home.jsx
+index 21269db..f385d42 100644
+--- a/src/Home.jsx
++++ b/src/Home.jsx
+@@ -1,4 +1,4 @@
+-import { useCallback, useEffect, useRef, useState } from 'react'
++import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
+ import AddExpense from './AddExpense.jsx'
+ import DailyChart from './DailyChart.jsx'
+ import GoalsSheet from './GoalsSheet.jsx'
+@@ -8,6 +8,7 @@ import Overview from './Overview.jsx'
+ import Settings from './Settings.jsx'
+ import TaskSheet from './TaskSheet.jsx'
+ import TasksPanel from './TasksPanel.jsx'
++const Habits = lazy(() => import('./Habits.jsx'))
+ import { addExpense, createMemberInvite, deleteExpense, getDashboardExpenseSummary, getExpenseLoggingStreak, getGoals, getLookups, getLookupUsage, getMemberInvites, removeMemberConnection, revokeMemberInvite, updateExpense } from './db.js'
+ import { BreakdownRow, EmptyState, fmt, Progress, compactMoney } from './dashboardUtils.jsx'
+ 
+@@ -57,9 +58,10 @@ function dashboardFetchStart(period, startDate, endDate, today) {
+   return [startDate, previousStart, localISODate(trendStart), monthStart(today)].sort()[0]
+ }
+ 
+-export default function Home({ user, inviteNotice, onSignOut }) {
++export default function Home({ user, inviteNotice, habitNotice = '', onSignOut }) {
+   const [open, setOpen] = useState(false)
+-  const [activeView, setActiveView] = useState('expenses')
++  const [activeView, setActiveView] = useState(habitNotice ? 'habits' : 'expenses')
++  const [habitAddToken, setHabitAddToken] = useState(0)
+   const [addChoiceOpen, setAddChoiceOpen] = useState(false)
+   const [taskAddOpen, setTaskAddOpen] = useState(false)
+   const [tasksReload, setTasksReload] = useState(0)
+@@ -526,6 +528,7 @@ export default function Home({ user, inviteNotice, onSignOut }) {
+   function addForCurrentView() {
+     if (activeView === 'expenses') setOpen(true)
+     else if (activeView === 'reminders') setTaskAddOpen(true)
++    else if (activeView === 'habits') setHabitAddToken((current) => current + 1)
+     else setAddChoiceOpen(true)
+   }
+ 
+@@ -537,20 +540,20 @@ export default function Home({ user, inviteNotice, onSignOut }) {
+           <h1>Hi, {firstName}</h1>
+         </div>
+         <div className="top-actions">
+-          <button className="invite-btn" aria-label="People and invites" onClick={showInvite}>
++          {activeView !== 'habits' && <button className="invite-btn" aria-label="People and invites" onClick={showInvite}>
+             <span aria-hidden="true">+</span>
+             <svg className="invite-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+               <path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+               <circle cx="10" cy="7" r="4" />
+               <path d="M20 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" />
+             </svg>
+-          </button>
+-          <span className="streak-indicator" aria-label={`${streakDays} day expense logging streak`}>
++          </button>}
++          {activeView !== 'habits' && <span className="streak-indicator" aria-label={`${streakDays} day expense logging streak`}>
+             <svg className={`streak-icon${streakDays > 0 ? ' lit' : ''}`} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+               <path d="M12.5 2s5.5 4.6 5.5 10.2A6 6 0 0 1 12 18a6 6 0 0 1-6-5.8c0-2.2 1.1-3.8 1.1-3.8s1.3 1.7 2.6 1.9C9.4 6.8 12.5 2 12.5 2Z" />
+             </svg>
+             {streakDays}
+-          </span>
++          </span>}
+           <button
+             type="button"
+             className={`settings-nav-btn${activeView === 'settings' ? ' active' : ''}`}
+@@ -578,7 +581,7 @@ export default function Home({ user, inviteNotice, onSignOut }) {
+           <LongPressButton
+             className="add-btn"
+             aria-label="Add"
+-            title="Add to this screen; long press to choose expense or task"
++            title="Add to this screen; long press to choose expense, task or habit"
+             onClick={addForCurrentView}
+             onLongPress={() => setAddChoiceOpen(true)}
+           >
+@@ -591,6 +594,13 @@ export default function Home({ user, inviteNotice, onSignOut }) {
+             </svg>
+             <span>Tasks</span>
+           </button>
++          <button type="button" className={`bottom-nav-button${activeView === 'habits' ? ' active' : ''}`} aria-current={activeView === 'habits' ? 'page' : undefined} onClick={() => setActiveView('habits')}>
++            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
++              <path d="M12.5 2s5.5 4.6 5.5 10.2A6 6 0 0 1 12 18a6 6 0 0 1-6-5.8c0-2.2 1.1-3.8 1.1-3.8s1.3 1.7 2.6 1.9C9.4 6.8 12.5 2 12.5 2Z" />
++              <path d="M9 21h6" />
++            </svg>
++            <span>Habits</span>
++          </button>
+         </div>
+ 
+         {activeView === 'expenses' && inviteNotice && <p className={inviteNotice.startsWith('Invite accepted') ? 'invite-message' : 'error'} role="status">{inviteNotice}</p>}
+@@ -758,6 +768,11 @@ export default function Home({ user, inviteNotice, onSignOut }) {
+             </section>
+           )}
+         </section>
++        {activeView === 'habits' && (
++          <Suspense fallback={<p className="muted" role="status">Loading habits…</p>}>
++            <Habits user={user} addToken={habitAddToken} notice={habitNotice} />
++          </Suspense>
++        )}
+         {activeView === 'reminders' && <TasksPanel user={user} members={lookups.members} reloadToken={tasksReload} onAdd={() => setTaskAddOpen(true)} />}
+         {activeView === 'settings' && (
+           <Settings
+@@ -790,6 +805,11 @@ export default function Home({ user, inviteNotice, onSignOut }) {
+               <span><strong>Add task</strong><small>Create or assign a task</small></span>
+               <span aria-hidden="true">›</span>
+             </button>
++            <button type="button" className="add-choice-option" onClick={() => { setAddChoiceOpen(false); setActiveView('habits'); setHabitAddToken((current) => current + 1) }}>
++              <span className="add-choice-icon" aria-hidden="true">🔥</span>
++              <span><strong>Add habit</strong><small>Track a streak alone or with friends</small></span>
++              <span aria-hidden="true">›</span>
++            </button>
+           </section>
+         </div>
+       )}
+diff --git a/src/habitUtils.js b/src/habitUtils.js
+new file mode 100644
+index 0000000..aaf304d
+--- /dev/null
++++ b/src/habitUtils.js
+@@ -0,0 +1,97 @@
++// Pure helpers for the Habits module (no React, no network).
++
++export const isoDate = (date) => new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 10)
++export const todayISO = () => isoDate(new Date())
++
++export function addDays(iso, days) {
++  const [year, month, day] = iso.split('-').map(Number)
++  return isoDate(new Date(year, month - 1, day + days))
++}
++
++// The last `count` calendar days ending today, oldest first.
++export function lastDays(count, today = todayISO()) {
++  return Array.from({ length: count }, (_, index) => addDays(today, index - (count - 1)))
++}
++
++export function weekdayLetter(iso) {
++  const [year, month, day] = iso.split('-').map(Number)
++  return new Intl.DateTimeFormat('en-IN', { weekday: 'narrow' }).format(new Date(year, month - 1, day))
++}
++
++export function dayLabel(iso, today = todayISO()) {
++  if (iso === today) return 'Today'
++  if (iso === addDays(today, -1)) return 'Yesterday'
++  const [year, month, day] = iso.split('-').map(Number)
++  return new Intl.DateTimeFormat('en-IN', { weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(year, month - 1, day))
++}
++
++export const initials = (value) => (value || '?').split(/\s+/).map((part) => part[0]).slice(0, 2).join('').toUpperCase()
++
++export const HABIT_EMOJIS = ['🏃', '💧', '📚', '🧘', '🏋️', '🥗', '😴', '🚶', '✍️', '🎸', '🦷', '💊', '🚭', '📵', '💰', '❤️']
++
++export const formatValue = (value) => {
++  const number = Number(value) || 0
++  return Number.isInteger(number) ? String(number) : String(Number(number.toFixed(2)))
++}
++
++export const isDone = (habit, value) => Number(value) >= Number(habit.target)
++
++// "6,500 / 8,000 steps" for measurable habits, "Done" / "Not yet" for yes/no.
++export function progressText(habit, value) {
++  if (habit.kind === 'check') return Number(value) >= 1 ? 'Done' : 'Not yet'
++  const unit = habit.unit ? ` ${habit.unit}` : ''
++  return `${Number(value || 0).toLocaleString('en-IN')} / ${Number(habit.target).toLocaleString('en-IN')}${unit}`
++}
++
++// Badges are derived from stats, so they can never drift out of sync with the logs.
++export const BADGES = [
++  { id: 'first', emoji: '🌱', label: 'First check-in', earned: (s) => s.total_done >= 1 },
++  { id: 'streak7', emoji: '🔥', label: '7-day streak', earned: (s) => s.best_streak >= 7 },
++  { id: 'streak30', emoji: '🏅', label: '30-day streak', earned: (s) => s.best_streak >= 30 },
++  { id: 'streak100', emoji: '🏆', label: '100-day streak', earned: (s) => s.best_streak >= 100 },
++  { id: 'streak365', emoji: '👑', label: '365-day streak', earned: (s) => s.best_streak >= 365 },
++  { id: 'done50', emoji: '⭐', label: '50 days done', earned: (s) => s.total_done >= 50 },
++  { id: 'done100', emoji: '💎', label: '100 days done', earned: (s) => s.total_done >= 100 },
++]
++
++export const badgesFor = (stats) => (stats ? BADGES.filter((badge) => badge.earned(stats)) : [])
++
++export const SORTS = [
++  { id: 'streak', label: 'Streak', compare: (a, b) => b.current_streak - a.current_streak || b.points - a.points || b.best_streak - a.best_streak },
++  { id: 'points', label: 'Points', compare: (a, b) => b.points - a.points || b.current_streak - a.current_streak },
++  { id: 'week', label: 'This week', compare: (a, b) => b.done_7 - a.done_7 || b.current_streak - a.current_streak || b.points - a.points },
++]
++
++// Rows with the same sort values share a rank, so a tie never crowns one person.
++export function rankRows(rows, sortId = 'streak') {
++  const sort = SORTS.find((item) => item.id === sortId) || SORTS[0]
++  const sorted = [...rows].sort((a, b) => sort.compare(a, b) || String(a.member_id).localeCompare(String(b.member_id)))
++  let rank = 0
++  return sorted.map((row, index) => {
++    if (index === 0 || sort.compare(sorted[index - 1], row) !== 0) rank = index + 1
++    return { ...row, rank }
++  })
++}
++
++// Combine per-habit stats into one row per member, for a group-wide leaderboard.
++export function combineStats(statRows) {
++  const byMember = new Map()
++  for (const row of statRows) {
++    const total = byMember.get(row.member_id) || {
++      member_id: row.member_id, current_streak: 0, best_streak: 0, total_done: 0, done_7: 0, done_30: 0, points: 0,
++    }
++    total.current_streak = Math.max(total.current_streak, row.current_streak)
++    total.best_streak = Math.max(total.best_streak, row.best_streak)
++    total.total_done += row.total_done
++    total.done_7 += row.done_7
++    total.done_30 += row.done_30
++    total.points += row.points
++    byMember.set(row.member_id, total)
++  }
++  return [...byMember.values()]
++}
++
++export const GROUP_KINDS = {
++  couple: { label: 'Couple', emoji: '💞', hint: 'Just the two of you' },
++  friends: { label: 'Friends', emoji: '👯', hint: 'Up to 20 people' },
++}
+diff --git a/src/habitsDb.js b/src/habitsDb.js
+new file mode 100644
+index 0000000..6e1841f
+--- /dev/null
++++ b/src/habitsDb.js
+@@ -0,0 +1,150 @@
++import { supabase } from './db.js'
++
++// Data access for the Habits module. Security lives in habits-schema.sql (Row Level
++// Security plus RPCs); nothing here is trusted to enforce who can see what.
++
++const fail = (error) => { if (error) throw error }
++
++// Friends ------------------------------------------------------------------------------
++export async function getHabitNetwork() {
++  const { data, error } = await supabase.rpc('habit_network_names')
++  fail(error)
++  return data || []
++}
++
++export async function getHabitFriendIds(userId) {
++  const { data, error } = await supabase.from('habit_friendships').select('member_one,member_two')
++  fail(error)
++  return (data || []).map((row) => (row.member_one === userId ? row.member_two : row.member_one))
++}
++
++export async function createHabitInvite(inviterId, maxUses = 1) {
++  const { data, error } = await supabase.from('habit_invites')
++    .insert({ inviter_id: inviterId, max_uses: maxUses })
++    .select('token')
++    .single()
++  fail(error)
++  return data.token
++}
++
++export async function getHabitInvites(inviterId) {
++  const { data, error } = await supabase.from('habit_invites')
++    .select('token,created_at,expires_at,max_uses,accepted_count')
++    .eq('inviter_id', inviterId)
++    .is('revoked_at', null)
++    .gt('expires_at', new Date().toISOString())
++    .order('created_at', { ascending: false })
++  fail(error)
++  return (data || []).filter((invite) => invite.max_uses === null || invite.accepted_count < invite.max_uses)
++}
++
++export async function revokeHabitInvite(token) {
++  fail((await supabase.rpc('revoke_habit_invite', { invite_token: token })).error)
++}
++
++export async function acceptHabitInvite(token) {
++  fail((await supabase.rpc('accept_habit_invite', { invite_token: token })).error)
++}
++
++export async function removeHabitFriend(memberId) {
++  fail((await supabase.rpc('remove_habit_friend', { target_member: memberId })).error)
++}
++
++// Groups -------------------------------------------------------------------------------------
++export async function getHabitGroups() {
++  const { data, error } = await supabase.from('habit_groups')
++    .select('id,name,kind,created_by,created_at,habit_group_members(member_id)')
++    .order('created_at')
++  fail(error)
++  return (data || []).map(({ habit_group_members: members, ...group }) => ({
++    ...group,
++    member_ids: (members || []).map((member) => member.member_id),
++  }))
++}
++
++export async function createHabitGroup(name, kind) {
++  const { data, error } = await supabase.from('habit_groups')
++    .insert({ name: name.trim(), kind })
++    .select('id')
++    .single()
++  fail(error)
++  return data.id
++}
++
++export async function renameHabitGroup(groupId, name) {
++  fail((await supabase.from('habit_groups').update({ name: name.trim() }).eq('id', groupId)).error)
++}
++
++export async function deleteHabitGroup(groupId) {
++  fail((await supabase.from('habit_groups').delete().eq('id', groupId)).error)
++}
++
++export async function addHabitGroupMember(groupId, memberId) {
++  fail((await supabase.rpc('add_habit_group_member', { p_group: groupId, p_member: memberId })).error)
++}
++
++export async function removeHabitGroupMember(groupId, memberId) {
++  fail((await supabase.rpc('remove_habit_group_member', { p_group: groupId, p_member: memberId })).error)
++}
++
++// Habits ---------------------------------------------------------------------------------------
++export async function getHabits() {
++  const { data, error } = await supabase.from('habits')
++    .select('id,owner_id,group_id,title,emoji,kind,target,unit,created_at')
++    .order('created_at')
++  fail(error)
++  return (data || []).map((habit) => ({ ...habit, target: Number(habit.target) }))
++}
++
++export async function createHabit({ title, emoji, kind, target, unit, groupId }) {
++  const { error } = await supabase.from('habits').insert({
++    title: title.trim(),
++    emoji: emoji || null,
++    kind,
++    target: kind === 'check' ? 1 : target,
++    unit: kind === 'number' ? (unit || '').trim() || null : null,
++    group_id: groupId || null,
++  })
++  fail(error)
++}
++
++export async function updateHabit(habitId, { title, emoji, target, unit }) {
++  const values = { title: title.trim(), emoji: emoji || null }
++  if (target !== undefined) values.target = target
++  if (unit !== undefined) values.unit = (unit || '').trim() || null
++  fail((await supabase.from('habits').update(values).eq('id', habitId)).error)
++}
++
++export async function deleteHabit(habitId) {
++  fail((await supabase.from('habits').delete().eq('id', habitId)).error)
++}
++
++// Logs ---------------------------------------------------------------------------------------------
++// Pass memberId to limit to one person's logs; omit it for everyone the caller may see.
++export async function getHabitLogs({ since, habitId, memberId }) {
++  let query = supabase.from('habit_logs').select('habit_id,member_id,log_date,value').gte('log_date', since)
++  if (habitId) query = query.eq('habit_id', habitId)
++  if (memberId) query = query.eq('member_id', memberId)
++  const { data, error } = await query.limit(5000)
++  fail(error)
++  return (data || []).map((log) => ({ ...log, value: Number(log.value) }))
++}
++
++export async function saveHabitLog(habitId, memberId, date, value) {
++  const { error } = await supabase.from('habit_logs').upsert(
++    { habit_id: habitId, member_id: memberId, log_date: date, value },
++    { onConflict: 'habit_id,member_id,log_date' },
++  )
++  fail(error)
++}
++
++export async function clearHabitLog(habitId, memberId, date) {
++  fail((await supabase.from('habit_logs').delete()
++    .eq('habit_id', habitId).eq('member_id', memberId).eq('log_date', date)).error)
++}
++
++export async function getHabitStats(today) {
++  const { data, error } = await supabase.rpc('habit_stats_all', { p_today: today })
++  fail(error)
++  return (data || []).map((row) => ({ ...row, total_value: Number(row.total_value), today_value: Number(row.today_value) }))
++}
+diff --git a/supabase/tests/habits_test.sql b/supabase/tests/habits_test.sql
+new file mode 100644
+index 0000000..22648c4
+--- /dev/null
++++ b/supabase/tests/habits_test.sql
+@@ -0,0 +1,170 @@
++-- Tests for habits-schema.sql. Run through run-habits-tests.sh (needs stubs.sql first).
++\set ON_ERROR_STOP on
++\set QUIET on
++
++-- Four people: a (owner), b (partner), c (friend), d (stranger)
++insert into auth.users (id) values
++  ('00000000-0000-0000-0000-00000000000a'), ('00000000-0000-0000-0000-00000000000b'),
++  ('00000000-0000-0000-0000-00000000000c'), ('00000000-0000-0000-0000-00000000000d')
++on conflict do nothing;
++insert into public.members (id, name) values
++  ('00000000-0000-0000-0000-00000000000a', 'Aarav'), ('00000000-0000-0000-0000-00000000000b', 'Bela'),
++  ('00000000-0000-0000-0000-00000000000c', 'Chetan'), ('00000000-0000-0000-0000-00000000000d', 'Dia')
++on conflict do nothing;
++
++create or replace function pg_temp.as_user(u text) returns void language plpgsql as $$
++begin
++  execute 'reset role';
++  perform set_config('request.jwt.claim.sub', u, false);
++  execute 'set role authenticated';
++end $$;
++create or replace function pg_temp.fails(sql text, expected text default null) returns boolean language plpgsql as $$
++begin
++  execute sql;
++  return false;
++exception when others then
++  return expected is null or sqlerrm ilike '%' || expected || '%' or sqlstate = expected;
++end $$;
++create or replace function pg_temp.expect(cond boolean, label text) returns void language plpgsql as $$
++begin
++  if cond is not true then raise exception 'FAILED: %', label; end if;
++  raise notice 'ok   %', label;
++end $$;
++
++\set a '''00000000-0000-0000-0000-00000000000a'''
++\set b '''00000000-0000-0000-0000-00000000000b'''
++\set c '''00000000-0000-0000-0000-00000000000c'''
++\set d '''00000000-0000-0000-0000-00000000000d'''
++
++-- Friends via invites ---------------------------------------------------------------
++select pg_temp.as_user(:a);
++insert into habit_invites (inviter_id, max_uses) values (:a, 1);
++select set_config('t.inv1', (select token::text from habit_invites where inviter_id = :a), false);
++
++select pg_temp.as_user(:b);
++select accept_habit_invite(current_setting('t.inv1')::uuid);
++select pg_temp.expect(is_habit_friend(:a), 'invite accepted -> friends');
++select pg_temp.expect(pg_temp.fails(format('select accept_habit_invite(%L)', current_setting('t.inv1')::uuid), 'own invite') = false, 'accepting twice is a harmless no-op');
++select pg_temp.as_user(:c);
++select pg_temp.expect(pg_temp.fails(format('select accept_habit_invite(%L)', current_setting('t.inv1')::uuid), 'limit'), 'single-use invite cannot be used by a second person');
++select pg_temp.as_user(:a);
++select pg_temp.expect(pg_temp.fails(format('select accept_habit_invite(%L)', current_setting('t.inv1')::uuid), 'own invite'), 'cannot accept your own invite');
++select pg_temp.expect(pg_temp.fails(format($q$insert into habit_invites (inviter_id) values (%L)$q$, :b), 'only create your own'), 'cannot create invites as someone else');
++insert into habit_invites (inviter_id, max_uses) values (:a, 3);
++select set_config('t.inv2', (select token::text from habit_invites where inviter_id = :a and max_uses = 3), false);
++select pg_temp.as_user(:c);
++select accept_habit_invite(current_setting('t.inv2')::uuid);
++select pg_temp.as_user(:a);
++select revoke_habit_invite(current_setting('t.inv2')::uuid);
++select pg_temp.as_user(:d);
++select pg_temp.expect(pg_temp.fails(format('select accept_habit_invite(%L)', current_setting('t.inv2')::uuid), 'revoked'), 'revoked invite is refused');
++select pg_temp.expect(pg_temp.fails('select accept_habit_invite(gen_random_uuid())', 'invalid'), 'unknown invite is refused');
++select pg_temp.expect((select count(*) from habit_invites) = 0, 'stranger cannot read other people''s invites');
++
++-- Groups ----------------------------------------------------------------------------
++select pg_temp.as_user(:a);
++insert into habit_groups (name, kind) values ('Us', 'couple'), ('Gym gang', 'friends');
++select set_config('t.couple', (select id::text from habit_groups where kind = 'couple'), false);
++select set_config('t.gang', (select id::text from habit_groups where kind = 'friends'), false);
++select pg_temp.expect((select count(*) from habit_group_members where group_id = current_setting('t.couple')::uuid) = 1, 'creator is auto-added to their group');
++select add_habit_group_member(current_setting('t.couple')::uuid, :b);
++select pg_temp.expect(pg_temp.fails(format('select add_habit_group_member(%L, %L)', current_setting('t.couple'), :c), 'two people'), 'couple group is capped at two');
++select pg_temp.expect(pg_temp.fails(format('select add_habit_group_member(%L, %L)', current_setting('t.gang'), :d), 'habit friends'), 'only habit friends can be added');
++select pg_temp.expect(pg_temp.fails(format($q$insert into habit_group_members (group_id, member_id) values (%L, %L)$q$, current_setting('t.gang'), :c)), 'cannot insert group members directly');
++select add_habit_group_member(current_setting('t.gang')::uuid, :b);
++select add_habit_group_member(current_setting('t.gang')::uuid, :c);
++select pg_temp.expect((select count(*) from habit_network_names()) = 3, 'group mates and friends can see each other''s names');
++select pg_temp.expect((select count(*) from members) = 1, 'habit friends do NOT leak into the expense members list');
++select pg_temp.as_user(:b);
++select pg_temp.expect(pg_temp.fails(format('select add_habit_group_member(%L, %L)', current_setting('t.gang'), :d), 'owner'), 'non-owner cannot add people');
++select pg_temp.as_user(:d);
++select pg_temp.expect((select count(*) from habit_groups) = 0 and (select count(*) from habit_network_names()) = 1, 'stranger sees no groups and only themselves');
++
++-- Habits and logging ------------------------------------------------------------------
++select pg_temp.as_user(:a);
++insert into habits (title, kind, target, unit, group_id) values ('Steps', 'number', 8000, 'steps', current_setting('t.gang')::uuid);
++insert into habits (title, kind, group_id) values ('Date night', 'check', current_setting('t.couple')::uuid);
++insert into habits (title, kind) values ('Meditate', 'check');
++select set_config('t.steps', (select id::text from habits where title = 'Steps'), false);
++select set_config('t.solo', (select id::text from habits where title = 'Meditate'), false);
++select set_config('t.date', (select id::text from habits where title = 'Date night'), false);
++select pg_temp.expect(pg_temp.fails($q$insert into habits (title, kind, target) values ('Bad', 'check', 5)$q$), 'yes/no habit must have target 1');
++
++select pg_temp.as_user(:b);
++select pg_temp.expect((select count(*) from habits) = 2, 'partner sees the group habits, not the personal one');
++insert into habit_logs (habit_id, log_date, value) values (current_setting('t.steps')::uuid, current_date, 9000);
++select pg_temp.expect(pg_temp.fails(format($q$insert into habit_logs (habit_id, member_id, log_date, value) values (%L, %L, current_date, 1)$q$, current_setting('t.steps'), :a)), 'cannot log on behalf of someone else');
++select pg_temp.expect(pg_temp.fails(format($q$insert into habit_logs (habit_id, log_date, value) values (%L, current_date, 1)$q$, current_setting('t.solo'))), 'cannot log on someone else''s personal habit');
++select pg_temp.expect(pg_temp.fails(format($q$insert into habit_logs (habit_id, log_date, value) values (%L, current_date - 10, 9000)$q$, current_setting('t.steps'))), 'cannot back-date more than 3 days');
++select pg_temp.expect(pg_temp.fails(format($q$insert into habit_logs (habit_id, log_date, value) values (%L, current_date + 5, 9000)$q$, current_setting('t.steps'))), 'cannot log in the future');
++select pg_temp.expect(pg_temp.fails(format($q$update habits set title = 'Hacked' where id = %L$q$, current_setting('t.steps'))) = false, 'update by non-owner silently affects nothing');
++select pg_temp.expect((select title from habits where id = current_setting('t.steps')::uuid) = 'Steps', 'non-owner cannot rename a habit');
++delete from habits where id = current_setting('t.steps')::uuid;
++select pg_temp.expect((select count(*) from habits where id = current_setting('t.steps')::uuid) = 1, 'non-owner cannot delete a habit');
++
++select pg_temp.as_user(:a);
++select pg_temp.expect((select value from habit_logs where member_id = :b and habit_id = current_setting('t.steps')::uuid) = 9000, 'owner sees partner''s log in a shared habit');
++select pg_temp.expect(pg_temp.fails(format($q$update habits set kind = 'check', target = 1 where id = %L$q$, current_setting('t.steps')), 'cannot be changed'), 'habit type cannot be changed');
++
++select pg_temp.as_user(:c);
++select pg_temp.expect((select count(*) from habit_logs where habit_id = current_setting('t.date')::uuid) = 0 and (select count(*) from habits) = 1, 'friend outside the couple group sees only the friends habit');
++select pg_temp.as_user(:d);
++select pg_temp.expect((select count(*) from habits) = 0 and (select count(*) from habit_logs) = 0, 'stranger sees no habits or logs');
++
++-- Streak maths: fixed dates, written as the superuser ---------------------------------------
++select pg_temp.as_user(:a);
++reset role;
++delete from habit_logs;
++-- Meditate: 8 straight done days 12-12..12-19, today (12-20) not logged yet -> alive streak of 8
++insert into habit_logs (habit_id, member_id, log_date, value)
++select current_setting('t.solo')::uuid, :a, d::date, 1 from generate_series('2026-12-12'::date, '2026-12-19'::date, '1 day') d;
++-- Steps for a: done 12-01..12-03, gap, done 12-10, 12-11 (7999 = not done), today 12-20 done
++insert into habit_logs (habit_id, member_id, log_date, value) values
++  (current_setting('t.steps')::uuid, :a, '2026-12-01', 8000), (current_setting('t.steps')::uuid, :a, '2026-12-02', 8500),
++  (current_setting('t.steps')::uuid, :a, '2026-12-03', 9000), (current_setting('t.steps')::uuid, :a, '2026-12-10', 8000),
++  (current_setting('t.steps')::uuid, :a, '2026-12-11', 7999), (current_setting('t.steps')::uuid, :a, '2026-12-20', 12000);
++-- Steps for b: done 12-18, 12-19 but nothing since -> alive on 12-20 (grace), dead on 12-21
++insert into habit_logs (habit_id, member_id, log_date, value) values
++  (current_setting('t.steps')::uuid, :b, '2026-12-18', 8000), (current_setting('t.steps')::uuid, :b, '2026-12-19', 8000);
++-- Steps for c: done 12-15 only -> broken
++insert into habit_logs (habit_id, member_id, log_date, value) values (current_setting('t.steps')::uuid, :c, '2026-12-15', 8000);
++
++select pg_temp.as_user(:a);
++create temp table s on commit preserve rows as select * from habit_stats_all('2026-12-20');
++grant select on s to authenticated;
++select pg_temp.expect((select current_streak from s where habit_id = current_setting('t.solo')::uuid and member_id = :a) = 8, 'streak stays alive until end of the next day (8)');
++select pg_temp.expect((select best_streak from s where habit_id = current_setting('t.solo')::uuid and member_id = :a) = 8, 'best streak (8)');
++select pg_temp.expect((select points from s where habit_id = current_setting('t.solo')::uuid and member_id = :a) = 90, 'points: 8 days x10 + 2 bonus days x5 = 90');
++select pg_temp.expect((select current_streak from s where habit_id = current_setting('t.steps')::uuid and member_id = :a) = 1, 'numeric habit: today alone is a streak of 1');
++select pg_temp.expect((select best_streak from s where habit_id = current_setting('t.steps')::uuid and member_id = :a) = 3, 'numeric habit: best streak is 3 and 7999 does not count');
++select pg_temp.expect((select total_done from s where habit_id = current_setting('t.steps')::uuid and member_id = :a) = 5, 'numeric habit: five done days');
++select pg_temp.expect((select today_value from s where habit_id = current_setting('t.steps')::uuid and member_id = :a) = 12000, 'today value reported');
++select pg_temp.expect((select total_value from s where habit_id = current_setting('t.steps')::uuid and member_id = :a) = 12000 + 8000 + 8500 + 9000 + 8000 + 7999, 'total measurable outcome sums every log');
++select pg_temp.expect((select current_streak from s where habit_id = current_setting('t.steps')::uuid and member_id = :b) = 2, 'partner streak alive via grace day (2)');
++select pg_temp.expect((select current_streak from s where habit_id = current_setting('t.steps')::uuid and member_id = :c) = 0, 'broken streak reads 0');
++select pg_temp.expect((select best_streak from s where habit_id = current_setting('t.steps')::uuid and member_id = :c) = 1, 'broken streak still counts as best');
++select pg_temp.expect((select count(*) from s where habit_id = current_setting('t.steps')::uuid) = 3, 'every group member has a row, even with no logs');
++select pg_temp.expect((select current_streak from habit_stats_all('2026-12-21') where habit_id = current_setting('t.steps')::uuid and member_id = :b) = 0, 'a day later with no log the streak is gone');
++select pg_temp.expect((select done_7 from s where habit_id = current_setting('t.solo')::uuid and member_id = :a) = 6, 'last-7-days window includes today, so 6 of the 8 logged days fall inside it');
++select pg_temp.as_user(:d);
++select pg_temp.expect((select count(*) from habit_stats_all('2026-12-20')) = 0, 'stranger gets no stats rows');
++
++-- Leaving, removing, deleting ----------------------------------------------------------------------
++select pg_temp.as_user(:b);
++select remove_habit_group_member(current_setting('t.gang')::uuid, :b);
++select pg_temp.expect((select count(*) from habits where group_id = current_setting('t.gang')::uuid) = 0, 'member who left no longer sees group habits');
++select pg_temp.as_user(:a);
++select pg_temp.expect((select count(*) from habit_stats_all('2026-12-20') where habit_id = current_setting('t.steps')::uuid and member_id = :b) = 0, 'member who left drops off the leaderboard');
++select pg_temp.expect(pg_temp.fails(format('select remove_habit_group_member(%L, %L)', current_setting('t.gang'), :a), 'owner cannot leave'), 'owner cannot leave their group');
++select pg_temp.as_user(:c);
++select pg_temp.expect(pg_temp.fails(format('select remove_habit_group_member(%L, %L)', current_setting('t.gang'), :a), 'owner'), 'member cannot remove the owner');
++select pg_temp.expect(pg_temp.fails(format('select remove_habit_group_member(%L, %L)', current_setting('t.gang'), :c), 'only remove yourself') = false, 'member can remove themselves');
++select pg_temp.as_user(:a);
++select remove_habit_friend(:c);
++select pg_temp.expect(not is_habit_friend(:c), 'friend removed');
++select pg_temp.expect((select count(*) from habit_group_members where member_id = :c) = 0, 'removing a friend removes them from your groups');
++delete from habit_groups where id = current_setting('t.gang')::uuid;
++select pg_temp.expect((select count(*) from habits where title = 'Steps') = 0, 'deleting a group deletes its habits');
++
++reset role;
++\echo ALL HABITS TESTS PASSED
+diff --git a/supabase/tests/run-habits-tests.sh b/supabase/tests/run-habits-tests.sh
+new file mode 100755
+index 0000000..df860e7
+--- /dev/null
++++ b/supabase/tests/run-habits-tests.sh
+@@ -0,0 +1,13 @@
++#!/usr/bin/env bash
++# Runs habits-schema.sql and its tests against a plain local Postgres (no Supabase needed).
++# Usage: PGHOST=... PGPORT=... PGUSER=postgres supabase/tests/run-habits-tests.sh
++set -euo pipefail
++cd "$(dirname "$0")/../.."
++DB="habits_test_$$"
++createdb "$DB"
++trap 'dropdb --if-exists "$DB"' EXIT
++export PGDATABASE="$DB" PGOPTIONS="-c client_min_messages=notice"
++PGOPTIONS="-c client_min_messages=warning" psql -q -v ON_ERROR_STOP=1 -f supabase/tests/stubs.sql
++PGOPTIONS="-c client_min_messages=warning" psql -q -v ON_ERROR_STOP=1 -f habits-schema.sql
++PGOPTIONS="-c client_min_messages=warning" psql -q -v ON_ERROR_STOP=1 -f habits-schema.sql   # re-running must be safe
++psql -q -t -A -o /dev/null -v ON_ERROR_STOP=1 -f supabase/tests/habits_test.sql
+diff --git a/supabase/tests/stubs.sql b/supabase/tests/stubs.sql
+new file mode 100644
+index 0000000..7e11a69
+--- /dev/null
++++ b/supabase/tests/stubs.sql
+@@ -0,0 +1,20 @@
++-- Minimal stand-ins for Supabase so habits-schema.sql can be tested on plain Postgres.
++-- Not for production. Used only by supabase/tests/run-habits-tests.sh.
++do $$ begin
++  if not exists (select 1 from pg_roles where rolname = 'anon') then create role anon nologin; end if;
++  if not exists (select 1 from pg_roles where rolname = 'authenticated') then create role authenticated nologin; end if;
++end $$;
++create schema if not exists auth;
++create table if not exists auth.users (id uuid primary key);
++create or replace function auth.uid() returns uuid language sql stable as
++  $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
++create table if not exists public.members (
++  id uuid primary key references auth.users(id) on delete cascade,
++  name text not null
++);
++alter table public.members enable row level security;
++drop policy if exists "stub members self" on public.members;
++create policy "stub members self" on public.members for select to authenticated using (id = auth.uid());
++grant usage on schema public, auth to authenticated;
++grant execute on function auth.uid() to authenticated;
++grant select on public.members to authenticated;
