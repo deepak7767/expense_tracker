@@ -58,9 +58,9 @@ function dashboardFetchStart(period, startDate, endDate, today) {
   return [startDate, previousStart, localISODate(trendStart), monthStart(today)].sort()[0]
 }
 
-export default function Home({ user, inviteNotice, habitNotice = '', onSignOut }) {
+export default function Home({ user, inviteNotice, onSignOut }) {
   const [open, setOpen] = useState(false)
-  const [activeView, setActiveView] = useState(habitNotice ? 'habits' : 'expenses')
+  const [activeView, setActiveView] = useState('expenses')
   const [habitAddToken, setHabitAddToken] = useState(0)
   const [addChoiceOpen, setAddChoiceOpen] = useState(false)
   const [taskAddOpen, setTaskAddOpen] = useState(false)
@@ -540,14 +540,14 @@ export default function Home({ user, inviteNotice, habitNotice = '', onSignOut }
           <h1>Hi, {firstName}</h1>
         </div>
         <div className="top-actions">
-          {activeView !== 'habits' && <button className="invite-btn" aria-label="People and invites" onClick={showInvite}>
+          <button className="invite-btn" aria-label="People and invites" onClick={showInvite}>
             <span aria-hidden="true">+</span>
             <svg className="invite-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
               <circle cx="10" cy="7" r="4" />
               <path d="M20 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" />
             </svg>
-          </button>}
+          </button>
           {activeView !== 'habits' && <span className="streak-indicator" aria-label={`${streakDays} day expense logging streak`}>
             <svg className={`streak-icon${streakDays > 0 ? ' lit' : ''}`} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
               <path d="M12.5 2s5.5 4.6 5.5 10.2A6 6 0 0 1 12 18a6 6 0 0 1-6-5.8c0-2.2 1.1-3.8 1.1-3.8s1.3 1.7 2.6 1.9C9.4 6.8 12.5 2 12.5 2Z" />
@@ -770,7 +770,7 @@ export default function Home({ user, inviteNotice, habitNotice = '', onSignOut }
         </section>
         {activeView === 'habits' && (
           <Suspense fallback={<p className="muted" role="status">Loading habits…</p>}>
-            <Habits user={user} addToken={habitAddToken} notice={habitNotice} />
+            <Habits user={user} members={lookups.members} addToken={habitAddToken} onAddPeople={showInvite} />
           </Suspense>
         )}
         {activeView === 'reminders' && <TasksPanel user={user} members={lookups.members} reloadToken={tasksReload} onAdd={() => setTaskAddOpen(true)} />}

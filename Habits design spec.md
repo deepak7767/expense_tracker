@@ -7,8 +7,8 @@ a partner, or with friends, and compete on streaks, points and measurable result
 
 | | |
 |---|---|
-| **Friends** | Invite people with a link (same flow as expense invites). Friends are a separate list from expense/task connections: a habit friend never sees your expenses or tasks, and never appears in "Paid by". |
-| **Groups** | A **Couple** group (exactly 2 people) or a **Friends** group (up to 20). Only the owner adds people, and only from their friends list. |
+| **People** | Uses the app's general People connections. The same person can appear in Expenses, Tasks and Habits. |
+| **Groups** | A **Couple** group (exactly 2 people) or a **Friends** group (up to 20). Only the owner adds people, and only from the general People list. |
 | **Habits** | **Personal** (just you) or **in a group**. Everyone in the group tracks every habit in it, so it is head to head. |
 | **Tracking** | **Yes / no**: one check-in a day. **Measure a number**: a daily target with a unit (8000 steps, 2 litres, 30 pages). A day is *done* when the logged value reaches the target. |
 | **Competing** | Per-habit and group-wide leaderboards sorted by Streak, Points or This week. Couple groups also get a head-to-head points bar. |
@@ -30,17 +30,13 @@ a partner, or with friends, and compete on streaks, points and measurable result
 ## Data model (`supabase-schema.sql`)
 
 ```
-habit_friendships(member_one, member_two)           separate from member_connections
-habit_invites(token, inviter_id, expires_at, revoked_at, max_uses, accepted_count)
-habit_invite_acceptances(invite_token, member_id)
 habit_groups(id, name, kind couple|friends, created_by)
 habit_group_members(group_id, member_id)
 habits(id, owner_id, group_id null=personal, title, emoji, kind check|number, target, unit)
 habit_logs(habit_id, member_id, log_date, value)    one row per person per habit per day
 ```
 
-Functions: `accept_habit_invite`, `revoke_habit_invite`, `remove_habit_friend`,
-`add_habit_group_member`, `remove_habit_group_member`, `habit_network_names`, and
+Functions: `add_habit_group_member`, `remove_habit_group_member`, `habit_network_names`, and
 `habit_stats_all(p_today)`, which returns every streak, point total and weekly count in one
 query (gaps-and-islands in SQL, so history is never downloaded to the phone).
 

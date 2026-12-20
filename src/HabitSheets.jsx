@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import {
-  addHabitGroupMember, clearHabitLog, createHabit, createHabitGroup, createHabitInvite, deleteHabit, deleteHabitGroup,
-  getHabitInvites, getHabitLogs, removeHabitGroupMember, renameHabitGroup, revokeHabitInvite, saveHabitLog, updateHabit,
+  addHabitGroupMember, clearHabitLog, createHabit, createHabitGroup, deleteHabit, deleteHabitGroup,
+  getHabitLogs, removeHabitGroupMember, renameHabitGroup, saveHabitLog, updateHabit,
 } from './habitsDb.js'
 import {
   GROUP_KINDS, HABIT_EMOJIS, SORTS, badgesFor, dayLabel, formatValue, initials, isDone, lastDays, rankRows, todayISO,
@@ -259,87 +259,6 @@ export function HabitDetailSheet({ habit, group, rows, names, userId, onClose, o
   )
 }
 
-// Friends: invite links ------------------------------------------------------------------------------------
-export function InviteSheet({ userId, onClose }) {
-  const [invites, setInvites] = useState([])
-  const [maxUses, setMaxUses] = useState('1')
-  const [loading, setLoading] = useState(true)
-  const [message, setMessage] = useState('')
-  const linkFor = (token) => {
-    const url = new URL('./index.html', window.location.href)
-    url.searchParams.set('habit_invite', token)
-    return url.href
-  }
-
-  async function load() {
-    setLoading(true)
-    try { setInvites(await getHabitInvites(userId)) } catch (e) { setMessage(e.message || 'Could not load invites') } finally { setLoading(false) }
-  }
-  useEffect(() => { load() }, [])
-
-  async function create() {
-    setMessage('')
-    try {
-      await createHabitInvite(userId, maxUses === 'unlimited' ? null : Number(maxUses))
-      await load()
-    } catch (e) {
-      setMessage(e.message || 'Could not create invite')
-    }
-  }
-
-  async function share(token) {
-    const link = linkFor(token)
-    try {
-      if (navigator.share) {
-        await navigator.share({ title: 'Join me on Habits', text: 'Be my habit buddy — create an account and join with this link.', url: link })
-        return
-      }
-      await navigator.clipboard.writeText(link)
-      setMessage('Link copied')
-    } catch (e) {
-      if (e?.name !== 'AbortError') setMessage('Could not share. Copy the link manually.')
-    }
-  }
-
-  async function revoke(token) {
-    try { await revokeHabitInvite(token); await load() } catch (e) { setMessage(e.message || 'Could not revoke invite') }
-  }
-
-  return (
-    <Sheet title="Invite a friend" labelId="habit-invite-title" onClose={onClose}>
-      <p className="muted hb-sub">Friends you add here only see your habits and the groups you share. Your expenses and tasks stay private.</p>
-      {message && <p className="invite-message" role="status">{message}</p>}
-      <div className="hb-row">
-        <label className="field">
-          <span>People who can use the link</span>
-          <select value={maxUses} onChange={(event) => setMaxUses(event.target.value)}>
-            <option value="1">1 person</option>
-            <option value="3">3 people</option>
-            <option value="5">5 people</option>
-            <option value="10">10 people</option>
-            <option value="unlimited">Anyone, for 7 days</option>
-          </select>
-        </label>
-        <button type="button" className="mini hb-primary" onClick={create}>New link</button>
-      </div>
-      {loading ? <p className="muted">Loading…</p> : invites.length === 0 ? <p className="muted">No active links yet.</p> : (
-        <ul className="hb-list">
-          {invites.map((invite) => (
-            <li className="hb-item" key={invite.token}>
-              <div className="hb-item-main">
-                <strong>{invite.max_uses === null ? 'Open link' : `${invite.accepted_count}/${invite.max_uses} used`}</strong>
-                <small>Expires {new Date(invite.expires_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}</small>
-              </div>
-              <button type="button" className="mini" onClick={() => share(invite.token)}>Share</button>
-              <button type="button" className="mini ghost" onClick={() => revoke(invite.token)}>Revoke</button>
-            </li>
-          ))}
-        </ul>
-      )}
-    </Sheet>
-  )
-}
-
 // Groups: create, then manage ---------------------------------------------------------------------------------
 export function GroupSheet({ group, friends, names, userId, onClose, onChanged }) {
   const creating = !group
@@ -419,7 +338,7 @@ export function GroupSheet({ group, friends, names, userId, onClose, onChanged }
             <section aria-label="Add people">
               <h3 className="hb-h3">Add a friend</h3>
               {full ? <p className="muted hb-note">A couple group holds two people.</p>
-                : addable.length === 0 ? <p className="muted hb-note">Everyone in your friends list is already here. Invite more people from the Friends tab.</p>
+                : addable.length === 0 ? <p className="muted hb-note">Everyone in your People list is already here. Add another person from the general People dialog.</p>
                 : (
                   <div className="chips">
                     {addable.map((friend) => (

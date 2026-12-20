@@ -5,51 +5,6 @@ import { supabase } from './db.js'
 
 const fail = (error) => { if (error) throw error }
 
-// Friends ------------------------------------------------------------------------------
-export async function getHabitNetwork() {
-  const { data, error } = await supabase.rpc('habit_network_names')
-  fail(error)
-  return data || []
-}
-
-export async function getHabitFriendIds(userId) {
-  const { data, error } = await supabase.from('habit_friendships').select('member_one,member_two')
-  fail(error)
-  return (data || []).map((row) => (row.member_one === userId ? row.member_two : row.member_one))
-}
-
-export async function createHabitInvite(inviterId, maxUses = 1) {
-  const { data, error } = await supabase.from('habit_invites')
-    .insert({ inviter_id: inviterId, max_uses: maxUses })
-    .select('token')
-    .single()
-  fail(error)
-  return data.token
-}
-
-export async function getHabitInvites(inviterId) {
-  const { data, error } = await supabase.from('habit_invites')
-    .select('token,created_at,expires_at,max_uses,accepted_count')
-    .eq('inviter_id', inviterId)
-    .is('revoked_at', null)
-    .gt('expires_at', new Date().toISOString())
-    .order('created_at', { ascending: false })
-  fail(error)
-  return (data || []).filter((invite) => invite.max_uses === null || invite.accepted_count < invite.max_uses)
-}
-
-export async function revokeHabitInvite(token) {
-  fail((await supabase.rpc('revoke_habit_invite', { invite_token: token })).error)
-}
-
-export async function acceptHabitInvite(token) {
-  fail((await supabase.rpc('accept_habit_invite', { invite_token: token })).error)
-}
-
-export async function removeHabitFriend(memberId) {
-  fail((await supabase.rpc('remove_habit_friend', { target_member: memberId })).error)
-}
-
 // Groups -------------------------------------------------------------------------------------
 export async function getHabitGroups() {
   const { data, error } = await supabase.from('habit_groups')

@@ -201,12 +201,10 @@ if (!configured) $("setup").classList.add("show");
 const sb = configured ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
 let mode = "in"; // "in" | "up"
 const inviteToken = new URLSearchParams(location.search).get("invite");
-const habitInviteToken = new URLSearchParams(location.search).get("habit_invite");
-const invited = Boolean(inviteToken || habitInviteToken);
+const invited = Boolean(inviteToken);
 function dashboardUrl() {
   const url = new URL(AFTER_LOGIN_PAGE, location.href);
   if (inviteToken) url.searchParams.set("invite", inviteToken);
-  if (habitInviteToken) url.searchParams.set("habit_invite", habitInviteToken);
   return url.href;
 }
 

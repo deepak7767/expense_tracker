@@ -550,6 +550,13 @@ begin
   if not found then
     raise exception 'Member connection not found';
   end if;
+  if to_regclass('public.habit_group_members') is not null then
+    delete from public.habit_group_members gm
+    using public.habit_groups g
+    where gm.group_id = g.id
+      and ((g.created_by = auth.uid() and gm.member_id = target_member)
+        or (g.created_by = target_member and gm.member_id = auth.uid()));
+  end if;
 end $$;
 revoke all on function public.remove_member_connection(uuid) from public, anon;
 grant execute on function public.remove_member_connection(uuid) to authenticated;
@@ -880,9 +887,8 @@ insert into banks (name) values ('HDFC Debit'),('SBI Debit'),('AXIS Debit'),('Ca
 -- Habits module ---------------------------------------------------------------
 -- Run once in the Supabase SQL editor AFTER supabase-schema.sql. Safe to re-run.
 --
--- Habits has its own friend network (habit_friendships), separate from the
--- expense/task connections, so adding a habit friend never exposes expenses.
--- Friends are added with invite links, the same flow as the rest of the app.
+-- Habits uses the app's general member_connections. People are invited and removed
+-- through the general People dialog; no separate habit invite or friend network exists.
 --
 -- Concepts
 --   habit         one thing to track. Personal (group_id null) or belonging to a group.
@@ -897,30 +903,13 @@ insert into banks (name) values ('HDFC Debit'),('SBI Debit'),('AXIS Debit'),('Ca
 --                 day of an unbroken run. Badges are derived from streaks and totals.
 
 -- 1) Tables -------------------------------------------------------------------
-create table if not exists public.habit_friendships (
-  member_one uuid not null references public.members(id) on delete cascade,
-  member_two uuid not null references public.members(id) on delete cascade,
-  created_at timestamptz not null default now(),
-  primary key (member_one, member_two),
-  check (member_one < member_two)
-);
-
-create table if not exists public.habit_invites (
-  token uuid primary key default gen_random_uuid(),
-  inviter_id uuid not null references public.members(id) on delete cascade,
-  created_at timestamptz not null default now(),
-  expires_at timestamptz not null default (now() + interval '7 days'),
-  revoked_at timestamptz,
-  max_uses integer default 1 check (max_uses is null or max_uses in (1, 3, 5, 10)),
-  accepted_count integer not null default 0 check (accepted_count >= 0)
-);
-
-create table if not exists public.habit_invite_acceptances (
-  invite_token uuid not null references public.habit_invites(token) on delete cascade,
-  member_id uuid not null references public.members(id) on delete cascade,
-  accepted_at timestamptz not null default now(),
-  primary key (invite_token, member_id)
-);
+drop table if exists public.habit_invite_acceptances;
+drop table if exists public.habit_invites;
+drop table if exists public.habit_friendships;
+drop function if exists public.accept_habit_invite(uuid);
+drop function if exists public.revoke_habit_invite(uuid);
+drop function if exists public.remove_habit_friend(uuid);
+drop function if exists public.prepare_habit_invite();
 
 create table if not exists public.habit_groups (
   id uuid primary key default gen_random_uuid(),
@@ -963,9 +952,6 @@ create table if not exists public.habit_logs (
 );
 create index if not exists habit_logs_member_date_idx on public.habit_logs (member_id, log_date desc);
 
-alter table public.habit_friendships enable row level security;
-alter table public.habit_invites enable row level security;
-alter table public.habit_invite_acceptances enable row level security;
 alter table public.habit_groups enable row level security;
 alter table public.habit_group_members enable row level security;
 alter table public.habits enable row level security;
@@ -974,10 +960,7 @@ alter table public.habit_logs enable row level security;
 -- 2) Access helpers (security definer so policies never recurse) ----------------
 create or replace function public.is_habit_friend(target uuid) returns boolean
 language sql stable security definer set search_path = public, pg_temp as $$
-  select exists (
-    select 1 from public.habit_friendships
-    where member_one = least(auth.uid(), target) and member_two = greatest(auth.uid(), target)
-  )
+  select public.can_access_member(target)
 $$;
 
 create or replace function public.is_habit_group_member(p_group uuid) returns boolean
@@ -1035,19 +1018,6 @@ grant execute on function public.is_habit_participant(uuid, uuid) to authenticat
 grant execute on function public.can_see_habit_member(uuid) to authenticated;
 
 -- 3) Row Level Security -----------------------------------------------------------
-grant select on public.habit_friendships to authenticated;
-drop policy if exists "habit friendships read own" on public.habit_friendships;
-create policy "habit friendships read own" on public.habit_friendships for select to authenticated
-  using (member_one = auth.uid() or member_two = auth.uid());
-
-grant select, insert on public.habit_invites to authenticated;
-drop policy if exists "habit invites read own" on public.habit_invites;
-create policy "habit invites read own" on public.habit_invites for select to authenticated
-  using (inviter_id = auth.uid());
-drop policy if exists "habit invites insert own" on public.habit_invites;
-create policy "habit invites insert own" on public.habit_invites for insert to authenticated
-  with check (inviter_id = auth.uid());
-
 -- Group visibility and creation. Members are added only through add_habit_group_member().
 grant select, insert, update, delete on public.habit_groups to authenticated;
 drop policy if exists "habit groups read" on public.habit_groups;
@@ -1171,32 +1141,6 @@ drop trigger if exists limit_habit_group_size on public.habit_group_members;
 create trigger limit_habit_group_size before insert on public.habit_group_members
   for each row execute function public.limit_habit_group_size();
 
--- Rate limit invites and force server-controlled fields, like member invites.
-create or replace function public.prepare_habit_invite() returns trigger
-language plpgsql security definer set search_path = public, pg_temp as $$
-declare
-  v_recent integer;
-begin
-  if auth.uid() is null or new.inviter_id is distinct from auth.uid() then
-    raise exception 'You can only create your own invite';
-  end if;
-  perform pg_advisory_xact_lock(hashtextextended('habit-invite:' || new.inviter_id::text, 0));
-  select count(*) into v_recent from public.habit_invites
-  where inviter_id = new.inviter_id and created_at > now() - interval '24 hours';
-  if v_recent >= 5 then
-    raise exception 'Invite limit reached. Try again tomorrow.';
-  end if;
-  new.created_at := now();
-  new.expires_at := new.created_at + interval '7 days';
-  new.accepted_count := 0;
-  new.revoked_at := null;
-  return new;
-end $$;
-revoke all on function public.prepare_habit_invite() from public, anon, authenticated;
-drop trigger if exists prepare_habit_invite on public.habit_invites;
-create trigger prepare_habit_invite before insert on public.habit_invites
-  for each row execute function public.prepare_habit_invite();
-
 -- A habit cannot move between owners or groups, and a number habit's kind is fixed.
 create or replace function public.prevent_habit_identity_change() returns trigger
 language plpgsql set search_path = public, pg_temp as $$
@@ -1223,90 +1167,6 @@ create trigger touch_habit_log before insert or update on public.habit_logs
   for each row execute function public.touch_habit_log();
 
 -- 5) RPCs ---------------------------------------------------------------------------
-create or replace function public.accept_habit_invite(invite_token uuid) returns uuid
-language plpgsql security definer set search_path = public, pg_temp as $$
-declare
-  v_user uuid := auth.uid();
-  v_invite public.habit_invites%rowtype;
-begin
-  if v_user is null then
-    raise exception 'Sign in before accepting an invite';
-  end if;
-  select * into v_invite from public.habit_invites where token = invite_token for update;
-  if not found then
-    raise exception 'Invite link is invalid';
-  end if;
-  if v_invite.inviter_id = v_user then
-    raise exception 'You cannot accept your own invite';
-  end if;
-  if exists (
-    select 1 from public.habit_invite_acceptances a
-    where a.invite_token = v_invite.token and a.member_id = v_user
-  ) then
-    return v_invite.inviter_id;
-  end if;
-  if v_invite.revoked_at is not null then
-    raise exception 'This invite has been revoked';
-  end if;
-  if v_invite.expires_at <= now() then
-    raise exception 'This invite has expired';
-  end if;
-  if v_invite.max_uses is not null and v_invite.accepted_count >= v_invite.max_uses then
-    raise exception 'This invite has reached its limit';
-  end if;
-
-  insert into public.habit_friendships (member_one, member_two)
-  values (least(v_invite.inviter_id, v_user), greatest(v_invite.inviter_id, v_user))
-  on conflict do nothing;
-  insert into public.habit_invite_acceptances (invite_token, member_id) values (invite_token, v_user);
-  update public.habit_invites set accepted_count = accepted_count + 1 where token = invite_token;
-  return v_invite.inviter_id;
-end $$;
-revoke all on function public.accept_habit_invite(uuid) from public, anon;
-grant execute on function public.accept_habit_invite(uuid) to authenticated;
-
-create or replace function public.revoke_habit_invite(invite_token uuid) returns void
-language plpgsql security definer set search_path = public, pg_temp as $$
-begin
-  if auth.uid() is null then
-    raise exception 'Sign in before revoking an invite';
-  end if;
-  update public.habit_invites
-  set revoked_at = coalesce(revoked_at, now())
-  where token = invite_token and inviter_id = auth.uid();
-  if not found then
-    raise exception 'Invite not found';
-  end if;
-end $$;
-revoke all on function public.revoke_habit_invite(uuid) from public, anon;
-grant execute on function public.revoke_habit_invite(uuid) to authenticated;
-
--- Removing a friend ends the friendship and also takes each of you out of the other's
--- groups: they leave groups you own, and you leave groups they own.
-create or replace function public.remove_habit_friend(target_member uuid) returns void
-language plpgsql security definer set search_path = public, pg_temp as $$
-begin
-  if auth.uid() is null then
-    raise exception 'Sign in before removing a friend';
-  end if;
-  if target_member is null or target_member = auth.uid() then
-    raise exception 'Select another person';
-  end if;
-  delete from public.habit_friendships
-  where member_one = least(auth.uid(), target_member)
-    and member_two = greatest(auth.uid(), target_member);
-  if not found then
-    raise exception 'Friend not found';
-  end if;
-  delete from public.habit_group_members gm
-  using public.habit_groups g
-  where gm.group_id = g.id
-    and ((g.created_by = auth.uid() and gm.member_id = target_member)
-      or (g.created_by = target_member and gm.member_id = auth.uid()));
-end $$;
-revoke all on function public.remove_habit_friend(uuid) from public, anon;
-grant execute on function public.remove_habit_friend(uuid) to authenticated;
-
 create or replace function public.add_habit_group_member(p_group uuid, p_member uuid) returns void
 language plpgsql security definer set search_path = public, pg_temp as $$
 begin
@@ -1320,10 +1180,11 @@ begin
     raise exception 'Select another person';
   end if;
   if not exists (
-    select 1 from public.habit_friendships
-    where member_one = least(auth.uid(), p_member) and member_two = greatest(auth.uid(), p_member)
+    select 1 from public.member_connections
+    where (member_one = auth.uid() and member_two = p_member)
+       or (member_two = auth.uid() and member_one = p_member)
   ) then
-    raise exception 'You can only add habit friends';
+    raise exception 'You can only add people from your People list';
   end if;
   insert into public.habit_group_members (group_id, member_id) values (p_group, p_member)
   on conflict do nothing;

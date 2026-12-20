@@ -72,9 +72,10 @@
    expenses, tasks, goals, invites and connections. Never expose the service role key in the app.
 
 16. **Habits module.** It is included in `supabase-schema.sql`, so run that single file once in the
-   SQL Editor. It is safe to re-run. Habit friends are separate from expense connections, and are
-   added with invite links of the form `index.html?habit_invite=...`. Design, rules and screens
-   are in `docs/HABITS.md`. To check the database rules locally, run
+   SQL Editor. It is safe to re-run. Habits use the general People connections, so one invite
+   manages access across Expenses, Tasks and Habits. Design, rules and screens
+   are in `docs/HABITS.md`. People are managed through the app's general People dialog; Habits
+   uses those connections for group members. To check the database rules locally, run
    `supabase/tests/run-habits-tests.sh` against a local Postgres (tested on 16).
 
 ## Install as an app

@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
-  clearHabitLog, getHabitFriendIds, getHabitGroups, getHabitLogs, getHabitNetwork, getHabits, getHabitStats, removeHabitFriend, saveHabitLog,
+  clearHabitLog, getHabitGroups, getHabitLogs, getHabits, getHabitStats, saveHabitLog,
 } from './habitsDb.js'
-import { GroupSheet, HabitDetailSheet, HabitFormSheet, InviteSheet, LeaderRow } from './HabitSheets.jsx'
+import { GroupSheet, HabitDetailSheet, HabitFormSheet, LeaderRow } from './HabitSheets.jsx'
 import {
   GROUP_KINDS, SORTS, addDays, combineStats, formatValue, initials, isDone, lastDays, progressText, rankRows, todayISO, weekdayLetter,
 } from './habitUtils.js'
@@ -20,12 +20,12 @@ function useToday() {
   return today
 }
 
-const TABS = [['today', 'Today'], ['board', 'Leaderboard'], ['friends', 'Friends']]
+const TABS = [['today', 'Today'], ['board', 'Leaderboard'], ['groups', 'Groups']]
 
-export default function Habits({ user, addToken, notice }) {
+export default function Habits({ user, members = [], addToken, notice, onAddPeople }) {
   const today = useToday()
   const [tab, setTab] = useState('today')
-  const [data, setData] = useState({ habits: [], groups: [], friendIds: [], network: [], myLogs: [], stats: [] })
+  const [data, setData] = useState({ habits: [], groups: [], myLogs: [], stats: [] })
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [toast, setToast] = useState('')
@@ -42,12 +42,12 @@ export default function Habits({ user, addToken, notice }) {
   const load = useCallback(async () => {
     const run = ++loadCount.current
     try {
-      const [habits, groups, friendIds, network, myLogs, stats] = await Promise.all([
-        getHabits(), getHabitGroups(), getHabitFriendIds(user.id), getHabitNetwork(),
+      const [habits, groups, myLogs, stats] = await Promise.all([
+        getHabits(), getHabitGroups(),
         getHabitLogs({ since: addDays(today, -6), memberId: user.id }), getHabitStats(today),
       ])
       if (run !== loadCount.current) return
-      setData({ habits, groups, friendIds, network, myLogs, stats })
+      setData({ habits, groups, myLogs, stats })
       setError('')
     } catch (e) {
       if (run === loadCount.current) setError(e.message || 'Could not load habits')
@@ -59,8 +59,8 @@ export default function Habits({ user, addToken, notice }) {
   useEffect(() => { load() }, [load])
   useEffect(() => { if (addToken > 0) setSheet({ type: 'new' }) }, [addToken])
 
-  const names = useMemo(() => new Map(data.network.map((person) => [person.id, person.name])), [data.network])
-  const friends = useMemo(() => data.friendIds.map((id) => ({ id, name: names.get(id) || 'Friend' })).sort((a, b) => a.name.localeCompare(b.name)), [data.friendIds, names])
+  const names = useMemo(() => new Map(members.map((person) => [person.id, person.name])), [members])
+  const friends = useMemo(() => members.filter((person) => person.id !== user.id).map((person) => ({ id: person.id, name: person.name })).sort((a, b) => a.name.localeCompare(b.name)), [members, user.id])
   const groupById = useMemo(() => new Map(data.groups.map((group) => [group.id, group])), [data.groups])
   const statsByHabit = useMemo(() => {
     const map = new Map()
@@ -186,7 +186,7 @@ export default function Habits({ user, addToken, notice }) {
                   <span className="hb-empty-icon" aria-hidden="true">🏆</span>
                   <strong>Compete with someone</strong>
                   <p className="muted">Make a couple or friends group, add the same habit for everyone, and the leaderboard appears here.</p>
-                  <button type="button" className="mini hb-primary" onClick={() => setTab('friends')}>Set up a group</button>
+                  <button type="button" className="mini hb-primary" onClick={() => setTab('groups')}>Set up a group</button>
                 </div>
               ) : (
                 <>
@@ -252,25 +252,21 @@ export default function Habits({ user, addToken, notice }) {
             </div>
           )}
 
-          {tab === 'friends' && (
+          {tab === 'groups' && (
             <div className="hb-friends">
               <section>
                 <div className="hb-board-head">
-                  <h3 className="hb-h3">Friends</h3>
-                  <button type="button" className="mini" onClick={() => setSheet({ type: 'invite' })}>+ Invite</button>
+                  <h3 className="hb-h3">People</h3>
+                  <button type="button" className="mini" onClick={onAddPeople}>+ Add person</button>
                 </div>
                 {friends.length === 0 ? (
-                  <p className="muted hb-note">No habit friends yet. Send an invite link to your partner or a friend. They create an account (or sign in) and you are connected.</p>
+                  <p className="muted hb-note">Add people from the general People dialog. They will be available for expenses, tasks and habit groups.</p>
                 ) : (
                   <ul className="hb-list card">
                     {friends.map((friend) => (
                       <li className="hb-item" key={friend.id}>
                         <span className="avatar hb-avatar" aria-hidden="true">{initials(friend.name)}</span>
                         <div className="hb-item-main"><strong>{friend.name}</strong></div>
-                        <button type="button" className="mini ghost" onClick={async () => {
-                          if (!window.confirm(`Remove ${friend.name}? You will both leave each other's groups.`)) return
-                          try { await removeHabitFriend(friend.id); await load(); flash('Friend removed') } catch (e) { setError(e.message || 'Could not remove friend') }
-                        }}>Remove</button>
                       </li>
                     ))}
                   </ul>
@@ -320,7 +316,6 @@ export default function Habits({ user, addToken, notice }) {
           onDeleted={() => { setSheet(null); flash('Habit deleted'); load() }}
         />
       )}
-      {sheet?.type === 'invite' && <InviteSheet userId={user.id} onClose={() => setSheet(null)} />}
       {sheet?.type === 'group' && (
         <GroupSheet
           group={groupById.get(sheet.groupId)} friends={friends} names={names} userId={user.id}

@@ -36,30 +36,12 @@ end $$;
 \set c '''00000000-0000-0000-0000-00000000000c'''
 \set d '''00000000-0000-0000-0000-00000000000d'''
 
--- Friends via invites ---------------------------------------------------------------
+-- General People connections ---------------------------------------------------
+reset role;
+insert into member_connections (member_one, member_two) values
+  (:a, :b), (:a, :c) on conflict do nothing;
 select pg_temp.as_user(:a);
-insert into habit_invites (inviter_id, max_uses) values (:a, 1);
-select set_config('t.inv1', (select token::text from habit_invites where inviter_id = :a), false);
-
-select pg_temp.as_user(:b);
-select accept_habit_invite(current_setting('t.inv1')::uuid);
-select pg_temp.expect(is_habit_friend(:a), 'invite accepted -> friends');
-select pg_temp.expect(pg_temp.fails(format('select accept_habit_invite(%L)', current_setting('t.inv1')::uuid), 'own invite') = false, 'accepting twice is a harmless no-op');
-select pg_temp.as_user(:c);
-select pg_temp.expect(pg_temp.fails(format('select accept_habit_invite(%L)', current_setting('t.inv1')::uuid), 'limit'), 'single-use invite cannot be used by a second person');
-select pg_temp.as_user(:a);
-select pg_temp.expect(pg_temp.fails(format('select accept_habit_invite(%L)', current_setting('t.inv1')::uuid), 'own invite'), 'cannot accept your own invite');
-select pg_temp.expect(pg_temp.fails(format($q$insert into habit_invites (inviter_id) values (%L)$q$, :b), 'only create your own'), 'cannot create invites as someone else');
-insert into habit_invites (inviter_id, max_uses) values (:a, 3);
-select set_config('t.inv2', (select token::text from habit_invites where inviter_id = :a and max_uses = 3), false);
-select pg_temp.as_user(:c);
-select accept_habit_invite(current_setting('t.inv2')::uuid);
-select pg_temp.as_user(:a);
-select revoke_habit_invite(current_setting('t.inv2')::uuid);
-select pg_temp.as_user(:d);
-select pg_temp.expect(pg_temp.fails(format('select accept_habit_invite(%L)', current_setting('t.inv2')::uuid), 'revoked'), 'revoked invite is refused');
-select pg_temp.expect(pg_temp.fails('select accept_habit_invite(gen_random_uuid())', 'invalid'), 'unknown invite is refused');
-select pg_temp.expect((select count(*) from habit_invites) = 0, 'stranger cannot read other people''s invites');
+select pg_temp.expect(is_habit_friend(:b), 'general connection enables Habits');
 
 -- Groups ----------------------------------------------------------------------------
 select pg_temp.as_user(:a);
@@ -74,7 +56,7 @@ select pg_temp.expect(pg_temp.fails(format($q$insert into habit_group_members (g
 select add_habit_group_member(current_setting('t.gang')::uuid, :b);
 select add_habit_group_member(current_setting('t.gang')::uuid, :c);
 select pg_temp.expect((select count(*) from habit_network_names()) = 3, 'group mates and friends can see each other''s names');
-select pg_temp.expect((select count(*) from members) = 1, 'habit friends do NOT leak into the expense members list');
+select pg_temp.expect((select count(*) from members) = 4, 'general people remain visible through the shared module');
 select pg_temp.as_user(:b);
 select pg_temp.expect(pg_temp.fails(format('select add_habit_group_member(%L, %L)', current_setting('t.gang'), :d), 'owner'), 'non-owner cannot add people');
 select pg_temp.as_user(:d);
@@ -160,8 +142,11 @@ select pg_temp.as_user(:c);
 select pg_temp.expect(pg_temp.fails(format('select remove_habit_group_member(%L, %L)', current_setting('t.gang'), :a), 'owner'), 'member cannot remove the owner');
 select pg_temp.expect(pg_temp.fails(format('select remove_habit_group_member(%L, %L)', current_setting('t.gang'), :c), 'only remove yourself') = false, 'member can remove themselves');
 select pg_temp.as_user(:a);
-select remove_habit_friend(:c);
-select pg_temp.expect(not is_habit_friend(:c), 'friend removed');
+reset role;
+delete from member_connections where member_one = least(:a, :c) and member_two = greatest(:a, :c);
+delete from habit_group_members where member_id = :c;
+select pg_temp.as_user(:a);
+select pg_temp.expect(not is_habit_friend(:c), 'general person removed');
 select pg_temp.expect((select count(*) from habit_group_members where member_id = :c) = 0, 'removing a friend removes them from your groups');
 delete from habit_groups where id = current_setting('t.gang')::uuid;
 select pg_temp.expect((select count(*) from habits where title = 'Steps') = 0, 'deleting a group deletes its habits');
