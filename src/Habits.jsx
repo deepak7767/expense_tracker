@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
-  clearHabitLog, getHabitGroups, getHabitLogs, getHabits, getHabitStats, saveHabitLog,
+  clearHabitLog, getHabitGroups, getHabitLogs, getHabitNetwork, getHabits, getHabitStats, saveHabitLog,
 } from './habitsDb.js'
-import { GroupSheet, HabitDetailSheet, HabitFormSheet, LeaderRow } from './HabitSheets.jsx'
+import { GroupInviteSheet, GroupSheet, HabitDetailSheet, HabitFormSheet, LeaderRow } from './HabitSheets.jsx'
 import {
   GROUP_KINDS, SORTS, addDays, combineStats, formatValue, initials, isDone, lastDays, progressText, rankRows, todayISO, weekdayLetter,
 } from './habitUtils.js'
@@ -22,10 +22,10 @@ function useToday() {
 
 const TABS = [['today', 'Today'], ['board', 'Leaderboard'], ['groups', 'Groups']]
 
-export default function Habits({ user, members = [], addToken, notice, onAddPeople }) {
+export default function Habits({ user, addToken, notice }) {
   const today = useToday()
   const [tab, setTab] = useState('today')
-  const [data, setData] = useState({ habits: [], groups: [], myLogs: [], stats: [] })
+  const [data, setData] = useState({ habits: [], groups: [], network: [], myLogs: [], stats: [] })
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [toast, setToast] = useState('')
@@ -42,12 +42,12 @@ export default function Habits({ user, members = [], addToken, notice, onAddPeop
   const load = useCallback(async () => {
     const run = ++loadCount.current
     try {
-      const [habits, groups, myLogs, stats] = await Promise.all([
-        getHabits(), getHabitGroups(),
+      const [habits, groups, network, myLogs, stats] = await Promise.all([
+        getHabits(), getHabitGroups(), getHabitNetwork(),
         getHabitLogs({ since: addDays(today, -6), memberId: user.id }), getHabitStats(today),
       ])
       if (run !== loadCount.current) return
-      setData({ habits, groups, myLogs, stats })
+      setData({ habits, groups, network, myLogs, stats })
       setError('')
     } catch (e) {
       if (run === loadCount.current) setError(e.message || 'Could not load habits')
@@ -67,8 +67,7 @@ export default function Habits({ user, members = [], addToken, notice, onAddPeop
     }
   }, [addToken])
 
-  const names = useMemo(() => new Map(members.map((person) => [person.id, person.name])), [members])
-  const friends = useMemo(() => members.filter((person) => person.id !== user.id).map((person) => ({ id: person.id, name: person.name })).sort((a, b) => a.name.localeCompare(b.name)), [members, user.id])
+  const names = useMemo(() => new Map(data.network.map((person) => [person.id, person.name])), [data.network])
   const groupById = useMemo(() => new Map(data.groups.map((group) => [group.id, group])), [data.groups])
   const statsByHabit = useMemo(() => {
     const map = new Map()
@@ -147,7 +146,7 @@ export default function Habits({ user, members = [], addToken, notice, onAddPeop
 
   return (
     <section className="hb-page" aria-label="Habits">
-      {notice && <p className={notice.startsWith('Friend added') ? 'invite-message' : 'error'} role="status">{notice}</p>}
+      {notice && <p className={notice.startsWith('Group invite accepted') ? 'invite-message' : 'error'} role="status">{notice}</p>}
       {error && <p className="error" role="alert">{error}</p>}
 
       <div className="chips hb-tabs" role="tablist" aria-label="Habits sections">
@@ -263,30 +262,11 @@ export default function Habits({ user, members = [], addToken, notice, onAddPeop
             <div className="hb-friends">
               <section>
                 <div className="hb-board-head">
-                  <h3 className="hb-h3">People</h3>
-                  <button type="button" className="mini" onClick={onAddPeople}>+ Add person</button>
-                </div>
-                {friends.length === 0 ? (
-                  <p className="muted hb-note">Add people from the general People dialog. They will be available for expenses, tasks and habit groups.</p>
-                ) : (
-                  <ul className="hb-list card">
-                    {friends.map((friend) => (
-                      <li className="hb-item" key={friend.id}>
-                        <span className="avatar hb-avatar" aria-hidden="true">{initials(friend.name)}</span>
-                        <div className="hb-item-main"><strong>{friend.name}</strong></div>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </section>
-
-              <section>
-                <div className="hb-board-head">
                   <h3 className="hb-h3">Groups</h3>
                   <button type="button" className="mini" onClick={() => setSheet({ type: 'group' })}>+ New group</button>
                 </div>
                 {data.groups.length === 0 ? (
-                  <p className="muted hb-note">Create a group for two or more people, then add people from your People list.</p>
+                  <p className="muted hb-note">Create a group, then share its invite link. People who join can access only that group’s habits.</p>
                 ) : (
                   <ul className="hb-list card">
                     {data.groups.map((group) => (
@@ -325,9 +305,16 @@ export default function Habits({ user, members = [], addToken, notice, onAddPeop
       )}
       {sheet?.type === 'group' && (
         <GroupSheet
-          group={groupById.get(sheet.groupId)} friends={friends} names={names} userId={user.id}
+          group={groupById.get(sheet.groupId)} names={names} userId={user.id}
           onClose={() => setSheet(null)}
+          onShareLink={() => setSheet({ type: 'groupInvite', groupId: sheet.groupId })}
           onChanged={async (text) => { await load(); if (text) flash(text) }}
+        />
+      )}
+      {sheet?.type === 'groupInvite' && (
+        <GroupInviteSheet
+          group={groupById.get(sheet.groupId)}
+          onClose={() => setSheet({ type: 'group', groupId: sheet.groupId })}
         />
       )}
       {toast && <div className="toast" role="status">{toast}</div>}

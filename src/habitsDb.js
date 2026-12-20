@@ -17,6 +17,12 @@ export async function getHabitGroups() {
   }))
 }
 
+export async function getHabitNetwork() {
+  const { data, error } = await supabase.rpc('habit_network_names')
+  fail(error)
+  return data || []
+}
+
 export async function createHabitGroup(name) {
   const { data, error } = await supabase.from('habit_groups')
     .insert({ name: name.trim(), kind: 'friends' })
@@ -34,8 +40,34 @@ export async function deleteHabitGroup(groupId) {
   fail((await supabase.from('habit_groups').delete().eq('id', groupId)).error)
 }
 
-export async function addHabitGroupMember(groupId, memberId) {
-  fail((await supabase.rpc('add_habit_group_member', { p_group: groupId, p_member: memberId })).error)
+export async function getHabitGroupInvites(groupId) {
+  const { data, error } = await supabase.from('habit_group_invites')
+    .select('token,created_at,expires_at,accepted_count')
+    .eq('group_id', groupId)
+    .is('revoked_at', null)
+    .gt('expires_at', new Date().toISOString())
+    .order('created_at', { ascending: false })
+  fail(error)
+  return data || []
+}
+
+export async function createHabitGroupInvite(groupId) {
+  const { data, error } = await supabase.from('habit_group_invites')
+    .insert({ group_id: groupId })
+    .select('token')
+    .single()
+  fail(error)
+  return data.token
+}
+
+export async function revokeHabitGroupInvite(token) {
+  const { error } = await supabase.rpc('revoke_habit_group_invite', { p_token: token })
+  fail(error)
+}
+
+export async function acceptHabitGroupInvite(token) {
+  const { error } = await supabase.rpc('accept_habit_group_invite', { p_token: token })
+  fail(error)
 }
 
 export async function removeHabitGroupMember(groupId, memberId) {

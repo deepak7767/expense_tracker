@@ -58,9 +58,9 @@ function dashboardFetchStart(period, startDate, endDate, today) {
   return [startDate, previousStart, localISODate(trendStart), monthStart(today)].sort()[0]
 }
 
-export default function Home({ user, inviteNotice, onSignOut }) {
+export default function Home({ user, inviteNotice, habitNotice = '', onSignOut }) {
   const [open, setOpen] = useState(false)
-  const [activeView, setActiveView] = useState('expenses')
+  const [activeView, setActiveView] = useState(habitNotice ? 'habits' : 'expenses')
   const [habitAddToken, setHabitAddToken] = useState(0)
   const [addChoiceOpen, setAddChoiceOpen] = useState(false)
   const [taskAddOpen, setTaskAddOpen] = useState(false)
@@ -770,7 +770,7 @@ export default function Home({ user, inviteNotice, onSignOut }) {
         </section>
         {activeView === 'habits' && (
           <Suspense fallback={<p className="muted" role="status">Loading habits…</p>}>
-            <Habits user={user} members={lookups.members} addToken={habitAddToken} onAddPeople={showInvite} />
+            <Habits user={user} addToken={habitAddToken} notice={habitNotice} />
           </Suspense>
         )}
         {activeView === 'reminders' && <TasksPanel user={user} members={lookups.members} reloadToken={tasksReload} onAdd={() => setTaskAddOpen(true)} />}

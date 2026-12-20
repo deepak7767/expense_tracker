@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import {
-  addHabitGroupMember, clearHabitLog, createHabit, createHabitGroup, deleteHabit, deleteHabitGroup,
-  getHabitLogs, removeHabitGroupMember, renameHabitGroup, saveHabitLog, updateHabit,
+  clearHabitLog, createHabit, createHabitGroup, createHabitGroupInvite, deleteHabit,
+  deleteHabitGroup, getHabitGroupInvites, getHabitLogs, removeHabitGroupMember, renameHabitGroup,
+  revokeHabitGroupInvite, saveHabitLog, updateHabit,
 } from './habitsDb.js'
 import {
   GROUP_KINDS, HABIT_EMOJIS, SORTS, badgesFor, dayLabel, formatValue, initials, isDone, lastDays, rankRows, todayISO,
@@ -259,15 +260,13 @@ export function HabitDetailSheet({ habit, group, rows, names, userId, onClose, o
 }
 
 // Groups: create, then manage ---------------------------------------------------------------------------------
-export function GroupSheet({ group, friends, names, userId, onClose, onChanged }) {
+export function GroupSheet({ group, names, userId, onClose, onChanged, onShareLink }) {
   const creating = !group
   const isOwner = group?.created_by === userId
   const [name, setName] = useState(group?.name ?? '')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const memberIds = group?.member_ids ?? []
-  const addable = friends.filter((friend) => !memberIds.includes(friend.id))
-  const full = memberIds.length >= 20
 
   async function run(action, done) {
     setBusy(true)
@@ -297,7 +296,7 @@ export function GroupSheet({ group, friends, names, userId, onClose, onChanged }
             <span>Group name</span>
             <input value={name} maxLength={60} placeholder="e.g. Us, Gym gang" autoFocus onChange={(event) => setName(event.target.value)} />
           </label>
-          <p className="muted hb-note">Groups can have up to 20 people, including groups of two. Add people from your People list after creating the group.</p>
+          <p className="muted hb-note">Groups can have up to 20 people, including groups of two. Share the group link to invite people.</p>
           {error && <p className="error" role="alert">{error}</p>}
           <button type="submit" className="mini hb-primary" disabled={busy}>Create group</button>
         </form>
@@ -325,19 +324,10 @@ export function GroupSheet({ group, friends, names, userId, onClose, onChanged }
           </section>
 
           {isOwner && (
-            <section aria-label="Add people">
-              <h3 className="hb-h3">Add people</h3>
-              {full ? <p className="muted hb-note">Groups can have up to 20 people.</p>
-                : addable.length === 0 ? <p className="muted hb-note">Everyone in your People list is already here. Add another person from the general People dialog.</p>
-                : (
-                  <div className="chips">
-                    {addable.map((friend) => (
-                      <button type="button" key={friend.id} className="chip pick" disabled={busy} onClick={() => run(() => addHabitGroupMember(group.id, friend.id), `${friend.name} added`)}>
-                        <span className="avatar" aria-hidden="true">{initials(friend.name)}</span>{friend.name}
-                      </button>
-                    ))}
-                  </div>
-                )}
+            <section aria-label="Group sharing">
+              <h3 className="hb-h3">Share this group</h3>
+              <p className="muted hb-note">Anyone with an active link can join for 24 hours. They will only see this group’s habits.</p>
+              <button type="button" className="mini" disabled={busy} onClick={onShareLink}>Share link</button>
             </section>
           )}
 
@@ -367,6 +357,101 @@ export function GroupSheet({ group, friends, names, userId, onClose, onChanged }
             )}
           </div>
         </>
+      )}
+    </Sheet>
+  )
+}
+
+export function GroupInviteSheet({ group, onClose }) {
+  const [invites, setInvites] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+
+  async function load() {
+    if (!group) return
+    setLoading(true)
+    setError('')
+    try {
+      setInvites(await getHabitGroupInvites(group.id))
+    } catch (e) {
+      setError(e.message || 'Could not load group links')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  useEffect(() => { load() }, [group?.id])
+
+  async function create() {
+    setBusy(true)
+    setError('')
+    try {
+      await createHabitGroupInvite(group.id)
+      setNotice('Link created. It expires in 24 hours and can be used by multiple people.')
+      await load()
+    } catch (e) {
+      setError(e.message || 'Could not create group link')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function revoke(token) {
+    if (!window.confirm('Revoke this link? People who have already joined will remain in the group.')) return
+    setBusy(true)
+    setError('')
+    try {
+      await revokeHabitGroupInvite(token)
+      setNotice('Link revoked')
+      await load()
+    } catch (e) {
+      setError(e.message || 'Could not revoke group link')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function copy(token) {
+    const url = new URL('./index.html', window.location.href)
+    url.searchParams.set('habit_group_invite', token)
+    try {
+      await navigator.clipboard.writeText(url.href)
+      setNotice('Link copied')
+    } catch (e) {
+      setError(e.message || 'Could not copy link. Select and copy it manually.')
+    }
+  }
+
+  return (
+    <Sheet title={`Share ${group?.name || 'group'}`} labelId="group-invite-title" onClose={onClose}>
+      <p className="muted hb-sub">The link can be used by anyone for 24 hours. Joining grants access only to this group’s habits.</p>
+      {error && <p className="error" role="alert">{error}</p>}
+      {notice && <p className="invite-message" role="status">{notice}</p>}
+      <button type="button" className="mini hb-primary" disabled={busy || !group} onClick={create}>
+        {busy ? 'Please wait…' : 'Create share link'}
+      </button>
+      {loading ? <p className="muted">Loading active links…</p> : invites.length === 0 ? (
+        <p className="muted hb-note">No active links. Create one to invite people directly into this group.</p>
+      ) : (
+        <ul className="hb-list">
+          {invites.map((invite) => {
+            const url = new URL('./index.html', window.location.href)
+            url.searchParams.set('habit_group_invite', invite.token)
+            return (
+              <li className="hb-item" key={invite.token}>
+                <div className="hb-item-main">
+                  <strong>{invite.accepted_count} {invite.accepted_count === 1 ? 'person has' : 'people have'} joined</strong>
+                  <small>Expires {new Date(invite.expires_at).toLocaleString()}</small>
+                  <input aria-label="Group invite link" value={url.href} readOnly onFocus={(event) => event.target.select()} />
+                </div>
+                <button type="button" className="mini" disabled={busy} onClick={() => copy(invite.token)}>Copy</button>
+                <button type="button" className="mini ghost" disabled={busy} onClick={() => revoke(invite.token)}>Revoke</button>
+              </li>
+            )
+          })}
+        </ul>
       )}
     </Sheet>
   )
