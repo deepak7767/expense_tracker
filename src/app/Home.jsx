@@ -1,16 +1,16 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
-import AddExpense from './AddExpense.jsx'
-import DailyChart from './DailyChart.jsx'
-import GoalsSheet from './GoalsSheet.jsx'
-import History from './History.jsx'
-import LongPressButton from './LongPressButton.jsx'
-import Overview from './Overview.jsx'
-import Settings from './Settings.jsx'
-import TaskSheet from './TaskSheet.jsx'
-import TasksPanel from './TasksPanel.jsx'
-const Habits = lazy(() => import('./Habits.jsx'))
-import { addExpense, createMemberInvite, deleteExpense, getDashboardExpenseSummary, getExpenseLoggingStreak, getGoals, getLookups, getLookupUsage, getMemberInvites, removeMemberConnection, revokeMemberInvite, updateExpense } from './db.js'
-import { BreakdownRow, EmptyState, fmt, Progress, compactMoney } from './dashboardUtils.jsx'
+import AddExpense from '../expenses/AddExpense.jsx'
+import DailyChart from '../expenses/DailyChart.jsx'
+import GoalsSheet from '../expenses/GoalsSheet.jsx'
+import History from '../expenses/History.jsx'
+import LongPressButton from '../shared/LongPressButton.jsx'
+import Overview from '../expenses/Overview.jsx'
+import Settings from '../settings/Settings.jsx'
+import TaskSheet from '../tasks/TaskSheet.jsx'
+import TasksPanel from '../tasks/TasksPanel.jsx'
+const Habits = lazy(() => import('../habits/Habits.jsx'))
+import { addExpense, createMemberInvite, deleteExpense, getDashboardExpenseSummary, getExpenseLoggingStreak, getGoals, getLookups, getLookupUsage, getMemberInvites, removeMemberConnection, revokeMemberInvite, updateExpense } from '../shared/db.js'
+import { BreakdownRow, EmptyState, fmt, Progress, compactMoney } from '../shared/dashboardUtils.jsx'
 
 const localISODate = (date) => {
   const offset = date.getTimezoneOffset()

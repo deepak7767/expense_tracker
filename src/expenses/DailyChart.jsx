@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { categoryColor, categoryIcon, compactMoney, fmt, niceMax } from './dashboardUtils.jsx'
+import { categoryColor, categoryIcon, compactMoney, fmt, niceMax } from '../shared/dashboardUtils.jsx'
 
 export default function DailyChart({
   chartDays,

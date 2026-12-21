@@ -4,8 +4,16 @@
 .hb-tabs .chip { flex:1 0 auto; min-height:40px; padding:0 16px; font-size:.88rem }
 .hb-today, .hb-board, .hb-friends, .hb-section { display:grid; gap:12px; min-width:0 }
 .hb-h3 { margin:6px 0 0; font-size:.78rem; font-weight:750; letter-spacing:.08em; text-transform:uppercase; color:var(--muted) }
+.hb-section-toggle { display:flex; align-items:center; justify-content:space-between; gap:10px; width:100%; min-height:42px; padding:2px 4px; border:0; border-radius:12px; background:transparent; color:inherit; font:inherit; text-align:left; cursor:pointer }
+.hb-section-toggle:active { background:color-mix(in srgb,var(--brand) 5%,transparent) }
+.hb-section-meta { display:flex; align-items:center; gap:8px; color:var(--muted); font-size:.76rem; font-weight:650 }
+.hb-section-meta i { display:grid; place-items:center; width:25px; height:25px; border-radius:50%; background:var(--card); color:var(--brand); font-size:1rem; font-style:normal }
+.hb-section-toggle:focus-visible { outline:2px solid var(--brand); outline-offset:2px }
 .hb-board-head { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap }
 .hb-board-head h3 { margin:0 }
+.hb-icon-button { display:grid; place-items:center; flex:none; width:44px; height:44px; padding:0; border:1px solid color-mix(in srgb,var(--brand) 24%,var(--line)); border-radius:15px; background:color-mix(in srgb,var(--brand) 9%,var(--card)); color:var(--brand); font:inherit; font-size:1.8rem; font-weight:450; line-height:1; cursor:pointer; transition:transform .15s,background-color .15s }
+.hb-icon-button:active { transform:scale(.93) }
+.hb-icon-button:focus-visible { outline:2px solid var(--brand); outline-offset:2px }
 .hb-sorts { gap:6px; flex-wrap:nowrap }
 .hb-groups { flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none }
 .hb-groups .chip { flex:none }
@@ -54,6 +62,20 @@
 .hb-emojis { gap:6px }
 .hb-emoji { min-height:44px; min-width:44px; padding:0; font-size:1.2rem }
 .hb-primary { width:100%; min-height:50px; background:var(--brand-gradient) }
+.hb-save-button { display:flex; align-items:center; justify-content:center; gap:9px; min-height:56px; margin-top:4px; border-radius:16px; box-shadow:0 5px 16px color-mix(in srgb,var(--brand) 24%,transparent); font-size:1rem; font-weight:750; transition:transform .15s,filter .15s,opacity .15s }
+.hb-save-button:active:not(:disabled) { transform:scale(.98); filter:brightness(.96) }
+.hb-save-button:disabled { opacity:.62; cursor:wait }
+.hb-save-mark { display:grid; place-items:center; width:23px; height:23px; border:1.5px solid currentColor; border-radius:50%; font-size:.82rem; line-height:1 }
+.hb-share-card { display:grid; gap:12px; margin-top:14px; padding:14px; border:1px solid color-mix(in srgb,var(--brand) 18%,var(--line)); border-radius:18px; background:linear-gradient(145deg,color-mix(in srgb,var(--brand) 7%,var(--card)),var(--card) 72%); box-shadow:0 5px 18px color-mix(in srgb,var(--brand) 6%,transparent) }
+.hb-share-copy { display:flex; align-items:center; gap:11px }
+.hb-share-icon { display:grid; place-items:center; flex:none; width:42px; height:42px; border-radius:14px; background:color-mix(in srgb,var(--brand) 14%,var(--card)); color:var(--brand); font-size:1.35rem; font-weight:750 }
+.hb-share-copy h3 { margin:0 0 3px; font-size:.94rem; letter-spacing:-.01em }
+.hb-share-copy p { margin:0; color:var(--muted); font-size:.78rem; line-height:1.4 }
+.hb-share-button { display:flex; align-items:center; justify-content:space-between; width:100%; min-height:46px; padding:0 14px; border:1px solid color-mix(in srgb,var(--brand) 22%,var(--line)); border-radius:13px; background:var(--card); color:var(--ink); font:inherit; font-size:.86rem; font-weight:700; cursor:pointer; transition:transform .15s,border-color .15s,background-color .15s }
+.hb-share-button span { color:var(--brand); font-size:1.35rem; line-height:1 }
+.hb-share-button:active:not(:disabled) { transform:scale(.985); background:color-mix(in srgb,var(--brand) 5%,var(--card)) }
+.hb-share-button:focus-visible { outline:2px solid var(--brand); outline-offset:2px }
+.hb-share-button:disabled { opacity:.55; cursor:wait }
 .hb-row .hb-primary { width:auto; padding:0 18px }
 .hb-undo { background:var(--line); color:var(--ink) }
 .hb-danger { color:var(--danger) }
@@ -62,6 +84,12 @@
 .hb-days { flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none }
 .hb-days .chip { flex:none; min-height:40px; padding:0 14px; font-size:.84rem }
 .hb-sheet select { width:100%; min-height:48px; padding:0 12px; border:1px solid var(--line); border-radius:12px; background:var(--bg); color:var(--ink); font:inherit }
+.hb-sheet .sheet-head { min-width:0; gap:8px }
+.hb-sheet .sheet-head h2 { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.hb-group-actions { display:flex; align-items:center; gap:6px }
+.hb-group-action { display:grid; place-items:center; flex:none; width:38px; height:38px; padding:0; border:1px solid var(--line); border-radius:13px; background:var(--bg); color:var(--brand); font:inherit; font-size:1.18rem; font-weight:700; cursor:pointer; transition:transform .15s,background-color .15s }
+.hb-group-action:active { transform:scale(.93); background:color-mix(in srgb,var(--brand) 8%,var(--bg)) }
+.hb-group-action:focus-visible { outline:2px solid var(--brand); outline-offset:2px }
 
 .hb-leaders { display:grid; gap:2px; margin:0; padding:6px; list-style:none }
 .hb-leader { display:grid; grid-template-columns:auto auto minmax(0,1fr) auto; align-items:center; gap:10px; padding:10px 8px; border-radius:14px }

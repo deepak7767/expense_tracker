@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
-import { addLookup, addTask, getTaskCategories, updateLookup, updateTask } from './db.js'
-import DatePickerSheet from './DatePickerSheet.jsx'
-import LongPressButton from './LongPressButton.jsx'
-import NotesEditor from './NotesEditor.jsx'
-import TimePickerSheet from './TimePickerSheet.jsx'
+import { addLookup, addTask, getTaskCategories, updateLookup, updateTask } from '../shared/db.js'
+import DatePickerSheet from '../shared/DatePickerSheet.jsx'
+import LongPressButton from '../shared/LongPressButton.jsx'
+import NotesEditor from '../shared/NotesEditor.jsx'
+import TimePickerSheet from '../shared/TimePickerSheet.jsx'
 import './TaskSheet.css'
 
 const isoDate = (date) => new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 10)

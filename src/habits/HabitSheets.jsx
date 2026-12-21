@@ -15,7 +15,7 @@ function useSheetScrollLock() {
   }, [])
 }
 
-function Sheet({ title, labelId, onClose, children }) {
+function Sheet({ title, labelId, onClose, children, titleActions }) {
   useSheetScrollLock()
   return (
     <div className="backdrop" onClick={onClose}>
@@ -23,6 +23,7 @@ function Sheet({ title, labelId, onClose, children }) {
         <div className="grab" aria-hidden="true" />
         <div className="sheet-head">
           <h2 id={labelId}>{title}</h2>
+          {titleActions}
           <button type="button" className="x" onClick={onClose} aria-label="Close">×</button>
         </div>
         {children}
@@ -118,7 +119,10 @@ export function HabitFormSheet({ habit, groups, defaultGroupId = '', onClose, on
         )}
 
         {error && <p className="error" role="alert">{error}</p>}
-        <button type="submit" className="mini hb-primary" disabled={saving || (!editing && (!groups.length || !groupId))}>{saving ? 'Saving…' : editing ? 'Save changes' : 'Add habit'}</button>
+        <button type="submit" className="mini hb-primary hb-save-button" disabled={saving || (!editing && (!groups.length || !groupId))}>
+          <span className="hb-save-mark" aria-hidden="true">{saving ? '◌' : '✓'}</span>
+          {saving ? 'Saving…' : editing ? 'Save changes' : 'Save habit'}
+        </button>
       </form>
     </Sheet>
   )
@@ -266,6 +270,7 @@ export function GroupSheet({ group, names, userId, onClose, onChanged, onShareLi
   const [name, setName] = useState(group?.name ?? '')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [renaming, setRenaming] = useState(false)
   const memberIds = group?.member_ids ?? []
 
   async function run(action, done) {
@@ -289,7 +294,12 @@ export function GroupSheet({ group, names, userId, onClose, onChanged, onShareLi
   }
 
   return (
-    <Sheet title={creating ? 'New group' : group.name} labelId="habit-group-title" onClose={onClose}>
+    <Sheet title={creating ? 'New group' : group.name} labelId="habit-group-title" onClose={onClose} titleActions={!creating && isOwner && (
+      <div className="hb-group-actions">
+        <button type="button" className="hb-group-action" aria-label="Create invite link" title="Create invite link" onClick={onShareLink}>↗</button>
+        <button type="button" className="hb-group-action" aria-label="Rename group" title="Rename group" onClick={() => setRenaming((value) => !value)}>✎</button>
+      </div>
+    )}>
       {creating ? (
         <form className="hb-form" onSubmit={create}>
           <label className="field">
@@ -323,21 +333,13 @@ export function GroupSheet({ group, names, userId, onClose, onChanged, onShareLi
             </ul>
           </section>
 
-          {isOwner && (
-            <section aria-label="Group sharing">
-              <h3 className="hb-h3">Share this group</h3>
-              <p className="muted hb-note">Anyone with an active link can join for 24 hours. They will only see this group’s habits.</p>
-              <button type="button" className="mini" disabled={busy} onClick={onShareLink}>Share link</button>
-            </section>
-          )}
-
-          {isOwner && (
+          {isOwner && renaming && (
             <form className="hb-row" onSubmit={(event) => { event.preventDefault(); if (name.trim() && name.trim() !== group.name) run(() => renameHabitGroup(group.id, name), 'Renamed') }}>
               <label className="field">
                 <span>Rename</span>
                 <input value={name} maxLength={60} onChange={(event) => setName(event.target.value)} />
               </label>
-              <button type="submit" className="mini ghost" disabled={busy || !name.trim() || name.trim() === group.name}>Rename</button>
+              <button type="submit" className="mini ghost" disabled={busy || !name.trim() || name.trim() === group.name}>Save</button>
             </form>
           )}
 

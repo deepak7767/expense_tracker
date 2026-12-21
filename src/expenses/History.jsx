@@ -1,8 +1,8 @@
 import { useMemo, useRef, useState, useEffect } from 'react'
-import { NoteContent } from './NotesEditor.jsx'
-import { categoryColor, categoryIcon, EmptyState, fmt } from './dashboardUtils.jsx'
-import DatePickerSheet from './DatePickerSheet.jsx'
-import { getExpensePage, getExpenses } from './db.js'
+import { NoteContent } from '../shared/NotesEditor.jsx'
+import { categoryColor, categoryIcon, EmptyState, fmt } from '../shared/dashboardUtils.jsx'
+import DatePickerSheet from '../shared/DatePickerSheet.jsx'
+import { getExpensePage, getExpenses } from '../shared/db.js'
 
 const isoDate = (date) => new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 10)
 const addDays = (iso, amount) => {

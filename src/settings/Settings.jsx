@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
-import { deleteAccount, updateMemberName } from './db.js'
-import { applyColorGradient, COLOR_GRADIENTS, getSavedGradientId, getSavedThemeMode, isDarkTheme, THEME_MODES } from './theme.js'
+import { deleteAccount, updateMemberName } from '../shared/db.js'
+import { applyColorGradient, COLOR_GRADIENTS, getSavedGradientId, getSavedThemeMode, isDarkTheme, THEME_MODES } from '../shared/theme.js'
 
 export default function Settings({ user, memberName, onSignOut, onNameUpdated }) {
   const [name, setName] = useState(memberName)

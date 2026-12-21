@@ -1,4 +1,4 @@
-import { supabase } from './db.js'
+import { supabase } from '../shared/db.js'
 
 // Data access for the Habits module. Security lives in supabase-schema.sql (Row Level
 // Security plus RPCs); nothing here is trusted to enforce who can see what.

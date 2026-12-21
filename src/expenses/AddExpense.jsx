@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import { addLookup, deleteLookup, hideLookup, updateCategoryAppearance, updateLookup } from './db.js'
-import DatePickerSheet from './DatePickerSheet.jsx'
-import { CATEGORY_COLORS, categoryColor, categoryEmoji, categoryIcon } from './dashboardUtils.jsx'
-import LongPressButton from './LongPressButton.jsx'
-import NotesEditor from './NotesEditor.jsx'
+import { addLookup, deleteLookup, hideLookup, updateCategoryAppearance, updateLookup } from '../shared/db.js'
+import DatePickerSheet from '../shared/DatePickerSheet.jsx'
+import { CATEGORY_COLORS, categoryColor, categoryEmoji, categoryIcon } from '../shared/dashboardUtils.jsx'
+import LongPressButton from '../shared/LongPressButton.jsx'
+import NotesEditor from '../shared/NotesEditor.jsx'
 import './AddExpense.css'
 
 const CATEGORY_EMOJI_CHOICES = ['🍽️', '🛒', '🏠', '🚗', '⛽', '🛍️', '💡', '💊', '🎬', '✈️', '📚', '🏦', '🔁', '🎁', '🏋️', '🍕', '☕', '🐾', '🎮', '📦', '💰', '🎓', '🧾', '🏷️']

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
-import { deleteGoal, getDashboardExpenseSummary, getGoals, saveGoal } from './db.js'
-import Dropdown from './Dropdown.jsx'
-import { categoryIcon } from './dashboardUtils.jsx'
+import { deleteGoal, getDashboardExpenseSummary, getGoals, saveGoal } from '../shared/db.js'
+import Dropdown from '../shared/Dropdown.jsx'
+import { categoryIcon } from '../shared/dashboardUtils.jsx'
 
 const todayISO = () => {
   const now = new Date()

@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import Home from './Home.jsx'
-import { acceptMemberInvite, supabase, LOGIN_PAGE } from './db.js'
-import { acceptHabitGroupInvite } from './habitsDb.js'
-import { applyColorGradient } from './theme.js'
+import { acceptMemberInvite, supabase, LOGIN_PAGE } from '../shared/db.js'
+import { acceptHabitGroupInvite } from '../habits/habitsDb.js'
+import { applyColorGradient } from '../shared/theme.js'
 
 // Auth guard: no session -> back to your login page (index.html).
 export default function App() {

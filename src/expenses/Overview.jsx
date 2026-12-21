@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { categoryColor, categoryIcon, CategoryDonut, EmptyState, fmt, Progress } from './dashboardUtils.jsx'
-import DatePickerSheet from './DatePickerSheet.jsx'
+import { categoryColor, categoryIcon, CategoryDonut, EmptyState, fmt, Progress } from '../shared/dashboardUtils.jsx'
+import DatePickerSheet from '../shared/DatePickerSheet.jsx'
 
 export default function Overview({
   period,

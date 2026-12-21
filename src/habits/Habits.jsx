@@ -32,6 +32,7 @@ export default function Habits({ user, addToken, notice }) {
   const [sheet, setSheet] = useState(null)
   const [boardGroupId, setBoardGroupId] = useState('')
   const [boardSort, setBoardSort] = useState('points')
+  const [collapsedGroups, setCollapsedGroups] = useState(() => new Set())
   const loadCount = useRef(0)
 
   const flash = useCallback((text) => {
@@ -178,8 +179,21 @@ export default function Habits({ user, addToken, notice }) {
               )}
               {sections.map(({ group, habits }) => (
                 <div key={group.id} className="hb-section">
-                  <h3 className="hb-h3">{GROUP_KINDS[group.kind].emoji} {group.name}</h3>
-                  {habits.map(card)}
+                  <button
+                    type="button"
+                    className="hb-section-toggle"
+                    aria-expanded={!collapsedGroups.has(group.id)}
+                    onClick={() => setCollapsedGroups((current) => {
+                      const next = new Set(current)
+                      if (next.has(group.id)) next.delete(group.id)
+                      else next.add(group.id)
+                      return next
+                    })}
+                  >
+                    <span className="hb-h3">{GROUP_KINDS[group.kind].emoji} {group.name}</span>
+                    <span className="hb-section-meta">{habits.length} {habits.length === 1 ? 'habit' : 'habits'} <i aria-hidden="true">{collapsedGroups.has(group.id) ? '⌄' : '⌃'}</i></span>
+                  </button>
+                  {!collapsedGroups.has(group.id) && habits.map(card)}
                 </div>
               ))}
             </div>
@@ -263,7 +277,9 @@ export default function Habits({ user, addToken, notice }) {
               <section>
                 <div className="hb-board-head">
                   <h3 className="hb-h3">Groups</h3>
-                  <button type="button" className="mini" onClick={() => setSheet({ type: 'group' })}>+ New group</button>
+                  <button type="button" className="hb-icon-button" aria-label="Create new group" title="Create new group" onClick={() => setSheet({ type: 'group' })}>
+                    <span aria-hidden="true">+</span>
+                  </button>
                 </div>
                 {data.groups.length === 0 ? (
                   <p className="muted hb-note">Create a group, then share its invite link. People who join can access only that group’s habits.</p>
@@ -308,7 +324,11 @@ export default function Habits({ user, addToken, notice }) {
           group={groupById.get(sheet.groupId)} names={names} userId={user.id}
           onClose={() => setSheet(null)}
           onShareLink={() => setSheet({ type: 'groupInvite', groupId: sheet.groupId })}
-          onChanged={async (text) => { await load(); if (text) flash(text) }}
+          onChanged={async (text) => {
+            await load()
+            if (text === 'Group created') setTab('today')
+            if (text) flash(text)
+          }}
         />
       )}
       {sheet?.type === 'groupInvite' && (

@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { NoteContent } from './NotesEditor.jsx'
-import { deleteTask, getTaskCategories, getTasks, reorderTasks, updateTask } from './db.js'
+import { NoteContent } from '../shared/NotesEditor.jsx'
+import { deleteTask, getTaskCategories, getTasks, reorderTasks, updateTask } from '../shared/db.js'
 import TaskSheet from './TaskSheet.jsx'
 
 const isoDate = (date) => new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 10)
