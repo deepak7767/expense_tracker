@@ -1,0 +1,324 @@
+diff --git a/README.md b/README.md
+index 4d4e248..e079aa5 100644
+--- a/README.md
++++ b/README.md
+@@ -72,10 +72,9 @@
+    expenses, tasks, goals, invites and connections. Never expose the service role key in the app.
+ 
+ 16. **Habits module.** It is included in `supabase-schema.sql`, so run that single file once in the
+-   SQL Editor. It is safe to re-run. Habits use the general People connections, so one invite
+-   manages access across Expenses, Tasks and Habits. Design, rules and screens
+-   are in `docs/HABITS.md`. People are managed through the app's general People dialog; Habits
+-   uses those connections for group members. To check the database rules locally, run
++   SQL Editor. It is safe to re-run. People join a habit group through its own invite link,
++   which is separate from the Expenses and Tasks invite. Design, rules and screens
++   are in `docs/HABITS.md`. Invite links are created from the group's screen. To check the database rules locally, run
+    `supabase/tests/run-habits-tests.sh` against a local Postgres (tested on 16).
+ 
+ ## Install as an app
+diff --git a/docs/HABITS.md b/docs/HABITS.md
+index 1521333..3633760 100644
+--- a/docs/HABITS.md
++++ b/docs/HABITS.md
+@@ -7,8 +7,8 @@ A fourth section of the app, next to Expenses and Tasks. Habits belong to a grou
+ 
+ | | |
+ |---|---|
+-| **People** | Uses the app's general People connections. The same person can appear in Expenses, Tasks and Habits. |
+-| **Groups** | Groups hold up to 20 people and can be as small as two. Only the owner adds people, and only from the general People list. |
++| **People** | People join a group through its invite link. This gives access to that group's habits only. |
++| **Groups** | Groups hold up to 20 people and can be as small as two. The owner shares an invite link, valid for 24 hours. |
+ | **Habits** | Every habit belongs to a group. Everyone in that group tracks it, so it is head to head. |
+ | **Tracking** | **Yes / no**: one check-in a day. **Measure a number**: a daily target with a unit (8000 steps, 2 litres, 30 pages). A day is *done* when the logged value reaches the target. |
+ | **Competing** | Per-habit and group-wide leaderboards sorted by Streak, Points or This week. Two-person groups also get a head-to-head points bar. |
+@@ -36,14 +36,14 @@ habits(id, owner_id, group_id, title, emoji, kind check|number, target, unit)
+ habit_logs(habit_id, member_id, log_date, value)    one row per person per habit per day
+ ```
+ 
+-Functions: `add_habit_group_member`, `remove_habit_group_member`, `habit_network_names`, and
++Functions: `accept_habit_group_invite`, `revoke_habit_group_invite`, `remove_habit_group_member`, `habit_network_names`, and
+ `habit_stats_all(p_today)`, which returns every streak, point total and weekly count in one
+ query (gaps-and-islands in SQL, so history is never downloaded to the phone).
+ 
+ ## Security
+ 
+ - Row Level Security on every table. The same rules apply whatever the app code does.
+-- Friends and group membership change only through functions that check who is asking.
++- Group membership changes only through functions that check who is asking.
+ - Group size limits and "owner/group/type never change" are enforced by database triggers.
+ - `habit_network_names()` supplies names for the Habits screens. The module does not broaden
+   access to the `members` table.
+@@ -58,14 +58,13 @@ query (gaps-and-islands in SQL, so history is never downloaded to the phone).
+ 2. **Habit detail**: log any of the last 4 days, 14-day dots per person, leaderboard with sorting,
+    edit / delete for the habit's owner.
+ 3. **Leaderboard**: choose a group; combined ranking across its habits, then habit by habit.
+-4. **Groups**: create and manage groups, add people from the shared People connections, and create habits for a group.
++4. **Groups**: create and manage groups, share invite links, and create habits for a group.
+ 
+ The `+` button on the Habits tab adds a habit. Long-pressing it offers Expense / Task / Habit.
+ 
+ ## Not in this version (easy follow-ups)
+ 
+ - Weekly-frequency habits ("4 times a week") and "less than" targets (screen time).
+-- Group invite links (connect through People first, then the owner adds people to the group).
+ - Reminders and push notifications.
+ - Challenges with an end date and a winner.
+ - Reactions or nudges between friends.
+diff --git a/src/app/Home.jsx b/src/app/Home.jsx
+index d9db326..ae58d15 100644
+--- a/src/app/Home.jsx
++++ b/src/app/Home.jsx
+@@ -770,7 +770,7 @@ export default function Home({ user, inviteNotice, habitNotice = '', onSignOut }
+         </section>
+         {activeView === 'habits' && (
+           <Suspense fallback={<p className="muted" role="status">Loading habits…</p>}>
+-            <Habits user={user} addToken={habitAddToken} notice={habitNotice} />
++            <Habits user={user} addToken={habitAddToken} onAddHandled={() => setHabitAddToken(0)} notice={habitNotice} />
+           </Suspense>
+         )}
+         {activeView === 'reminders' && <TasksPanel user={user} members={lookups.members} reloadToken={tasksReload} onAdd={() => setTaskAddOpen(true)} />}
+diff --git a/src/habits/HabitSheets.jsx b/src/habits/HabitSheets.jsx
+index 72d2646..6d14050 100644
+--- a/src/habits/HabitSheets.jsx
++++ b/src/habits/HabitSheets.jsx
+@@ -225,7 +225,7 @@ export function HabitDetailSheet({ habit, group, rows, names, userId, onClose, o
+         ) : (
+           <form className="hb-row" onSubmit={(event) => { event.preventDefault(); const value = Number(draft); if (draft !== '' && value >= 0) save(value) }}>
+             <label className="field">
+-              <span>{habit.unit || 'Amount'} on {dayLabel(date, today).toLowerCase()}</span>
++              <span>{habit.unit || 'Amount'} · {dayLabel(date, today)}</span>
+               <input inputMode="decimal" value={draft} placeholder={formatValue(habit.target)} onChange={(event) => setDraft(event.target.value.replace(/[^0-9.]/g, ''))} />
+             </label>
+             <button type="submit" className="mini hb-primary" disabled={busy || draft === ''}>Save</button>
+@@ -273,11 +273,13 @@ export function GroupSheet({ group, names, userId, onClose, onChanged, onShareLi
+   const [renaming, setRenaming] = useState(false)
+   const memberIds = group?.member_ids ?? []
+ 
+-  async function run(action, done) {
++  // The sheet closes only if the action worked; on failure it stays open with the error.
++  async function run(action, done, { close = false } = {}) {
+     setBusy(true)
+     setError('')
+     try {
+       await action()
++      if (close) onClose() // before reloading, so a removed group never renders as "New group"
+       await onChanged(done)
+     } catch (e) {
+       setError(e.message || 'Something went wrong')
+@@ -289,8 +291,7 @@ export function GroupSheet({ group, names, userId, onClose, onChanged, onShareLi
+   async function create(event) {
+     event.preventDefault()
+     if (!name.trim()) return setError('Give the group a name.')
+-    await run(async () => { await createHabitGroup(name) }, 'Group created')
+-    onClose()
++    await run(() => createHabitGroup(name), 'Group created', { close: true })
+   }
+ 
+   return (
+@@ -347,14 +348,12 @@ export function GroupSheet({ group, names, userId, onClose, onChanged, onShareLi
+             {isOwner ? (
+               <button type="button" className="mini ghost hb-danger" disabled={busy} onClick={async () => {
+                 if (!window.confirm(`Delete "${group.name}"? Its habits and history are deleted for everyone.`)) return
+-                await run(() => deleteHabitGroup(group.id), 'Group deleted')
+-                onClose()
++                await run(() => deleteHabitGroup(group.id), 'Group deleted', { close: true })
+               }}>Delete group</button>
+             ) : (
+               <button type="button" className="mini ghost hb-danger" disabled={busy} onClick={async () => {
+                 if (!window.confirm(`Leave "${group.name}"?`)) return
+-                await run(() => removeHabitGroupMember(group.id, userId), 'You left the group')
+-                onClose()
++                await run(() => removeHabitGroupMember(group.id, userId), 'You left the group', { close: true })
+               }}>Leave group</button>
+             )}
+           </div>
+@@ -442,10 +441,10 @@ export function GroupInviteSheet({ group, onClose }) {
+             const url = new URL('./index.html', window.location.href)
+             url.searchParams.set('habit_group_invite', invite.token)
+             return (
+-              <li className="hb-item" key={invite.token}>
++              <li className="hb-item hb-invite" key={invite.token}>
+                 <div className="hb-item-main">
+                   <strong>{invite.accepted_count} {invite.accepted_count === 1 ? 'person has' : 'people have'} joined</strong>
+-                  <small>Expires {new Date(invite.expires_at).toLocaleString()}</small>
++                  <small>Expires {new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(invite.expires_at))}</small>
+                   <input aria-label="Group invite link" value={url.href} readOnly onFocus={(event) => event.target.select()} />
+                 </div>
+                 <button type="button" className="mini" disabled={busy} onClick={() => copy(invite.token)}>Copy</button>
+diff --git a/src/habits/Habits.css b/src/habits/Habits.css
+index c3cd863..c386680 100644
+--- a/src/habits/Habits.css
++++ b/src/habits/Habits.css
+@@ -1,12 +1,14 @@
+ /* Habits module. Uses the app's existing colour variables, so themes and dark mode just work. */
+ .hb-page { display:grid; gap:14px; min-width:0 }
++.hb-page .mini { font-family:inherit }
+ .hb-tabs { flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none; gap:8px }
+-.hb-tabs .chip { flex:1 0 auto; min-height:40px; padding:0 16px; font-size:.88rem }
++.hb-tabs .chip { flex:1 1 auto; min-width:0; min-height:40px; padding:0 10px; font-size:.88rem }
+ .hb-today, .hb-board, .hb-friends, .hb-section { display:grid; gap:12px; min-width:0 }
+ .hb-h3 { margin:6px 0 0; font-size:.78rem; font-weight:750; letter-spacing:.08em; text-transform:uppercase; color:var(--muted) }
+ .hb-section-toggle { display:flex; align-items:center; justify-content:space-between; gap:10px; width:100%; min-height:42px; padding:2px 4px; border:0; border-radius:12px; background:transparent; color:inherit; font:inherit; text-align:left; cursor:pointer }
+ .hb-section-toggle:active { background:color-mix(in srgb,var(--brand) 5%,transparent) }
+-.hb-section-meta { display:flex; align-items:center; gap:8px; color:var(--muted); font-size:.76rem; font-weight:650 }
++.hb-section-toggle .hb-h3 { min-width:0 }
++.hb-section-meta { flex:none; white-space:nowrap; display:flex; align-items:center; gap:8px; color:var(--muted); font-size:.76rem; font-weight:650 }
+ .hb-section-meta i { display:grid; place-items:center; width:25px; height:25px; border-radius:50%; background:var(--card); color:var(--brand); font-size:1rem; font-style:normal }
+ .hb-section-toggle:focus-visible { outline:2px solid var(--brand); outline-offset:2px }
+ .hb-board-head { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap }
+@@ -37,7 +39,7 @@
+ .hb-card.is-done { border-color:color-mix(in srgb,var(--down) 40%,var(--line)); background:color-mix(in srgb,var(--down) 5%,var(--card)) }
+ .hb-card-head { display:flex; align-items:center; gap:12px; width:100%; padding:0; border:0; background:none; color:inherit; font:inherit; text-align:left; cursor:pointer }
+ .hb-card-title { display:grid; flex:1; min-width:0; gap:1px }
+-.hb-card-title strong { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
++.hb-card-title strong { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; overflow-wrap:anywhere }
+ .hb-card-title small, .hb-leader-main small, .hb-item-main small, .hb-mini-main small { color:var(--muted); font-size:.78rem }
+ .hb-streak { flex:none; padding:4px 10px; border-radius:99px; background:var(--bg); color:var(--muted); font-size:.82rem; font-weight:700; font-variant-numeric:tabular-nums }
+ .hb-streak.lit { color:var(--warm); background:color-mix(in srgb,var(--warm) 12%,var(--card)) }
+@@ -81,8 +83,8 @@
+ .hb-danger { color:var(--danger) }
+ .hb-actions { grid-template-columns:1fr 1fr }
+ .hb-log { display:grid; gap:12px }
+-.hb-days { flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none }
+-.hb-days .chip { flex:none; min-height:40px; padding:0 14px; font-size:.84rem }
++.hb-days { display:grid; grid-template-columns:1fr 1fr }
++.hb-days .chip { min-height:40px; padding:0 8px; font-size:.84rem }
+ .hb-sheet select { width:100%; min-height:48px; padding:0 12px; border:1px solid var(--line); border-radius:12px; background:var(--bg); color:var(--ink); font:inherit }
+ .hb-sheet .sheet-head { min-width:0; gap:8px }
+ .hb-sheet .sheet-head h2 { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+@@ -108,7 +110,11 @@
+ .hb-dot.done { background:var(--brand) }
+ 
+ .hb-versus { display:grid; gap:8px; padding:14px 16px }
+-.hb-versus-names { display:flex; justify-content:space-between; font-size:.9rem; font-weight:700 }
++.hb-versus-names { display:flex; justify-content:space-between; gap:16px; font-size:.9rem; font-weight:700 }
++.hb-versus-names span { display:grid; min-width:0 }
++.hb-versus-names span:last-child { text-align:right }
++.hb-versus-names em { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-style:normal }
++.hb-versus-names b { color:var(--muted); font-size:.8rem }
+ .hb-versus-bar { display:block; height:10px; border-radius:99px; background:color-mix(in srgb,var(--warm) 55%,var(--line)); overflow:hidden }
+ .hb-versus-bar i { display:block; height:100%; background:var(--brand-gradient); transition:width .3s ease }
+ 
+@@ -120,6 +126,10 @@
+ .hb-item { display:flex; align-items:center; gap:10px; padding:8px; border-radius:14px }
+ .hb-item .mini { min-height:40px; font-size:.82rem }
+ .hb-item-main { display:grid; flex:1; min-width:0; gap:1px }
++.hb-invite { flex-wrap:wrap }
++.hb-invite .hb-item-main { flex-basis:100% }
++.hb-invite input { width:100%; min-height:42px; margin-top:6px; padding:0 10px; border:1px solid var(--line); border-radius:12px; background:var(--bg); color:var(--ink); font:inherit; font-size:.82rem }
++.hb-invite .mini { flex:1 }
+ .hb-item-btn { width:100%; border:0; background:none; color:inherit; font:inherit; text-align:left; cursor:pointer }
+ .hb-item-btn:active { background:var(--select-focus) }
+ 
+diff --git a/src/habits/Habits.jsx b/src/habits/Habits.jsx
+index f448353..28b7970 100644
+--- a/src/habits/Habits.jsx
++++ b/src/habits/Habits.jsx
+@@ -22,7 +22,7 @@ function useToday() {
+ 
+ const TABS = [['today', 'Today'], ['board', 'Leaderboard'], ['groups', 'Groups']]
+ 
+-export default function Habits({ user, addToken, notice }) {
++export default function Habits({ user, addToken, onAddHandled, notice }) {
+   const today = useToday()
+   const [tab, setTab] = useState('today')
+   const [data, setData] = useState({ habits: [], groups: [], network: [], myLogs: [], stats: [] })
+@@ -34,11 +34,14 @@ export default function Habits({ user, addToken, notice }) {
+   const [boardSort, setBoardSort] = useState('points')
+   const [collapsedGroups, setCollapsedGroups] = useState(() => new Set())
+   const loadCount = useRef(0)
++  const toastTimer = useRef(0)
+ 
+   const flash = useCallback((text) => {
+     setToast(text)
+-    window.setTimeout(() => setToast(''), 2200)
++    window.clearTimeout(toastTimer.current)
++    toastTimer.current = window.setTimeout(() => setToast(''), 2200)
+   }, [])
++  useEffect(() => () => window.clearTimeout(toastTimer.current), [])
+ 
+   const load = useCallback(async () => {
+     const run = ++loadCount.current
+@@ -58,15 +61,16 @@ export default function Habits({ user, addToken, notice }) {
+   }, [user.id, today])
+ 
+   useEffect(() => { load() }, [load])
++  // Handle each "+" press once, and only after groups have loaded.
+   useEffect(() => {
+-    if (addToken > 0) {
+-      if (data.groups.length) setSheet({ type: 'new', groupId: data.groups[0].id })
+-      else {
+-        setTab('groups')
+-        setSheet({ type: 'group' })
+-      }
++    if (!addToken || loading) return
++    if (data.groups.length) setSheet({ type: 'new', groupId: data.groups[0].id })
++    else if (!error) {
++      setTab('groups')
++      setSheet({ type: 'group' })
+     }
+-  }, [addToken])
++    onAddHandled()
++  }, [addToken, loading])
+ 
+   const names = useMemo(() => new Map(data.network.map((person) => [person.id, person.name])), [data.network])
+   const groupById = useMemo(() => new Map(data.groups.map((group) => [group.id, group])), [data.groups])
+@@ -87,6 +91,7 @@ export default function Habits({ user, addToken, notice }) {
+   // Optimistic: update the card at once, then confirm with the server.
+   async function logToday(habit, value) {
+     const key = (log) => log.habit_id === habit.id && log.log_date === today
++    const previous = data.myLogs.find(key)
+     setData((current) => ({
+       ...current,
+       myLogs: value > 0
+@@ -99,8 +104,15 @@ export default function Habits({ user, addToken, notice }) {
+       await refreshStats()
+       if (value > 0 && isDone(habit, value)) flash('Nice — logged ✓')
+     } catch (e) {
+-      setError(e.message || 'Could not save')
+-      load()
++      // Put the old value back even if the reload also fails (e.g. offline).
++      setData((current) => ({
++        ...current,
++        myLogs: [...current.myLogs.filter((log) => !key(log)), ...(previous ? [previous] : [])],
++      }))
++      await load() // load() clears the error, so report the failure after it
++      const message = `Not saved: ${e.message || 'please try again'}`
++      setError(message)
++      flash(message)
+     }
+   }
+ 
+@@ -128,7 +140,7 @@ export default function Habits({ user, addToken, notice }) {
+         weekValue={(date) => logValue(habit.id, date)}
+         standing={groupById.has(habit.group_id) && ranked.length > 1 && myRank
+           ? (myRank.rank === 1
+-            ? (ranked.filter((row) => row.rank === 1).length === 1 ? 'You lead 🏁' : 'Tied for 1st')
++            ? (ranked.filter((row) => row.rank === 1).length === 1 ? 'You lead\u00a0🏁' : 'Tied for 1st')
+             : `#${myRank.rank} of ${ranked.length} · ${names.get(leader.member_id) || 'Someone'} leads`)
+           : ''}
+         onSave={(next) => logToday(habit, next)}
+@@ -205,7 +217,7 @@ export default function Habits({ user, addToken, notice }) {
+                 <div className="hb-empty card">
+                   <span className="hb-empty-icon" aria-hidden="true">🏆</span>
+                   <strong>Create a group to get started</strong>
+-                  <p className="muted">Create a group, add people from your People list, and track the same habits together.</p>
++                  <p className="muted">Create a group, share its invite link, and track the same habits together.</p>
+                   <button type="button" className="mini hb-primary" onClick={() => setTab('groups')}>Set up a group</button>
+                 </div>
+               ) : (
+@@ -229,7 +241,12 @@ export default function Habits({ user, addToken, notice }) {
+                       {boardRows.length === 2 && totalPoints > 0 && (
+                         <div className="card hb-versus" aria-label="Head to head by points">
+                           <div className="hb-versus-names">
+-                            {boardRows.map((row) => <span key={row.member_id}>{row.member_id === user.id ? 'You' : names.get(row.member_id) || 'Someone'} · {row.points}</span>)}
++                            {boardRows.map((row) => (
++                              <span key={row.member_id}>
++                                <em>{row.member_id === user.id ? 'You' : names.get(row.member_id) || 'Someone'}</em>
++                                <b>{row.points} pts</b>
++                              </span>
++                            ))}
+                           </div>
+                           <div className="hb-versus-bar" aria-hidden="true">
+                             <i style={{ width: `${(boardRows[0].points / totalPoints) * 100}%` }} />
+                             

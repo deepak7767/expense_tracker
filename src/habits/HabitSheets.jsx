@@ -225,7 +225,7 @@ export function HabitDetailSheet({ habit, group, rows, names, userId, onClose, o
         ) : (
           <form className="hb-row" onSubmit={(event) => { event.preventDefault(); const value = Number(draft); if (draft !== '' && value >= 0) save(value) }}>
             <label className="field">
-              <span>{habit.unit || 'Amount'} on {dayLabel(date, today).toLowerCase()}</span>
+              <span>{habit.unit || 'Amount'} · {dayLabel(date, today)}</span>
               <input inputMode="decimal" value={draft} placeholder={formatValue(habit.target)} onChange={(event) => setDraft(event.target.value.replace(/[^0-9.]/g, ''))} />
             </label>
             <button type="submit" className="mini hb-primary" disabled={busy || draft === ''}>Save</button>
@@ -273,11 +273,13 @@ export function GroupSheet({ group, names, userId, onClose, onChanged, onShareLi
   const [renaming, setRenaming] = useState(false)
   const memberIds = group?.member_ids ?? []
 
-  async function run(action, done) {
+  // The sheet closes only if the action worked; on failure it stays open with the error.
+  async function run(action, done, { close = false } = {}) {
     setBusy(true)
     setError('')
     try {
       await action()
+      if (close) onClose() // before reloading, so a removed group never renders as "New group"
       await onChanged(done)
     } catch (e) {
       setError(e.message || 'Something went wrong')
@@ -289,8 +291,7 @@ export function GroupSheet({ group, names, userId, onClose, onChanged, onShareLi
   async function create(event) {
     event.preventDefault()
     if (!name.trim()) return setError('Give the group a name.')
-    await run(async () => { await createHabitGroup(name) }, 'Group created')
-    onClose()
+    await run(() => createHabitGroup(name), 'Group created', { close: true })
   }
 
   return (
@@ -347,14 +348,12 @@ export function GroupSheet({ group, names, userId, onClose, onChanged, onShareLi
             {isOwner ? (
               <button type="button" className="mini ghost hb-danger" disabled={busy} onClick={async () => {
                 if (!window.confirm(`Delete "${group.name}"? Its habits and history are deleted for everyone.`)) return
-                await run(() => deleteHabitGroup(group.id), 'Group deleted')
-                onClose()
+                await run(() => deleteHabitGroup(group.id), 'Group deleted', { close: true })
               }}>Delete group</button>
             ) : (
               <button type="button" className="mini ghost hb-danger" disabled={busy} onClick={async () => {
                 if (!window.confirm(`Leave "${group.name}"?`)) return
-                await run(() => removeHabitGroupMember(group.id, userId), 'You left the group')
-                onClose()
+                await run(() => removeHabitGroupMember(group.id, userId), 'You left the group', { close: true })
               }}>Leave group</button>
             )}
           </div>
@@ -442,10 +441,10 @@ export function GroupInviteSheet({ group, onClose }) {
             const url = new URL('./index.html', window.location.href)
             url.searchParams.set('habit_group_invite', invite.token)
             return (
-              <li className="hb-item" key={invite.token}>
+              <li className="hb-item hb-invite" key={invite.token}>
                 <div className="hb-item-main">
                   <strong>{invite.accepted_count} {invite.accepted_count === 1 ? 'person has' : 'people have'} joined</strong>
-                  <small>Expires {new Date(invite.expires_at).toLocaleString()}</small>
+                  <small>Expires {new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(invite.expires_at))}</small>
                   <input aria-label="Group invite link" value={url.href} readOnly onFocus={(event) => event.target.select()} />
                 </div>
                 <button type="button" className="mini" disabled={busy} onClick={() => copy(invite.token)}>Copy</button>

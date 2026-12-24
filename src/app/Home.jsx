@@ -770,7 +770,7 @@ export default function Home({ user, inviteNotice, habitNotice = '', onSignOut }
         </section>
         {activeView === 'habits' && (
           <Suspense fallback={<p className="muted" role="status">Loading habits…</p>}>
-            <Habits user={user} addToken={habitAddToken} notice={habitNotice} />
+            <Habits user={user} addToken={habitAddToken} onAddHandled={() => setHabitAddToken(0)} notice={habitNotice} />
           </Suspense>
         )}
         {activeView === 'reminders' && <TasksPanel user={user} members={lookups.members} reloadToken={tasksReload} onAdd={() => setTaskAddOpen(true)} />}

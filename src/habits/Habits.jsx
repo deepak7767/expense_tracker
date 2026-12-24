@@ -22,7 +22,7 @@ function useToday() {
 
 const TABS = [['today', 'Today'], ['board', 'Leaderboard'], ['groups', 'Groups']]
 
-export default function Habits({ user, addToken, notice }) {
+export default function Habits({ user, addToken, onAddHandled, notice }) {
   const today = useToday()
   const [tab, setTab] = useState('today')
   const [data, setData] = useState({ habits: [], groups: [], network: [], myLogs: [], stats: [] })
@@ -34,11 +34,14 @@ export default function Habits({ user, addToken, notice }) {
   const [boardSort, setBoardSort] = useState('points')
   const [collapsedGroups, setCollapsedGroups] = useState(() => new Set())
   const loadCount = useRef(0)
+  const toastTimer = useRef(0)
 
   const flash = useCallback((text) => {
     setToast(text)
-    window.setTimeout(() => setToast(''), 2200)
+    window.clearTimeout(toastTimer.current)
+    toastTimer.current = window.setTimeout(() => setToast(''), 2200)
   }, [])
+  useEffect(() => () => window.clearTimeout(toastTimer.current), [])
 
   const load = useCallback(async () => {
     const run = ++loadCount.current
@@ -58,15 +61,16 @@ export default function Habits({ user, addToken, notice }) {
   }, [user.id, today])
 
   useEffect(() => { load() }, [load])
+  // Handle each "+" press once, and only after groups have loaded.
   useEffect(() => {
-    if (addToken > 0) {
-      if (data.groups.length) setSheet({ type: 'new', groupId: data.groups[0].id })
-      else {
-        setTab('groups')
-        setSheet({ type: 'group' })
-      }
+    if (!addToken || loading) return
+    if (data.groups.length) setSheet({ type: 'new', groupId: data.groups[0].id })
+    else if (!error) {
+      setTab('groups')
+      setSheet({ type: 'group' })
     }
-  }, [addToken])
+    onAddHandled()
+  }, [addToken, loading])
 
   const names = useMemo(() => new Map(data.network.map((person) => [person.id, person.name])), [data.network])
   const groupById = useMemo(() => new Map(data.groups.map((group) => [group.id, group])), [data.groups])
@@ -87,6 +91,7 @@ export default function Habits({ user, addToken, notice }) {
   // Optimistic: update the card at once, then confirm with the server.
   async function logToday(habit, value) {
     const key = (log) => log.habit_id === habit.id && log.log_date === today
+    const previous = data.myLogs.find(key)
     setData((current) => ({
       ...current,
       myLogs: value > 0
@@ -99,8 +104,15 @@ export default function Habits({ user, addToken, notice }) {
       await refreshStats()
       if (value > 0 && isDone(habit, value)) flash('Nice — logged ✓')
     } catch (e) {
-      setError(e.message || 'Could not save')
-      load()
+      // Put the old value back even if the reload also fails (e.g. offline).
+      setData((current) => ({
+        ...current,
+        myLogs: [...current.myLogs.filter((log) => !key(log)), ...(previous ? [previous] : [])],
+      }))
+      await load() // load() clears the error, so report the failure after it
+      const message = `Not saved: ${e.message || 'please try again'}`
+      setError(message)
+      flash(message)
     }
   }
 
@@ -128,7 +140,7 @@ export default function Habits({ user, addToken, notice }) {
         weekValue={(date) => logValue(habit.id, date)}
         standing={groupById.has(habit.group_id) && ranked.length > 1 && myRank
           ? (myRank.rank === 1
-            ? (ranked.filter((row) => row.rank === 1).length === 1 ? 'You lead 🏁' : 'Tied for 1st')
+            ? (ranked.filter((row) => row.rank === 1).length === 1 ? 'You lead\u00a0🏁' : 'Tied for 1st')
             : `#${myRank.rank} of ${ranked.length} · ${names.get(leader.member_id) || 'Someone'} leads`)
           : ''}
         onSave={(next) => logToday(habit, next)}
@@ -205,7 +217,7 @@ export default function Habits({ user, addToken, notice }) {
                 <div className="hb-empty card">
                   <span className="hb-empty-icon" aria-hidden="true">🏆</span>
                   <strong>Create a group to get started</strong>
-                  <p className="muted">Create a group, add people from your People list, and track the same habits together.</p>
+                  <p className="muted">Create a group, share its invite link, and track the same habits together.</p>
                   <button type="button" className="mini hb-primary" onClick={() => setTab('groups')}>Set up a group</button>
                 </div>
               ) : (
@@ -229,7 +241,12 @@ export default function Habits({ user, addToken, notice }) {
                       {boardRows.length === 2 && totalPoints > 0 && (
                         <div className="card hb-versus" aria-label="Head to head by points">
                           <div className="hb-versus-names">
-                            {boardRows.map((row) => <span key={row.member_id}>{row.member_id === user.id ? 'You' : names.get(row.member_id) || 'Someone'} · {row.points}</span>)}
+                            {boardRows.map((row) => (
+                              <span key={row.member_id}>
+                                <em>{row.member_id === user.id ? 'You' : names.get(row.member_id) || 'Someone'}</em>
+                                <b>{row.points} pts</b>
+                              </span>
+                            ))}
                           </div>
                           <div className="hb-versus-bar" aria-hidden="true">
                             <i style={{ width: `${(boardRows[0].points / totalPoints) * 100}%` }} />

@@ -7,8 +7,8 @@ A fourth section of the app, next to Expenses and Tasks. Habits belong to a grou
 
 | | |
 |---|---|
-| **People** | Uses the app's general People connections. The same person can appear in Expenses, Tasks and Habits. |
-| **Groups** | Groups hold up to 20 people and can be as small as two. Only the owner adds people, and only from the general People list. |
+| **People** | People join a group through its invite link. This gives access to that group's habits only. |
+| **Groups** | Groups hold up to 20 people and can be as small as two. The owner shares an invite link, valid for 24 hours. |
 | **Habits** | Every habit belongs to a group. Everyone in that group tracks it, so it is head to head. |
 | **Tracking** | **Yes / no**: one check-in a day. **Measure a number**: a daily target with a unit (8000 steps, 2 litres, 30 pages). A day is *done* when the logged value reaches the target. |
 | **Competing** | Per-habit and group-wide leaderboards sorted by Streak, Points or This week. Two-person groups also get a head-to-head points bar. |
@@ -36,14 +36,14 @@ habits(id, owner_id, group_id, title, emoji, kind check|number, target, unit)
 habit_logs(habit_id, member_id, log_date, value)    one row per person per habit per day
 ```
 
-Functions: `add_habit_group_member`, `remove_habit_group_member`, `habit_network_names`, and
+Functions: `accept_habit_group_invite`, `revoke_habit_group_invite`, `remove_habit_group_member`, `habit_network_names`, and
 `habit_stats_all(p_today)`, which returns every streak, point total and weekly count in one
 query (gaps-and-islands in SQL, so history is never downloaded to the phone).
 
 ## Security
 
 - Row Level Security on every table. The same rules apply whatever the app code does.
-- Friends and group membership change only through functions that check who is asking.
+- Group membership changes only through functions that check who is asking.
 - Group size limits and "owner/group/type never change" are enforced by database triggers.
 - `habit_network_names()` supplies names for the Habits screens. The module does not broaden
   access to the `members` table.
@@ -58,14 +58,13 @@ query (gaps-and-islands in SQL, so history is never downloaded to the phone).
 2. **Habit detail**: log any of the last 4 days, 14-day dots per person, leaderboard with sorting,
    edit / delete for the habit's owner.
 3. **Leaderboard**: choose a group; combined ranking across its habits, then habit by habit.
-4. **Groups**: create and manage groups, add people from the shared People connections, and create habits for a group.
+4. **Groups**: create and manage groups, share invite links, and create habits for a group.
 
 The `+` button on the Habits tab adds a habit. Long-pressing it offers Expense / Task / Habit.
 
 ## Not in this version (easy follow-ups)
 
 - Weekly-frequency habits ("4 times a week") and "less than" targets (screen time).
-- Group invite links (connect through People first, then the owner adds people to the group).
 - Reminders and push notifications.
 - Challenges with an end date and a winner.
 - Reactions or nudges between friends.

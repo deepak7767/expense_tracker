@@ -1,12 +1,14 @@
 /* Habits module. Uses the app's existing colour variables, so themes and dark mode just work. */
 .hb-page { display:grid; gap:14px; min-width:0 }
+.hb-page .mini { font-family:inherit }
 .hb-tabs { flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none; gap:8px }
-.hb-tabs .chip { flex:1 0 auto; min-height:40px; padding:0 16px; font-size:.88rem }
+.hb-tabs .chip { flex:1 1 auto; min-width:0; min-height:40px; padding:0 10px; font-size:.88rem }
 .hb-today, .hb-board, .hb-friends, .hb-section { display:grid; gap:12px; min-width:0 }
 .hb-h3 { margin:6px 0 0; font-size:.78rem; font-weight:750; letter-spacing:.08em; text-transform:uppercase; color:var(--muted) }
 .hb-section-toggle { display:flex; align-items:center; justify-content:space-between; gap:10px; width:100%; min-height:42px; padding:2px 4px; border:0; border-radius:12px; background:transparent; color:inherit; font:inherit; text-align:left; cursor:pointer }
 .hb-section-toggle:active { background:color-mix(in srgb,var(--brand) 5%,transparent) }
-.hb-section-meta { display:flex; align-items:center; gap:8px; color:var(--muted); font-size:.76rem; font-weight:650 }
+.hb-section-toggle .hb-h3 { min-width:0 }
+.hb-section-meta { flex:none; white-space:nowrap; display:flex; align-items:center; gap:8px; color:var(--muted); font-size:.76rem; font-weight:650 }
 .hb-section-meta i { display:grid; place-items:center; width:25px; height:25px; border-radius:50%; background:var(--card); color:var(--brand); font-size:1rem; font-style:normal }
 .hb-section-toggle:focus-visible { outline:2px solid var(--brand); outline-offset:2px }
 .hb-board-head { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap }
@@ -37,7 +39,7 @@
 .hb-card.is-done { border-color:color-mix(in srgb,var(--down) 40%,var(--line)); background:color-mix(in srgb,var(--down) 5%,var(--card)) }
 .hb-card-head { display:flex; align-items:center; gap:12px; width:100%; padding:0; border:0; background:none; color:inherit; font:inherit; text-align:left; cursor:pointer }
 .hb-card-title { display:grid; flex:1; min-width:0; gap:1px }
-.hb-card-title strong { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.hb-card-title strong { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; overflow-wrap:anywhere }
 .hb-card-title small, .hb-leader-main small, .hb-item-main small, .hb-mini-main small { color:var(--muted); font-size:.78rem }
 .hb-streak { flex:none; padding:4px 10px; border-radius:99px; background:var(--bg); color:var(--muted); font-size:.82rem; font-weight:700; font-variant-numeric:tabular-nums }
 .hb-streak.lit { color:var(--warm); background:color-mix(in srgb,var(--warm) 12%,var(--card)) }
@@ -81,8 +83,8 @@
 .hb-danger { color:var(--danger) }
 .hb-actions { grid-template-columns:1fr 1fr }
 .hb-log { display:grid; gap:12px }
-.hb-days { flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none }
-.hb-days .chip { flex:none; min-height:40px; padding:0 14px; font-size:.84rem }
+.hb-days { display:grid; grid-template-columns:1fr 1fr }
+.hb-days .chip { min-height:40px; padding:0 8px; font-size:.84rem }
 .hb-sheet select { width:100%; min-height:48px; padding:0 12px; border:1px solid var(--line); border-radius:12px; background:var(--bg); color:var(--ink); font:inherit }
 .hb-sheet .sheet-head { min-width:0; gap:8px }
 .hb-sheet .sheet-head h2 { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
@@ -108,7 +110,11 @@
 .hb-dot.done { background:var(--brand) }
 
 .hb-versus { display:grid; gap:8px; padding:14px 16px }
-.hb-versus-names { display:flex; justify-content:space-between; font-size:.9rem; font-weight:700 }
+.hb-versus-names { display:flex; justify-content:space-between; gap:16px; font-size:.9rem; font-weight:700 }
+.hb-versus-names span { display:grid; min-width:0 }
+.hb-versus-names span:last-child { text-align:right }
+.hb-versus-names em { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-style:normal }
+.hb-versus-names b { color:var(--muted); font-size:.8rem }
 .hb-versus-bar { display:block; height:10px; border-radius:99px; background:color-mix(in srgb,var(--warm) 55%,var(--line)); overflow:hidden }
 .hb-versus-bar i { display:block; height:100%; background:var(--brand-gradient); transition:width .3s ease }
 
@@ -120,6 +126,10 @@
 .hb-item { display:flex; align-items:center; gap:10px; padding:8px; border-radius:14px }
 .hb-item .mini { min-height:40px; font-size:.82rem }
 .hb-item-main { display:grid; flex:1; min-width:0; gap:1px }
+.hb-invite { flex-wrap:wrap }
+.hb-invite .hb-item-main { flex-basis:100% }
+.hb-invite input { width:100%; min-height:42px; margin-top:6px; padding:0 10px; border:1px solid var(--line); border-radius:12px; background:var(--bg); color:var(--ink); font:inherit; font-size:.82rem }
+.hb-invite .mini { flex:1 }
 .hb-item-btn { width:100%; border:0; background:none; color:inherit; font:inherit; text-align:left; cursor:pointer }
 .hb-item-btn:active { background:var(--select-focus) }
 
