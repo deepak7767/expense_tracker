@@ -9,7 +9,7 @@ A fourth section of the app, next to Expenses and Tasks. Habits belong to a grou
 |---|---|
 | **People** | People join a group through its invite link. This gives access to that group's habits only. |
 | **Groups** | Groups hold up to 20 people and can be as small as two. The owner shares an invite link, valid for 24 hours. |
-| **Habits** | Every habit belongs to a group. Everyone in that group tracks it, so it is head to head. |
+| **Habits** | A habit is personal (only you see it) or belongs to a group, where everyone tracks it head to head. |
 | **Tracking** | **Yes / no**: one check-in a day. **Measure a number**: a daily target with a unit (8000 steps, 2 litres, 30 pages). A day is *done* when the logged value reaches the target. |
 | **Competing** | Per-habit and group-wide leaderboards sorted by Streak, Points or This week. Two-person groups also get a head-to-head points bar. |
 | **Motivation** | Points and badges, all derived from the logs. |

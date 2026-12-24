@@ -105,8 +105,9 @@ export function HabitFormSheet({ habit, groups, defaultGroupId = '', onClose, on
 
         {!editing && (
           <div className="field">
-            <span>Group</span>
+            <span>Who is it for?</span>
             <div className="chips">
+              <button type="button" className={`chip${!groupId ? ' on' : ''}`} onClick={() => setGroupId('')}>🙋 Just me</button>
               {groups.map((group) => (
                 <button type="button" key={group.id} className={`chip${groupId === group.id ? ' on' : ''}`} onClick={() => setGroupId(group.id)}>
                   {GROUP_KINDS[group.kind].emoji} {group.name}
@@ -114,12 +115,11 @@ export function HabitFormSheet({ habit, groups, defaultGroupId = '', onClose, on
               ))}
             </div>
             {groupId && <p className="muted hb-note">Everyone in this group will track this habit and compete on it.</p>}
-            {groups.length === 0 && <p className="muted hb-note">Create a group in the Groups tab before adding a habit.</p>}
           </div>
         )}
 
         {error && <p className="error" role="alert">{error}</p>}
-        <button type="submit" className="mini hb-primary hb-save-button" disabled={saving || (!editing && (!groups.length || !groupId))}>
+        <button type="submit" className="mini hb-primary hb-save-button" disabled={saving}>
           <span className="hb-save-mark" aria-hidden="true">{saving ? '◌' : '✓'}</span>
           {saving ? 'Saving…' : editing ? 'Save changes' : 'Save habit'}
         </button>

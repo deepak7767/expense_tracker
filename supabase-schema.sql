@@ -982,22 +982,8 @@ create table if not exists public.habits (
   created_at timestamptz not null default now(),
   check (kind = 'number' or target = 1)
 );
-do $$
-declare
-  v_owner uuid;
-  v_group uuid;
-begin
-  for v_owner in select distinct owner_id from public.habits where group_id is null loop
-    insert into public.habit_groups (name, kind, created_by)
-    values ('My habits', 'friends', v_owner)
-    returning id into v_group;
-    insert into public.habit_group_members (group_id, member_id)
-    values (v_group, v_owner)
-    on conflict do nothing;
-    update public.habits set group_id = v_group where owner_id = v_owner and group_id is null;
-  end loop;
-end $$;
-alter table public.habits alter column group_id set not null;
+-- A habit with no group is personal: only its owner sees and tracks it.
+alter table public.habits alter column group_id drop not null;
 create index if not exists habits_owner_idx on public.habits (owner_id);
 create index if not exists habits_group_idx on public.habits (group_id);
 
@@ -1044,7 +1030,8 @@ language sql stable security definer set search_path = public, pg_temp as $$
     select 1 from public.habits h
     where h.id = p_habit
       and (
-        h.group_id is not null and exists (
+        (h.group_id is null and h.owner_id = p_member)
+        or exists (
           select 1 from public.habit_group_members gm
           where gm.group_id = h.group_id and gm.member_id = p_member
         )
@@ -1120,12 +1107,12 @@ drop policy if exists "habits insert" on public.habits;
 create policy "habits insert" on public.habits for insert to authenticated
   with check (
     owner_id = auth.uid()
-      and group_id is not null and public.is_habit_group_member(group_id)
+      and (group_id is null or public.is_habit_group_member(group_id))
   );
 drop policy if exists "habits update own" on public.habits;
 create policy "habits update own" on public.habits for update to authenticated
   using (owner_id = auth.uid())
-  with check (owner_id = auth.uid() and group_id is not null and public.is_habit_group_member(group_id));
+  with check (owner_id = auth.uid() and (group_id is null or public.is_habit_group_member(group_id)));
 drop policy if exists "habits delete own" on public.habits;
 create policy "habits delete own" on public.habits for delete to authenticated
   using (owner_id = auth.uid());
@@ -1364,6 +1351,8 @@ language sql stable set search_path = public, pg_temp as $$
     select h.id as habit_id, gm.member_id
     from public.habits h
     join public.habit_group_members gm on gm.group_id = h.group_id
+    union all
+    select h.id, h.owner_id from public.habits h where h.group_id is null
   ),
   logs as (
     select l.habit_id, l.member_id, l.log_date, l.value, (l.value >= h.target) as is_done

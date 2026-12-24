@@ -61,14 +61,10 @@ export default function Habits({ user, addToken, onAddHandled, notice }) {
   }, [user.id, today])
 
   useEffect(() => { load() }, [load])
-  // Handle each "+" press once, and only after groups have loaded.
+  // Handle each "+" press once, and only after habits have loaded.
   useEffect(() => {
     if (!addToken || loading) return
-    if (data.groups.length) setSheet({ type: 'new', groupId: data.groups[0].id })
-    else if (!error) {
-      setTab('groups')
-      setSheet({ type: 'group' })
-    }
+    if (!error) setSheet({ type: 'new', groupId: '' })
     onAddHandled()
   }, [addToken, loading])
 
@@ -124,6 +120,7 @@ export default function Habits({ user, addToken, onAddHandled, notice }) {
     return grouped
   }, [data.habits, data.groups])
 
+  const personal = data.habits.filter((habit) => !habit.group_id)
   const detailHabit = sheet?.type === 'detail' || sheet?.type === 'edit' ? data.habits.find((habit) => habit.id === sheet.habitId) : null
   const doneToday = data.habits.filter((habit) => isDone(habit, logValue(habit.id, today))).length
 
@@ -182,11 +179,15 @@ export default function Habits({ user, addToken, onAddHandled, notice }) {
               {data.habits.length === 0 && (
                 <div className="hb-empty card">
                   <span className="hb-empty-icon" aria-hidden="true">🌱</span>
-                  <strong>{data.groups.length ? 'Build your first group habit' : 'Create a group to get started'}</strong>
-                  <p className="muted">Habits belong to a group, even if it is just you and one other person.</p>
-                  {data.groups.length
-                    ? <button type="button" className="mini hb-primary" onClick={() => setSheet({ type: 'new', groupId: data.groups[0].id })}>Add a habit</button>
-                    : <button type="button" className="mini hb-primary" onClick={() => { setTab('groups'); setSheet({ type: 'group' }) }}>Create a group</button>}
+                  <strong>Build your first habit</strong>
+                  <p className="muted">Keep it to yourself, or share it with a group and compete.</p>
+                  <button type="button" className="mini hb-primary" onClick={() => setSheet({ type: 'new', groupId: '' })}>Add a habit</button>
+                </div>
+              )}
+              {personal.length > 0 && (
+                <div className="hb-section">
+                  <span className="hb-h3">🙋 Just me</span>
+                  {personal.map(card)}
                 </div>
               )}
               {sections.map(({ group, habits }) => (
@@ -361,12 +362,12 @@ export default function Habits({ user, addToken, onAddHandled, notice }) {
 
 // One habit on the Today tab --------------------------------------------------------------------------------------
 function HabitCard({ habit, stat, value, today, weekValue, standing, onSave, onOpen }) {
-  const [draft, setDraft] = useState(value ? formatValue(value) : '')
-  useEffect(() => { setDraft(value ? formatValue(value) : '') }, [value])
+  const [draft, setDraft] = useState('') // amount to add to today's total
   const done = isDone(habit, value)
   const streak = stat?.current_streak ?? 0
   const days = lastDays(7, today)
   const percent = Math.min(100, (Number(value) / habit.target) * 100)
+  const left = Math.max(0, habit.target - Number(value))
 
   return (
     <article className={`hb-card card${done ? ' is-done' : ''}`}>
@@ -374,7 +375,7 @@ function HabitCard({ habit, stat, value, today, weekValue, standing, onSave, onO
         <span className="hb-emoji-lg" aria-hidden="true">{habit.emoji || '🎯'}</span>
         <span className="hb-card-title">
           <strong>{habit.title}</strong>
-          <small>{habit.kind === 'number' ? progressText(habit, value) : done ? 'Done today' : 'Not done yet'}{standing ? ` · ${standing}` : ''}</small>
+          <small>{habit.kind === 'number' ? `${progressText(habit, value)}${left ? ` · ${formatValue(left)} to go` : ''}` : done ? 'Done today' : 'Not done yet'}{standing ? ` · ${standing}` : ''}</small>
         </span>
         <span className={`hb-streak${streak > 0 ? ' lit' : ''}`} title="Current streak">🔥 {streak}</span>
       </button>
@@ -393,9 +394,15 @@ function HabitCard({ habit, stat, value, today, weekValue, standing, onSave, onO
             {done ? '✓' : ''}
           </button>
         ) : (
-          <form className="hb-number" onSubmit={(event) => { event.preventDefault(); const next = Number(draft); if (draft === '') onSave(0); else if (next >= 0) onSave(next) }}>
-            <input aria-label={`${habit.title} today`} inputMode="decimal" value={draft} placeholder={formatValue(habit.target)} onChange={(event) => setDraft(event.target.value.replace(/[^0-9.]/g, ''))} />
-            <button type="submit" className="mini" disabled={draft === formatValue(value) || (draft === '' && !value)}>Save</button>
+          <form className="hb-number" onSubmit={(event) => {
+            event.preventDefault()
+            const amount = Number(draft)
+            if (!(amount > 0)) return
+            onSave(Math.round((Number(value) + amount) * 100) / 100)
+            setDraft('')
+          }}>
+            <input aria-label={`Add to ${habit.title} today`} inputMode="decimal" value={draft} placeholder={left ? formatValue(left) : '0'} onChange={(event) => setDraft(event.target.value.replace(/[^0-9.]/g, ''))} />
+            <button type="submit" className="mini" disabled={!(Number(draft) > 0)}>Add</button>
           </form>
         )}
       </div>

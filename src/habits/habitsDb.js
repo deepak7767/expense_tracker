@@ -84,7 +84,6 @@ export async function getHabits() {
 }
 
 export async function createHabit({ title, emoji, kind, target, unit, groupId }) {
-  if (!groupId) throw new Error('Choose a group for this habit')
   const { error } = await supabase.from('habits').insert({
     title: title.trim(),
     emoji: emoji || null,

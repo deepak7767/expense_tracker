@@ -85,7 +85,15 @@ insert into habits (title, kind, group_id) values ('Meditate', 'check', current_
 select set_config('t.steps', (select id::text from habits where title = 'Steps'), false);
 select set_config('t.solo', (select id::text from habits where title = 'Meditate'), false);
 select set_config('t.date', (select id::text from habits where title = 'Morning walk'), false);
-select pg_temp.expect(pg_temp.fails($q$insert into habits (title, kind) values ('Unassigned', 'check')$q$), 'habit must belong to a group');
+insert into habits (title, kind, target, unit) values ('Water', 'number', 8, 'glasses');
+select set_config('t.water', (select id::text from habits where title = 'Water'), false);
+insert into habit_logs (habit_id, log_date, value) values (current_setting('t.water')::uuid, current_date, 8);
+select pg_temp.expect((select current_streak = 1 and today_value = 8 from habit_stats_all(current_date) where habit_id = current_setting('t.water')::uuid), 'personal number habit: meeting the target starts a streak');
+select pg_temp.as_user(:b);
+select pg_temp.expect((select count(*) from habits where id = current_setting('t.water')::uuid) = 0 and (select count(*) from habit_logs where habit_id = current_setting('t.water')::uuid) = 0, 'personal habit is invisible to others');
+select pg_temp.expect(pg_temp.fails(format($q$insert into habit_logs (habit_id, log_date, value) values (%L, current_date, 1)$q$, current_setting('t.water'))), 'cannot log on someone else''s personal habit');
+select pg_temp.as_user(:a);
+delete from habits where id = current_setting('t.water')::uuid;
 select pg_temp.expect(pg_temp.fails(format($q$insert into habits (title, kind, target, group_id) values ('Bad', 'check', 5, %L)$q$, current_setting('t.duo'))), 'yes/no habit must have target 1');
 
 select pg_temp.as_user(:b);
