@@ -1,0 +1,8 @@
+.notif-btn { position:relative }
+.notif-badge { position:absolute; top:-3px; right:-3px; min-width:18px; height:18px; padding:0 4px; border-radius:99px; background:var(--danger); color:#fff; font-size:.65rem; font-weight:700; line-height:18px }
+.notif-sheet { height:85dvh; align-content:start; grid-auto-rows:max-content }
+.notif-list { list-style:none; margin:0; padding:0 }
+.notif-row { display:flex; gap:12px; width:100%; padding:12px 8px; border:0; border-top:1px solid var(--line); background:transparent; color:var(--ink); font:inherit; text-align:left; cursor:pointer }
+.notif-row.unread { background:var(--select-focus) }
+.notif-row small { display:block; color:var(--muted) }
+.notif-icon { display:grid; place-items:center; flex:none; width:36px; height:36px; border-radius:50%; background:var(--line) }
