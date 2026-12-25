@@ -1,232 +1,55 @@
-diff --git a/src/habits/Habits.css b/src/habits/Habits.css
-index d9767df..693dde7 100644
---- a/src/habits/Habits.css
-+++ b/src/habits/Habits.css
-@@ -1,5 +1,6 @@
- /* Habits module. Uses the app's existing colour variables, so themes and dark mode just work. */
- .hb-page { display:grid; gap:14px; min-width:0 }
-+.hb-swipe-area { display:grid; align-content:start; gap:14px; min-width:0; min-height:60dvh; touch-action:pan-y }
- .hb-page .mini { font-family:inherit }
- .hb-tabs { flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none; gap:8px }
- .hb-tabs .chip { flex:1 1 auto; min-width:0; min-height:40px; padding:0 10px; font-size:.88rem }
-diff --git a/src/habits/Habits.jsx b/src/habits/Habits.jsx
-index 663dd4e..f4bcbd1 100644
---- a/src/habits/Habits.jsx
-+++ b/src/habits/Habits.jsx
-@@ -35,6 +35,27 @@ export default function Habits({ user, addToken, onAddHandled, notice }) {
-   const [collapsedGroups, setCollapsedGroups] = useState(() => new Set())
-   const loadCount = useRef(0)
-   const toastTimer = useRef(0)
-+  const swipeOrigin = useRef(null)
-+
-+  // Swipe left or right to move between sections. Buttons are allowed as a starting point
-+  // because habit cards fill most of the screen; a drag does not fire their click.
-+  function startTabSwipe(event) {
-+    if (event.pointerType !== 'touch' || event.target.closest('input, select, textarea, .hb-groups, .hb-sorts')) return
-+    swipeOrigin.current = { x: event.clientX, y: event.clientY }
-+  }
-+
-+  function finishTabSwipe(event) {
-+    const origin = swipeOrigin.current
-+    swipeOrigin.current = null
-+    if (!origin || event.pointerType !== 'touch') return
-+    const deltaX = event.clientX - origin.x
-+    const deltaY = event.clientY - origin.y
-+    if (Math.abs(deltaX) < 55 || Math.abs(deltaX) <= Math.abs(deltaY)) return
-+
-+    const ids = TABS.map(([id]) => id)
-+    const nextIndex = Math.max(0, Math.min(ids.length - 1, ids.indexOf(tab) + (deltaX < 0 ? 1 : -1)))
-+    setTab(ids[nextIndex])
-+  }
- 
-   const flash = useCallback((text) => {
-     setToast(text)
-@@ -176,7 +197,7 @@ export default function Habits({ user, addToken, onAddHandled, notice }) {
-       </div>
- 
-       {loading ? <p className="muted hb-empty" role="status">Loading habits…</p> : (
--        <>
-+        <div className="hb-swipe-area" onPointerDown={startTabSwipe} onPointerUp={finishTabSwipe} onPointerCancel={() => { swipeOrigin.current = null }}>
-           {tab === 'today' && (
-             <div className="hb-today">
-               {data.habits.length > 0 && (
-@@ -319,7 +340,7 @@ export default function Habits({ user, addToken, onAddHandled, notice }) {
-               </section>
-             </div>
-           )}
--        </>
-+        </div>
-       )}
- 
-       {sheet?.type === 'new' && (
-diff --git a/src/notifications/Notifications.css b/src/notifications/Notifications.css
-index db5b3c8..d64f82a 100644
---- a/src/notifications/Notifications.css
-+++ b/src/notifications/Notifications.css
-@@ -1,8 +1,26 @@
- .notif-btn { position:relative }
- .notif-badge { position:absolute; top:-3px; right:-3px; min-width:18px; height:18px; padding:0 4px; border-radius:99px; background:var(--danger); color:#fff; font-size:.65rem; font-weight:700; line-height:18px }
--.notif-sheet { height:85dvh; align-content:start; grid-auto-rows:max-content }
--.notif-list { list-style:none; margin:0; padding:0 }
--.notif-row { display:flex; gap:12px; width:100%; padding:12px 8px; border:0; border-top:1px solid var(--line); background:transparent; color:var(--ink); font:inherit; text-align:left; cursor:pointer }
--.notif-row.unread { background:var(--select-focus) }
--.notif-row small { display:block; color:var(--muted) }
--.notif-icon { display:grid; place-items:center; flex:none; width:36px; height:36px; border-radius:50%; background:var(--line) }
-+.notif-page { position:fixed; inset:0; z-index:20; overflow-y:auto; overscroll-behavior:contain; background:var(--bg); color:var(--ink) }
-+.notif-inner { max-width:520px; margin:0 auto; padding:0 14px calc(24px + env(safe-area-inset-bottom)) }
-+.notif-head { position:sticky; top:0; z-index:1; display:grid; gap:12px; margin:0 -14px; padding:calc(10px + env(safe-area-inset-top)) 14px 10px; background:var(--bg) }
-+.notif-title { display:flex; align-items:center; gap:6px }
-+.notif-title h2 { margin:0; font-size:1.35rem; letter-spacing:-.03em }
-+.notif-back { display:grid; place-items:center; width:44px; height:44px; margin-left:-10px; padding:0; border:0; background:none; color:var(--ink); cursor:pointer }
-+.notif-back svg { width:24px; height:24px }
-+.notif-tabs { display:grid; grid-template-columns:repeat(4,auto); gap:4px; padding:4px; border-radius:14px; background:var(--line) }
-+.notif-tab { display:flex; align-items:center; justify-content:center; gap:5px; min-height:38px; padding:0 4px; border:0; border-radius:11px; background:none; color:var(--muted); font:inherit; font-size:.82rem; font-weight:600; cursor:pointer }
-+.notif-tab.on { background:var(--card); color:var(--ink); box-shadow:var(--card-shadow) }
-+.notif-count { min-width:17px; padding:0 4px; border-radius:99px; background:var(--brand); color:var(--brand-ink); font-size:.65rem; line-height:17px }
-+.notif-day { margin:16px 4px 8px; color:var(--muted); font-size:.72rem; letter-spacing:.1em; text-transform:uppercase }
-+.notif-list { list-style:none; margin:0; padding:0; overflow:hidden; border:1px solid var(--line); border-radius:18px; background:var(--card) }
-+.notif-list li + li { border-top:1px solid var(--line) }
-+.notif-row { --tone:var(--brand); display:flex; align-items:center; gap:12px; width:100%; min-height:64px; padding:12px; border:0; background:none; color:var(--ink); font:inherit; font-size:.92rem; line-height:1.35; text-align:left; cursor:pointer }
-+.notif-row.tasks { --tone:#4f6ef7 }
-+.notif-row.habits { --tone:var(--warm,#ea580c) }
-+.notif-row.unread { background:color-mix(in srgb,var(--brand) 7%,var(--card)) }
-+.notif-icon { display:grid; place-items:center; flex:none; width:40px; height:40px; border-radius:13px; background:color-mix(in srgb,var(--tone) 14%,transparent); color:var(--tone) }
-+.notif-icon svg { width:21px; height:21px }
-+.notif-text { flex:1; min-width:0; overflow-wrap:anywhere }
-+.notif-text small { display:block; margin-top:2px; color:var(--muted); font-size:.76rem }
-+.notif-dot { flex:none; width:8px; height:8px; border-radius:50%; background:var(--brand) }
-+.notif-empty { margin:48px 0; text-align:center; color:var(--muted) }
 diff --git a/src/notifications/Notifications.jsx b/src/notifications/Notifications.jsx
-index 3055658..15050ff 100644
+index 15050ff..7846863 100644
 --- a/src/notifications/Notifications.jsx
 +++ b/src/notifications/Notifications.jsx
-@@ -4,9 +4,29 @@ import { getActivity } from './activityDb.js'
- import './Notifications.css'
+@@ -123,7 +123,7 @@ export default function Notifications({ userId, onOpenModule }) {
+                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">{ICONS[item.module]}</svg>
+                           </span>
+                           <span className="notif-text">
+-                            <span>{who && <strong>{who} </strong>}{item.text}</span>
++                            <span>{who && <strong>{who} </strong>}{item.text}{item.forId && <> for <strong>{item.forId === userId ? 'you' : item.forName}</strong></>}</span>
+                             <small>{when(item.at)}</small>
+                           </span>
+                           {unreadRow && <span className="notif-dot" role="img" aria-label="New" />}
+diff --git a/src/notifications/activityDb.js b/src/notifications/activityDb.js
+index b455db3..a202235 100644
+--- a/src/notifications/activityDb.js
++++ b/src/notifications/activityDb.js
+@@ -13,7 +13,7 @@ export async function getActivity() {
  
- const FILTERS = [['all', 'All'], ['expenses', 'Expenses'], ['tasks', 'Tasks'], ['habits', 'Habits']]
--const ICONS = { expenses: '₹', tasks: '✓', habits: '🔥' }
-+const ICONS = {
-+  expenses: <><rect x="3" y="6" width="18" height="13" rx="3" /><path d="M16 12.5h2M3 10h18" /></>,
-+  tasks: <><circle cx="12" cy="12" r="9" /><path d="m8 12 3 3 5-6" /></>,
-+  habits: <path d="M12 3s6 4.8 6 10.500a6 6 0 0 1-12 0c0-2.3 1.2-4 1.200-4s1.200 1.7 2.600 2C9.400 8 12 3 12 3Z" />,
-+}
+   const results = await Promise.all([
+     recent('expenses', 'id,amount,paid_by,created_by,created_at,categories(name)', 'created_at'),
+-    recent('tasks', 'id,title,created_by,created_at', 'created_at'),
++    recent('tasks', 'id,title,created_by,assignee_id,created_at', 'created_at'),
+     recent('tasks', 'id,title,created_by,assignee_id,completed_at', 'completed_at'),
+     recent('habits', 'id,title,owner_id,created_at', 'created_at'),
+     recent('habit_logs', 'habit_id,member_id,log_date,value,updated_at,habits(title,kind,unit)', 'updated_at'),
+@@ -27,11 +27,11 @@ export async function getActivity() {
  
--const when = (at) => new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }).format(new Date(at))
-+const startOfDay = (date) => new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime()
-+function dayLabel(at) {
-+  const days = Math.round((startOfDay(new Date()) - startOfDay(new Date(at))) / 86400000)
-+  if (days <= 0) return 'Today'
-+  if (days === 1) return 'Yesterday'
-+  return 'Earlier'
-+}
-+function when(at) {
-+  const minutes = Math.floor((Date.now() - new Date(at).getTime()) / 60000)
-+  const label = dayLabel(at)
-+  if (label === 'Today') {
-+    if (minutes < 1) return 'Just now'
-+    return minutes < 60 ? `${minutes}m ago` : `${Math.floor(minutes / 60)}h ago`
-+  }
-+  const options = label === 'Yesterday' ? { hour: 'numeric', minute: '2-digit' } : { day: 'numeric', month: 'short' }
-+  return new Intl.DateTimeFormat('en-IN', options).format(new Date(at))
-+}
+   const items = [
+     ...expenses.map((row) => ({
+-      key: `e-${row.id}`, module: 'expenses', actor: row.created_by || row.paid_by, at: row.created_at,
++      key: `e-${row.id}`, module: 'expenses', actor: row.created_by || row.paid_by, forId: row.paid_by, at: row.created_at,
+       text: `added ₹${Number(row.amount).toLocaleString('en-IN')} · ${row.categories?.name || 'Expense'}`,
+     })),
+     ...added.map((row) => ({
+-      key: `t-${row.id}`, module: 'tasks', actor: row.created_by, at: row.created_at,
++      key: `t-${row.id}`, module: 'tasks', actor: row.created_by, forId: row.assignee_id, at: row.created_at,
+       text: `added task “${row.title}”`,
+     })),
+     // The schema does not record who ticked a task, so the wording does not claim it.
+@@ -51,6 +51,12 @@ export async function getActivity() {
+     })),
+   ]
+   return items
+-    .map((item) => ({ ...item, name: names.get(item.actor) || 'Someone' }))
++    .map((item) => ({
++      ...item,
++      name: names.get(item.actor) || 'Someone',
++      // Only set when the entry was added on someone else's behalf.
++      forId: item.forId && item.forId !== item.actor ? item.forId : null,
++      forName: names.get(item.forId) || 'Someone',
++    }))
+     .sort((a, b) => new Date(b.at) - new Date(a.at))
+ }
  
- export default function Notifications({ userId, onOpenModule }) {
-   const storageKey = `activity-seen-${userId}`
-@@ -43,6 +63,10 @@ export default function Notifications({ userId, onOpenModule }) {
-   const isNew = (item, after) => item.actor !== userId && new Date(item.at).getTime() > after
-   const unread = items.filter((item) => isNew(item, seen)).length
-   const shown = items.filter((item) => filter === 'all' || item.module === filter)
-+  const groups = ['Today', 'Yesterday', 'Earlier']
-+    .map((label) => ({ label, rows: shown.filter((item) => dayLabel(item.at) === label) }))
-+    .filter((group) => group.rows.length)
-+  const newCount = (id) => items.filter((item) => (id === 'all' || item.module === id) && isNew(item, openedSeen)).length
- 
-   // Mark as seen on close, so rows that arrive while the panel is open are counted too.
-   function close() {
-@@ -63,37 +87,55 @@ export default function Notifications({ userId, onOpenModule }) {
-         {unread > 0 && <span className="notif-badge" aria-hidden="true">{unread > 9 ? '9+' : unread}</span>}
-       </button>
-       {open && createPortal(
--        <div className="backdrop" onClick={close}>
--          <section className="sheet notif-sheet" role="dialog" aria-modal="true" aria-labelledby="notif-title" onClick={(event) => event.stopPropagation()}>
--            <div className="grab" aria-hidden="true" />
--            <div className="sheet-head">
--              <h2 id="notif-title">Activity</h2>
--              <button type="button" className="x" onClick={close} aria-label="Close">×</button>
--            </div>
--            <div className="chips" role="group" aria-label="Filter by module">
--              {FILTERS.map(([id, label]) => (
--                <button type="button" key={id} className={`chip${filter === id ? ' on' : ''}`} aria-pressed={filter === id} onClick={() => setFilter(id)}>{label}</button>
--              ))}
--            </div>
--            {error && <p className="error" role="alert">{error}</p>}
--            {loading && <p className="muted">Loading…</p>}
--            {!loading && !error && !shown.length && <p className="muted">No activity in the last 30 days.</p>}
--            <ul className="notif-list">
--              {shown.map((item) => (
--                <li key={item.key}>
--                  <button type="button" className={`notif-row${isNew(item, openedSeen) ? ' unread' : ''}`}
--                    onClick={() => { close(); onOpenModule(item.module === 'tasks' ? 'reminders' : item.module) }}>
--                    <span className="notif-icon" aria-hidden="true">{ICONS[item.module]}</span>
--                    <span>
--                      <span>{item.actor && <strong>{item.actor === userId ? 'You' : item.name} </strong>}{item.text}</span>
--                      <small>{when(item.at)}</small>
--                    </span>
-+        <section className="notif-page" role="dialog" aria-modal="true" aria-labelledby="notif-title">
-+          <div className="notif-inner">
-+            <header className="notif-head">
-+              <div className="notif-title">
-+                <button type="button" className="notif-back" onClick={close} aria-label="Back">
-+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m15 5-7 7 7 7" /></svg>
-+                </button>
-+                <h2 id="notif-title">Notifications</h2>
-+              </div>
-+              <div className="notif-tabs" role="group" aria-label="Filter by module">
-+                {FILTERS.map(([id, label]) => (
-+                  <button type="button" key={id} className={`notif-tab${filter === id ? ' on' : ''}`} aria-pressed={filter === id} onClick={() => setFilter(id)}>
-+                    {label}
-+                    {newCount(id) > 0 && <span className="notif-count">{newCount(id)}</span>}
-                   </button>
--                </li>
--              ))}
--            </ul>
--          </section>
--        </div>,
-+                ))}
-+              </div>
-+            </header>
-+            {error && <p className="error" role="alert">{error}</p>}
-+            {loading && <p className="notif-empty">Loading…</p>}
-+            {!loading && !error && !groups.length && <p className="notif-empty">Nothing here in the last 30 days.</p>}
-+            {groups.map((group) => (
-+              <div key={group.label}>
-+                <h3 className="notif-day">{group.label}</h3>
-+                <ul className="notif-list">
-+                  {group.rows.map((item) => {
-+                    const unreadRow = isNew(item, openedSeen)
-+                    const who = item.actor ? (item.actor === userId ? 'You' : item.name) : ''
-+                    return (
-+                      <li key={item.key}>
-+                        <button type="button" className={`notif-row ${item.module}${unreadRow ? ' unread' : ''}`}
-+                          onClick={() => { close(); onOpenModule(item.module === 'tasks' ? 'reminders' : item.module) }}>
-+                          <span className="notif-icon" aria-hidden="true">
-+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">{ICONS[item.module]}</svg>
-+                          </span>
-+                          <span className="notif-text">
-+                            <span>{who && <strong>{who} </strong>}{item.text}</span>
-+                            <small>{when(item.at)}</small>
-+                          </span>
-+                          {unreadRow && <span className="notif-dot" role="img" aria-label="New" />}
-+                        </button>
-+                      </li>
-+                    )
-+                  })}
-+                </ul>
-+              </div>
-+            ))}
-+          </div>
-+        </section>,
-         document.body,
-       )}
-     </>
-     

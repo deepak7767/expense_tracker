@@ -123,7 +123,7 @@ export default function Notifications({ userId, onOpenModule }) {
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">{ICONS[item.module]}</svg>
                           </span>
                           <span className="notif-text">
-                            <span>{who && <strong>{who} </strong>}{item.text}</span>
+                            <span>{who && <strong>{who} </strong>}{item.text}{item.forId && <> for <strong>{item.forId === userId ? 'you' : item.forName}</strong></>}</span>
                             <small>{when(item.at)}</small>
                           </span>
                           {unreadRow && <span className="notif-dot" role="img" aria-label="New" />}

@@ -13,7 +13,7 @@ export async function getActivity() {
 
   const results = await Promise.all([
     recent('expenses', 'id,amount,paid_by,created_by,created_at,categories(name)', 'created_at'),
-    recent('tasks', 'id,title,created_by,created_at', 'created_at'),
+    recent('tasks', 'id,title,created_by,assignee_id,created_at', 'created_at'),
     recent('tasks', 'id,title,created_by,assignee_id,completed_at', 'completed_at'),
     recent('habits', 'id,title,owner_id,created_at', 'created_at'),
     recent('habit_logs', 'habit_id,member_id,log_date,value,updated_at,habits(title,kind,unit)', 'updated_at'),
@@ -27,11 +27,11 @@ export async function getActivity() {
 
   const items = [
     ...expenses.map((row) => ({
-      key: `e-${row.id}`, module: 'expenses', actor: row.created_by || row.paid_by, at: row.created_at,
+      key: `e-${row.id}`, module: 'expenses', actor: row.created_by || row.paid_by, forId: row.paid_by, at: row.created_at,
       text: `added ₹${Number(row.amount).toLocaleString('en-IN')} · ${row.categories?.name || 'Expense'}`,
     })),
     ...added.map((row) => ({
-      key: `t-${row.id}`, module: 'tasks', actor: row.created_by, at: row.created_at,
+      key: `t-${row.id}`, module: 'tasks', actor: row.created_by, forId: row.assignee_id, at: row.created_at,
       text: `added task “${row.title}”`,
     })),
     // The schema does not record who ticked a task, so the wording does not claim it.
@@ -51,6 +51,12 @@ export async function getActivity() {
     })),
   ]
   return items
-    .map((item) => ({ ...item, name: names.get(item.actor) || 'Someone' }))
+    .map((item) => ({
+      ...item,
+      name: names.get(item.actor) || 'Someone',
+      // Only set when the entry was added on someone else's behalf.
+      forId: item.forId && item.forId !== item.actor ? item.forId : null,
+      forName: names.get(item.forId) || 'Someone',
+    }))
     .sort((a, b) => new Date(b.at) - new Date(a.at))
 }
