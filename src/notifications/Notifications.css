@@ -1,8 +1,26 @@
 .notif-btn { position:relative }
 .notif-badge { position:absolute; top:-3px; right:-3px; min-width:18px; height:18px; padding:0 4px; border-radius:99px; background:var(--danger); color:#fff; font-size:.65rem; font-weight:700; line-height:18px }
-.notif-sheet { height:85dvh; align-content:start; grid-auto-rows:max-content }
-.notif-list { list-style:none; margin:0; padding:0 }
-.notif-row { display:flex; gap:12px; width:100%; padding:12px 8px; border:0; border-top:1px solid var(--line); background:transparent; color:var(--ink); font:inherit; text-align:left; cursor:pointer }
-.notif-row.unread { background:var(--select-focus) }
-.notif-row small { display:block; color:var(--muted) }
-.notif-icon { display:grid; place-items:center; flex:none; width:36px; height:36px; border-radius:50%; background:var(--line) }
+.notif-page { position:fixed; inset:0; z-index:20; overflow-y:auto; overscroll-behavior:contain; background:var(--bg); color:var(--ink) }
+.notif-inner { max-width:520px; margin:0 auto; padding:0 14px calc(24px + env(safe-area-inset-bottom)) }
+.notif-head { position:sticky; top:0; z-index:1; display:grid; gap:12px; margin:0 -14px; padding:calc(10px + env(safe-area-inset-top)) 14px 10px; background:var(--bg) }
+.notif-title { display:flex; align-items:center; gap:6px }
+.notif-title h2 { margin:0; font-size:1.35rem; letter-spacing:-.03em }
+.notif-back { display:grid; place-items:center; width:44px; height:44px; margin-left:-10px; padding:0; border:0; background:none; color:var(--ink); cursor:pointer }
+.notif-back svg { width:24px; height:24px }
+.notif-tabs { display:grid; grid-template-columns:repeat(4,auto); gap:4px; padding:4px; border-radius:14px; background:var(--line) }
+.notif-tab { display:flex; align-items:center; justify-content:center; gap:5px; min-height:38px; padding:0 4px; border:0; border-radius:11px; background:none; color:var(--muted); font:inherit; font-size:.82rem; font-weight:600; cursor:pointer }
+.notif-tab.on { background:var(--card); color:var(--ink); box-shadow:var(--card-shadow) }
+.notif-count { min-width:17px; padding:0 4px; border-radius:99px; background:var(--brand); color:var(--brand-ink); font-size:.65rem; line-height:17px }
+.notif-day { margin:16px 4px 8px; color:var(--muted); font-size:.72rem; letter-spacing:.1em; text-transform:uppercase }
+.notif-list { list-style:none; margin:0; padding:0; overflow:hidden; border:1px solid var(--line); border-radius:18px; background:var(--card) }
+.notif-list li + li { border-top:1px solid var(--line) }
+.notif-row { --tone:var(--brand); display:flex; align-items:center; gap:12px; width:100%; min-height:64px; padding:12px; border:0; background:none; color:var(--ink); font:inherit; font-size:.92rem; line-height:1.35; text-align:left; cursor:pointer }
+.notif-row.tasks { --tone:#4f6ef7 }
+.notif-row.habits { --tone:var(--warm,#ea580c) }
+.notif-row.unread { background:color-mix(in srgb,var(--brand) 7%,var(--card)) }
+.notif-icon { display:grid; place-items:center; flex:none; width:40px; height:40px; border-radius:13px; background:color-mix(in srgb,var(--tone) 14%,transparent); color:var(--tone) }
+.notif-icon svg { width:21px; height:21px }
+.notif-text { flex:1; min-width:0; overflow-wrap:anywhere }
+.notif-text small { display:block; margin-top:2px; color:var(--muted); font-size:.76rem }
+.notif-dot { flex:none; width:8px; height:8px; border-radius:50%; background:var(--brand) }
+.notif-empty { margin:48px 0; text-align:center; color:var(--muted) }

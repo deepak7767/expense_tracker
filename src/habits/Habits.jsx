@@ -35,6 +35,27 @@ export default function Habits({ user, addToken, onAddHandled, notice }) {
   const [collapsedGroups, setCollapsedGroups] = useState(() => new Set())
   const loadCount = useRef(0)
   const toastTimer = useRef(0)
+  const swipeOrigin = useRef(null)
+
+  // Swipe left or right to move between sections. Buttons are allowed as a starting point
+  // because habit cards fill most of the screen; a drag does not fire their click.
+  function startTabSwipe(event) {
+    if (event.pointerType !== 'touch' || event.target.closest('input, select, textarea, .hb-groups, .hb-sorts')) return
+    swipeOrigin.current = { x: event.clientX, y: event.clientY }
+  }
+
+  function finishTabSwipe(event) {
+    const origin = swipeOrigin.current
+    swipeOrigin.current = null
+    if (!origin || event.pointerType !== 'touch') return
+    const deltaX = event.clientX - origin.x
+    const deltaY = event.clientY - origin.y
+    if (Math.abs(deltaX) < 55 || Math.abs(deltaX) <= Math.abs(deltaY)) return
+
+    const ids = TABS.map(([id]) => id)
+    const nextIndex = Math.max(0, Math.min(ids.length - 1, ids.indexOf(tab) + (deltaX < 0 ? 1 : -1)))
+    setTab(ids[nextIndex])
+  }
 
   const flash = useCallback((text) => {
     setToast(text)
@@ -176,7 +197,7 @@ export default function Habits({ user, addToken, onAddHandled, notice }) {
       </div>
 
       {loading ? <p className="muted hb-empty" role="status">Loading habits…</p> : (
-        <>
+        <div className="hb-swipe-area" onPointerDown={startTabSwipe} onPointerUp={finishTabSwipe} onPointerCancel={() => { swipeOrigin.current = null }}>
           {tab === 'today' && (
             <div className="hb-today">
               {data.habits.length > 0 && (
@@ -319,7 +340,7 @@ export default function Habits({ user, addToken, onAddHandled, notice }) {
               </section>
             </div>
           )}
-        </>
+        </div>
       )}
 
       {sheet?.type === 'new' && (
