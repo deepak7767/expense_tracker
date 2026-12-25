@@ -5,11 +5,12 @@
 .hb-tabs .chip { flex:1 1 auto; min-width:0; min-height:40px; padding:0 10px; font-size:.88rem }
 .hb-today, .hb-board, .hb-friends, .hb-section { display:grid; gap:12px; min-width:0 }
 .hb-h3 { margin:6px 0 0; font-size:.78rem; font-weight:750; letter-spacing:.08em; text-transform:uppercase; color:var(--muted) }
-.hb-section-toggle { display:flex; align-items:center; justify-content:space-between; gap:10px; width:100%; min-height:42px; padding:2px 4px; border:0; border-radius:12px; background:transparent; color:inherit; font:inherit; text-align:left; cursor:pointer }
-.hb-section-toggle:active { background:color-mix(in srgb,var(--brand) 5%,transparent) }
-.hb-section-toggle .hb-h3 { min-width:0 }
-.hb-section-meta { flex:none; white-space:nowrap; display:flex; align-items:center; gap:8px; color:var(--muted); font-size:.76rem; font-weight:650 }
-.hb-section-meta i { display:grid; place-items:center; width:25px; height:25px; border-radius:50%; background:var(--card); color:var(--brand); font-size:1rem; font-style:normal }
+.hb-section-toggle { display:flex; align-items:center; gap:10px; width:100%; min-height:44px; padding:0 4px; border:0; border-radius:12px; background:transparent; color:inherit; font:inherit; text-align:left; cursor:pointer }
+.hb-chevron { flex:none; width:8px; height:8px; margin:0 3px; border:solid var(--muted); border-width:0 2px 2px 0; transform:rotate(-45deg); transition:transform .2s }
+.hb-section-toggle[aria-expanded="true"] .hb-chevron { transform:translateY(-2px) rotate(45deg) }
+.hb-section-name { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:1rem; font-weight:750 }
+.hb-section-count { flex:none; padding:3px 10px; border-radius:99px; background:var(--line); color:var(--muted); font-size:.74rem; font-weight:700; font-variant-numeric:tabular-nums }
+.hb-section-count.all { background:color-mix(in srgb,var(--down) 14%,var(--card)); color:var(--down) }
 .hb-section-toggle:focus-visible { outline:2px solid var(--brand); outline-offset:2px }
 .hb-board-head { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap }
 .hb-board-head h3 { margin:0 }
@@ -47,17 +48,24 @@
 .hb-week { display:flex; gap:5px }
 .hb-day { display:grid; justify-items:center; gap:3px; color:var(--muted); font-size:.62rem; font-weight:700 }
 .hb-day i { width:14px; height:14px; border-radius:50%; background:var(--line) }
-.hb-day.part i { background:color-mix(in srgb,var(--brand) 38%,var(--line)) }
-.hb-day.done i { background:var(--brand) }
+.hb-day.part i { background:var(--up) }
+.hb-day.done i { background:var(--down) }
 .hb-day.today { color:var(--ink) }
 .hb-day.today i { box-shadow:0 0 0 2px var(--card),0 0 0 3.5px var(--line) }
 .hb-check { display:grid; place-items:center; flex:none; width:48px; height:48px; border:2px solid var(--line); border-radius:50%; background:var(--bg); color:var(--brand-ink); font-size:1.4rem; font-weight:800; cursor:pointer; transition:transform .15s, background-color .15s, border-color .15s }
 .hb-check.on { border-color:var(--brand); background:var(--brand-gradient) }
 .hb-check:active { transform:scale(.92) }
-.hb-number { display:flex; align-items:center; gap:6px; flex:none }
-.hb-number input { width:92px; min-height:44px; text-align:right; font-variant-numeric:tabular-nums }
-.hb-number .mini { min-height:44px }
-
+.hb-progress { height:8px; margin:0 }
+.hb-progress.over i { background:var(--up) }
+.hb-quick-row { display:grid; grid-template-columns:48px repeat(3,minmax(0,1fr)); gap:8px }
+.hb-quick { min-width:0; min-height:44px; padding:0 6px; border:0; border-radius:12px; background:color-mix(in srgb,var(--brand) 10%,var(--card)); color:var(--brand); font:inherit; font-size:.92rem; font-weight:700; font-variant-numeric:tabular-nums; cursor:pointer; transition:transform .15s }
+.hb-quick-icon { font-size:1.3rem; background:var(--bg); color:var(--muted) }
+.hb-quick:active:not(:disabled) { transform:scale(.95) }
+.hb-quick:disabled { opacity:.4; cursor:default }
+.hb-quick:focus-visible { outline:2px solid var(--brand); outline-offset:2px }
+.hb-custom { display:grid; grid-template-columns:minmax(0,1fr) auto 48px; gap:8px }
+.hb-custom input { min-width:0; width:100%; min-height:44px; padding:0 12px; border:1px solid var(--line); border-radius:12px; background:var(--bg); color:var(--ink); font:inherit; font-size:16px }
+.hb-custom .mini { min-height:44px; padding:0 20px }
 .hb-form { display:grid; gap:14px }
 .hb-row { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:end; gap:10px }
 .hb-form .hb-row { grid-template-columns:1fr 1fr }
@@ -106,8 +114,8 @@
 .hb-badges { font-size:1rem; letter-spacing:2px }
 .hb-dots { display:flex; gap:3px; margin-top:2px }
 .hb-dot { width:9px; height:9px; border-radius:3px; background:var(--line) }
-.hb-dot.part { background:color-mix(in srgb,var(--brand) 38%,var(--line)) }
-.hb-dot.done { background:var(--brand) }
+.hb-dot.part { background:var(--up) }
+.hb-dot.done { background:var(--down) }
 
 .hb-versus { display:grid; gap:8px; padding:14px 16px }
 .hb-versus-names { display:flex; justify-content:space-between; gap:16px; font-size:.9rem; font-weight:700 }
@@ -136,8 +144,7 @@
 @media (max-width:380px) {
   .hb-week { gap:3px }
   .hb-day i { width:12px; height:12px }
-  .hb-number input { width:76px }
 }
 @media (prefers-reduced-motion:reduce) {
-  .hb-meter i, .hb-versus-bar i, .hb-check { transition:none }
+  .hb-meter i, .hb-versus-bar i, .hb-check, .hb-chevron, .hb-quick { transition:none }
 }

@@ -4,7 +4,7 @@ import {
 } from './habitsDb.js'
 import { GroupInviteSheet, GroupSheet, HabitDetailSheet, HabitFormSheet, LeaderRow } from './HabitSheets.jsx'
 import {
-  GROUP_KINDS, SORTS, addDays, combineStats, formatValue, initials, isDone, lastDays, progressText, rankRows, todayISO, weekdayLetter,
+  GROUP_KINDS, SORTS, addDays, combineStats, formatValue, initials, isDone, isLimit, lastDays, progressText, quickStep, rankRows, todayISO, weekdayLetter,
 } from './habitUtils.js'
 import './Habits.css'
 
@@ -121,6 +121,16 @@ export default function Habits({ user, addToken, onAddHandled, notice }) {
   }, [data.habits, data.groups])
 
   const personal = data.habits.filter((habit) => !habit.group_id)
+  const todaySections = [
+    ...(personal.length ? [{ id: 'me', label: 'Just me', habits: personal }] : []),
+    ...sections.map(({ group, habits }) => ({ id: group.id, label: group.name, habits })),
+  ]
+  const toggleSection = (id) => setCollapsedGroups((current) => {
+    const next = new Set(current)
+    if (next.has(id)) next.delete(id)
+    else next.add(id)
+    return next
+  })
   const detailHabit = sheet?.type === 'detail' || sheet?.type === 'edit' ? data.habits.find((habit) => habit.id === sheet.habitId) : null
   const doneToday = data.habits.filter((habit) => isDone(habit, logValue(habit.id, today))).length
 
@@ -184,31 +194,20 @@ export default function Habits({ user, addToken, onAddHandled, notice }) {
                   <button type="button" className="mini hb-primary" onClick={() => setSheet({ type: 'new', groupId: '' })}>Add a habit</button>
                 </div>
               )}
-              {personal.length > 0 && (
-                <div className="hb-section">
-                  <span className="hb-h3">🙋 Just me</span>
-                  {personal.map(card)}
-                </div>
-              )}
-              {sections.map(({ group, habits }) => (
-                <div key={group.id} className="hb-section">
-                  <button
-                    type="button"
-                    className="hb-section-toggle"
-                    aria-expanded={!collapsedGroups.has(group.id)}
-                    onClick={() => setCollapsedGroups((current) => {
-                      const next = new Set(current)
-                      if (next.has(group.id)) next.delete(group.id)
-                      else next.add(group.id)
-                      return next
-                    })}
-                  >
-                    <span className="hb-h3">{GROUP_KINDS[group.kind].emoji} {group.name}</span>
-                    <span className="hb-section-meta">{habits.length} {habits.length === 1 ? 'habit' : 'habits'} <i aria-hidden="true">{collapsedGroups.has(group.id) ? '⌄' : '⌃'}</i></span>
-                  </button>
-                  {!collapsedGroups.has(group.id) && habits.map(card)}
-                </div>
-              ))}
+              {todaySections.map(({ id, label, habits }) => {
+                const open = !collapsedGroups.has(id)
+                const complete = habits.filter((habit) => isDone(habit, logValue(habit.id, today))).length
+                return (
+                  <div key={id} className="hb-section">
+                    <button type="button" className="hb-section-toggle" aria-expanded={open} onClick={() => toggleSection(id)}>
+                      <i className="hb-chevron" aria-hidden="true" />
+                      <span className="hb-section-name">{label}</span>
+                      <span className={`hb-section-count${complete === habits.length ? ' all' : ''}`}>{complete}/{habits.length} done</span>
+                    </button>
+                    {open && habits.map(card)}
+                  </div>
+                )
+              })}
             </div>
           )}
 
@@ -362,10 +361,14 @@ export default function Habits({ user, addToken, onAddHandled, notice }) {
 
 // One habit on the Today tab --------------------------------------------------------------------------------------
 function HabitCard({ habit, stat, value, today, weekValue, standing, onSave, onOpen }) {
-  const [draft, setDraft] = useState('') // amount to add to today's total
+  const [draft, setDraft] = useState('') // a custom amount to add
+  const [custom, setCustom] = useState(false)
   const done = isDone(habit, value)
   const streak = stat?.current_streak ?? 0
   const days = lastDays(7, today)
+  const isNumber = habit.kind === 'number'
+  const step = isNumber ? quickStep(habit.target) : 1
+  const add = (amount) => onSave(Math.max(0, Math.round((Number(value) + amount) * 100) / 100))
   const percent = Math.min(100, (Number(value) / habit.target) * 100)
   const left = Math.max(0, habit.target - Number(value))
 
@@ -375,7 +378,9 @@ function HabitCard({ habit, stat, value, today, weekValue, standing, onSave, onO
         <span className="hb-emoji-lg" aria-hidden="true">{habit.emoji || '🎯'}</span>
         <span className="hb-card-title">
           <strong>{habit.title}</strong>
-          <small>{habit.kind === 'number' ? `${progressText(habit, value)}${left ? ` · ${formatValue(left)} to go` : ''}` : done ? 'Done today' : 'Not done yet'}{standing ? ` · ${standing}` : ''}</small>
+          <small>{habit.kind === 'number' ? `${progressText(habit, value)}${isLimit(habit)
+            ? (Number(value) > habit.target ? ` · ${formatValue(value - habit.target)} over` : ` · limit`)
+            : left ? ` · ${left.toLocaleString('en-IN')} to go` : ''}` : done ? 'Done today' : 'Not done yet'}{standing ? ` · ${standing}` : ''}</small>
         </span>
         <span className={`hb-streak${streak > 0 ? ' lit' : ''}`} title="Current streak">🔥 {streak}</span>
       </button>
@@ -389,24 +394,38 @@ function HabitCard({ habit, stat, value, today, weekValue, standing, onSave, onO
           })}
         </span>
 
-        {habit.kind === 'check' ? (
+        {!isNumber && (
           <button type="button" className={`hb-check${done ? ' on' : ''}`} aria-pressed={done} aria-label={done ? `Undo ${habit.title}` : `Mark ${habit.title} done`} onClick={() => onSave(done ? 0 : 1)}>
             {done ? '✓' : ''}
           </button>
-        ) : (
-          <form className="hb-number" onSubmit={(event) => {
-            event.preventDefault()
-            const amount = Number(draft)
-            if (!(amount > 0)) return
-            onSave(Math.round((Number(value) + amount) * 100) / 100)
-            setDraft('')
-          }}>
-            <input aria-label={`Add to ${habit.title} today`} inputMode="decimal" value={draft} placeholder={left ? formatValue(left) : '0'} onChange={(event) => setDraft(event.target.value.replace(/[^0-9.]/g, ''))} />
-            <button type="submit" className="mini" disabled={!(Number(draft) > 0)}>Add</button>
-          </form>
         )}
       </div>
-      {habit.kind === 'number' && <span className="hb-meter" aria-hidden="true"><i style={{ width: `${percent}%` }} /></span>}
+
+      {isNumber && (
+        <>
+          <span className={`hb-meter hb-progress${isLimit(habit) && value > habit.target ? ' over' : ''}`} aria-hidden="true"><i style={{ width: `${percent}%` }} /></span>
+          {custom ? (
+            <form className="hb-custom" onSubmit={(event) => {
+              event.preventDefault()
+              if (!(Number(draft) > 0)) return
+              add(Number(draft))
+              setDraft('')
+              setCustom(false)
+            }}>
+              <input autoFocus inputMode="decimal" aria-label={`Amount to add to ${habit.title}`} value={draft} placeholder={`Amount${habit.unit ? ` in ${habit.unit}` : ''}`} onChange={(event) => setDraft(event.target.value.replace(/[^0-9.]/g, ''))} />
+              <button type="submit" className="mini" disabled={!(Number(draft) > 0)}>Add</button>
+              <button type="button" className="hb-quick hb-quick-icon" aria-label="Cancel" onClick={() => { setDraft(''); setCustom(false) }}>×</button>
+            </form>
+          ) : (
+            <div className="hb-quick-row">
+              <button type="button" className="hb-quick hb-quick-icon" aria-label={`Subtract ${formatValue(step)}`} disabled={!value} onClick={() => add(-step)}>−</button>
+              <button type="button" className="hb-quick" onClick={() => add(step)}>+{step.toLocaleString('en-IN')}</button>
+              <button type="button" className="hb-quick" onClick={() => add(step * 2)}>+{(step * 2).toLocaleString('en-IN')}</button>
+              <button type="button" className="hb-quick" onClick={() => setCustom(true)}>Other</button>
+            </div>
+          )}
+        </>
+      )}
     </article>
   )
 }

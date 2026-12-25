@@ -40,6 +40,7 @@ export function HabitFormSheet({ habit, groups, defaultGroupId = '', onClose, on
   const [kind, setKind] = useState(habit?.kind ?? 'check')
   const [target, setTarget] = useState(habit ? String(habit.target) : '')
   const [unit, setUnit] = useState(habit?.unit ?? '')
+  const [goal, setGoal] = useState(habit?.goal ?? 'at_least')
   const [groupId, setGroupId] = useState(habit?.group_id ?? defaultGroupId)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
@@ -53,8 +54,8 @@ export function HabitFormSheet({ habit, groups, defaultGroupId = '', onClose, on
     setSaving(true)
     setError('')
     try {
-      if (editing) await updateHabit(habit.id, { title: trimmed, emoji, ...(kind === 'number' ? { target: targetNumber, unit } : {}) })
-      else await createHabit({ title: trimmed, emoji, kind, target: targetNumber, unit, groupId })
+      if (editing) await updateHabit(habit.id, { title: trimmed, emoji, ...(kind === 'number' ? { target: targetNumber, goal, unit } : {}) })
+      else await createHabit({ title: trimmed, emoji, kind, target: targetNumber, goal, unit, groupId })
       onSaved(editing ? 'Habit updated' : 'Habit added')
     } catch (e) {
       setError(e.message || 'Could not save the habit')
@@ -90,9 +91,19 @@ export function HabitFormSheet({ habit, groups, defaultGroupId = '', onClose, on
         )}
 
         {kind === 'number' && (
+          <div className="field">
+            <span>Goal is met when the day's total is</span>
+            <div className="chips">
+              <button type="button" aria-pressed={goal === 'at_least'} className={`chip${goal === 'at_least' ? ' on' : ''}`} onClick={() => setGoal('at_least')}>≥ At least</button>
+              <button type="button" aria-pressed={goal === 'at_most'} className={`chip${goal === 'at_most' ? ' on' : ''}`} onClick={() => setGoal('at_most')}>≤ At most</button>
+            </div>
+          </div>
+        )}
+
+        {kind === 'number' && (
           <div className="hb-row">
             <label className="field">
-              <span>Daily target</span>
+              <span>{goal === 'at_most' ? 'Daily limit' : 'Daily target'}</span>
               <input inputMode="decimal" value={target} placeholder="8000" onChange={(event) => setTarget(event.target.value.replace(/[^0-9.]/g, ''))} />
             </label>
             <label className="field">
@@ -208,7 +219,7 @@ export function HabitDetailSheet({ habit, group, rows, names, userId, onClose, o
   return (
     <Sheet title={`${habit.emoji || '🎯'} ${habit.title}`} labelId="habit-detail-title" onClose={onClose}>
       <p className="muted hb-sub">
-        {habit.kind === 'number' ? `Goal: ${Number(habit.target).toLocaleString('en-IN')}${habit.unit ? ` ${habit.unit}` : ''} a day` : 'Goal: check in every day'}
+        {habit.kind === 'number' ? `Goal: ${habit.goal === 'at_most' ? '≤' : '≥'} ${Number(habit.target).toLocaleString('en-IN')}${habit.unit ? ` ${habit.unit}` : ''} a day` : 'Goal: check in every day'}
         {group ? ` · ${GROUP_KINDS[group.kind].emoji} ${group.name}` : ''}
       </p>
 
@@ -250,7 +261,7 @@ export function HabitDetailSheet({ habit, group, rows, names, userId, onClose, o
             <LeaderRow key={row.member_id} row={row} name={names.get(row.member_id) || 'Someone'} isMe={row.member_id === userId} habit={habit} logs={logsByMember(row.member_id)} days={days} />
           ))}
         </ul>
-        <p className="muted hb-note hb-legend">Dots show the last 14 days: filled = target met, half = logged but short. Points: 10 per day, +5 on each day from the 7th of an unbroken run.</p>
+        <p className="muted hb-note hb-legend">Dots show the last 14 days: green = target met, red = logged but goal missed, grey = no entry. Streak counts days with an entry. Points: 10 per day the target is met, +5 on each such day from the 7th in a row.</p>
       </section>
 
       {isOwner && (

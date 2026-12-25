@@ -142,7 +142,7 @@ select pg_temp.expect((select current_streak from s where habit_id = current_set
 select pg_temp.expect((select best_streak from s where habit_id = current_setting('t.solo')::uuid and member_id = :a) = 8, 'best streak (8)');
 select pg_temp.expect((select points from s where habit_id = current_setting('t.solo')::uuid and member_id = :a) = 90, 'points: 8 days x10 + 2 bonus days x5 = 90');
 select pg_temp.expect((select current_streak from s where habit_id = current_setting('t.steps')::uuid and member_id = :a) = 1, 'numeric habit: today alone is a streak of 1');
-select pg_temp.expect((select best_streak from s where habit_id = current_setting('t.steps')::uuid and member_id = :a) = 3, 'numeric habit: best streak is 3 and 7999 does not count');
+select pg_temp.expect((select best_streak from s where habit_id = current_setting('t.steps')::uuid and member_id = :a) = 3, 'numeric habit: best streak is 3');
 select pg_temp.expect((select total_done from s where habit_id = current_setting('t.steps')::uuid and member_id = :a) = 5, 'numeric habit: five done days');
 select pg_temp.expect((select today_value from s where habit_id = current_setting('t.steps')::uuid and member_id = :a) = 12000, 'today value reported');
 select pg_temp.expect((select total_value from s where habit_id = current_setting('t.steps')::uuid and member_id = :a) = 12000 + 8000 + 8500 + 9000 + 8000 + 7999, 'total measurable outcome sums every log');

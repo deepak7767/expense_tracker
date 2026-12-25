@@ -984,6 +984,8 @@ create table if not exists public.habits (
 );
 -- A habit with no group is personal: only its owner sees and tracks it.
 alter table public.habits alter column group_id drop not null;
+-- at_least: meeting means value >= target. at_most: a limit, value <= target.
+alter table public.habits add column if not exists goal text not null default 'at_least' check (goal in ('at_least', 'at_most'));
 create index if not exists habits_owner_idx on public.habits (owner_id);
 create index if not exists habits_group_idx on public.habits (group_id);
 
@@ -1355,7 +1357,7 @@ language sql stable set search_path = public, pg_temp as $$
     select h.id, h.owner_id from public.habits h where h.group_id is null
   ),
   logs as (
-    select l.habit_id, l.member_id, l.log_date, l.value, (l.value >= h.target) as is_done
+    select l.habit_id, l.member_id, l.log_date, l.value, (l.value > 0 and case when h.goal = 'at_most' then l.value <= h.target else l.value >= h.target end) as is_done
     from public.habit_logs l
     join public.habits h on h.id = l.habit_id
     join parts p on p.habit_id = l.habit_id and p.member_id = l.member_id
@@ -1366,6 +1368,12 @@ language sql stable set search_path = public, pg_temp as $$
       d.log_date - (row_number() over (partition by d.habit_id, d.member_id order by d.log_date))::integer as island
     from logs d where d.is_done
   ),
+  -- A streak counts days with an entry, whether or not the target was met.
+  entry_days as (
+    select d.habit_id, d.member_id, d.log_date,
+      d.log_date - (row_number() over (partition by d.habit_id, d.member_id order by d.log_date))::integer as island
+    from logs d where d.value > 0
+  ),
   ranked as (
     select r.habit_id, r.member_id, r.log_date, r.island,
       row_number() over (partition by r.habit_id, r.member_id, r.island order by r.log_date) as run_pos
@@ -1373,7 +1381,7 @@ language sql stable set search_path = public, pg_temp as $$
   ),
   islands as (
     select i.habit_id, i.member_id, max(i.log_date) as last_day, count(*)::integer as len
-    from ranked i group by i.habit_id, i.member_id, i.island
+    from entry_days i group by i.habit_id, i.member_id, i.island
   ),
   streaks as (
     select s.habit_id, s.member_id,

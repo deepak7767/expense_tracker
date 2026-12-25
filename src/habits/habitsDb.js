@@ -77,27 +77,29 @@ export async function removeHabitGroupMember(groupId, memberId) {
 // Habits ---------------------------------------------------------------------------------------
 export async function getHabits() {
   const { data, error } = await supabase.from('habits')
-    .select('id,owner_id,group_id,title,emoji,kind,target,unit,created_at')
+    .select('id,owner_id,group_id,title,emoji,kind,target,goal,unit,created_at')
     .order('created_at')
   fail(error)
   return (data || []).map((habit) => ({ ...habit, target: Number(habit.target) }))
 }
 
-export async function createHabit({ title, emoji, kind, target, unit, groupId }) {
+export async function createHabit({ title, emoji, kind, target, goal, unit, groupId }) {
   const { error } = await supabase.from('habits').insert({
     title: title.trim(),
     emoji: emoji || null,
     kind,
     target: kind === 'check' ? 1 : target,
+    goal: kind === 'number' ? goal : 'at_least',
     unit: kind === 'number' ? (unit || '').trim() || null : null,
     group_id: groupId || null,
   })
   fail(error)
 }
 
-export async function updateHabit(habitId, { title, emoji, target, unit }) {
+export async function updateHabit(habitId, { title, emoji, target, goal, unit }) {
   const values = { title: title.trim(), emoji: emoji || null }
   if (target !== undefined) values.target = target
+  if (goal !== undefined) values.goal = goal
   if (unit !== undefined) values.unit = (unit || '').trim() || null
   fail((await supabase.from('habits').update(values).eq('id', habitId)).error)
 }

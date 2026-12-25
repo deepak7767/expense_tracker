@@ -34,7 +34,19 @@ export const formatValue = (value) => {
   return Number.isInteger(number) ? String(number) : String(Number(number.toFixed(2)))
 }
 
-export const isDone = (habit, value) => Number(value) >= Number(habit.target)
+// A round quick-add amount, about an eighth of the target: 8 → 1, 30 → 5, 8000 → 1000.
+export function quickStep(target) {
+  const raw = Number(target) / 8
+  const power = 10 ** Math.floor(Math.log10(raw))
+  return [1, 2, 5, 10].map((n) => n * power).find((n) => n >= raw)
+}
+
+export const isLimit = (habit) => habit.kind === 'number' && habit.goal === 'at_most'
+
+// No entry is never "done", even for a limit.
+export const isDone = (habit, value) => Number(value) > 0 && (isLimit(habit)
+  ? Number(value) <= Number(habit.target)
+  : Number(value) >= Number(habit.target))
 
 // "6,500 / 8,000 steps" for measurable habits, "Done" / "Not yet" for yes/no.
 export function progressText(habit, value) {
