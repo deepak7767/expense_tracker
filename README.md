@@ -57,7 +57,7 @@
    Starter expense categories and banks are shared read-only lookups. Custom expense categories
    and banks belong to their creator; connected members can see them only when sharing expenses or tasks
    is enabled. Each user can rename or delete their own custom entries; entries referenced by expenses or goals cannot be
-   deleted. Long-press your custom categories to rename them, choose a personal chart color, or delete them. Long-press a task category to rename it. Swipe
+   deleted. Long-press your custom categories to rename them, choose a personal chart color, or delete them. Long-press a task category you created to rename it. Swipe
    across the task list
    to switch between To do, All and Completed. Add task categories as needed.
 13. Set monthly spending limits with Goals in the Spent this month section. Goals can cover all monthly expenses

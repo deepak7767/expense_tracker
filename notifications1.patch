@@ -1,239 +1,113 @@
-diff --git a/src/habits/HabitSheets.jsx b/src/habits/HabitSheets.jsx
-index 0519c56..2198dcf 100644
---- a/src/habits/HabitSheets.jsx
-+++ b/src/habits/HabitSheets.jsx
-@@ -5,8 +5,10 @@ import {
-   revokeHabitGroupInvite, saveHabitLog, updateHabit,
- } from './habitsDb.js'
- import {
--  GROUP_KINDS, HABIT_EMOJIS, SORTS, badgesFor, dayLabel, formatValue, initials, isDone, lastDays, rankRows, todayISO,
-+  GROUP_KINDS, HABIT_EMOJIS, SORTS, addDays, badgesFor, dayLabel, formatValue, initials, isDone, lastDays, rankRows, todayISO,
- } from './habitUtils.js'
-+import HabitStats from './HabitStats.jsx'
-+import { HISTORY_DAYS } from './habitHistory.js'
+diff --git a/README.md b/README.md
+index e079aa5..cc7fa2d 100644
+--- a/README.md
++++ b/README.md
+@@ -57,7 +57,7 @@
+    Starter expense categories and banks are shared read-only lookups. Custom expense categories
+    and banks belong to their creator; connected members can see them only when sharing expenses or tasks
+    is enabled. Each user can rename or delete their own custom entries; entries referenced by expenses or goals cannot be
+-   deleted. Long-press your custom categories to rename them, choose a personal chart color, or delete them. Long-press a task category to rename it. Swipe
++   deleted. Long-press your custom categories to rename them, choose a personal chart color, or delete them. Long-press a task category you created to rename it. Swipe
+    across the task list
+    to switch between To do, All and Completed. Add task categories as needed.
+ 13. Set monthly spending limits with Goals in the Spent this month section. Goals can cover all monthly expenses
+diff --git a/src/shared/db.js b/src/shared/db.js
+index ba4d376..56c589a 100644
+--- a/src/shared/db.js
++++ b/src/shared/db.js
+@@ -131,7 +131,7 @@ export async function addLookup(table, name, ownerId) {
+   const isUserOwned = table === 'categories' || table === 'banks'
+   if (isUserOwned && !ownerId) throw new Error('A signed-in user is required to add a custom lookup')
+   const values = { name: name.trim(), ...(isUserOwned ? { owner_id: ownerId } : {}) }
+-  const columns = isUserOwned ? 'id,name,owner_id' : 'id,name'
++  const columns = 'id,name,owner_id'
+   let existingQuery = supabase.from(table).select(columns).ilike('name', name.trim()).limit(1)
+   if (isUserOwned) existingQuery = existingQuery.or(`owner_id.is.null,owner_id.eq.${ownerId}`)
+   const { data: existingRows, error: existingError } = await existingQuery
+@@ -154,7 +154,7 @@ export async function addLookup(table, name, ownerId) {
+ }
  
- function useSheetScrollLock() {
-   useEffect(() => {
-@@ -175,6 +177,7 @@ export function HabitDetailSheet({ habit, group, rows, names, userId, onClose, o
-   const loggable = useMemo(() => lastDays(4, today).reverse(), [today])
-   const [logs, setLogs] = useState([])
-   const [date, setDate] = useState(today)
-+  const [history, setHistory] = useState(null) // my own logs, for the progress stats
-   const [sort, setSort] = useState('streak')
-   const [draft, setDraft] = useState('')
-   const [busy, setBusy] = useState(false)
-@@ -182,7 +185,15 @@ export function HabitDetailSheet({ habit, group, rows, names, userId, onClose, o
-   const isOwner = habit.owner_id === userId
+ export async function updateLookup(table, id, name) {
+-  const columns = table === 'categories' || table === 'banks' ? 'id,name,owner_id' : 'id,name'
++  const columns = 'id,name,owner_id'
+   const { data, error } = await supabase.from(table).update({ name: name.trim() }).eq('id', id).select(columns).single()
+   if (error) throw error
+   if (table === 'categories' || table === 'banks') invalidateLookupCache()
+@@ -336,7 +336,7 @@ export async function deleteGoal(id) {
+ }
  
-   async function loadLogs() {
--    try { setLogs(await getHabitLogs({ since: days[0], habitId: habit.id })) } catch (e) { setError(e.message || 'Could not load history') }
-+    try {
-+      // Mine are fetched separately so a big group cannot crowd my older days out of the result.
-+      const [recent, own] = await Promise.all([
-+        getHabitLogs({ since: days[0], habitId: habit.id }),
-+        getHabitLogs({ since: addDays(today, 1 - HISTORY_DAYS), habitId: habit.id, memberId: userId }),
-+      ])
-+      setLogs(recent)
-+      setHistory(own)
-+    } catch (e) { setError(e.message || 'Could not load history') }
-   }
-   useEffect(() => { loadLogs() }, [habit.id])
+ export async function getTaskCategories() {
+-  const { data, error } = await supabase.from('task_categories').select('id,name').order('name')
++  const { data, error } = await supabase.from('task_categories').select('id,name,owner_id').order('name')
+   if (error) throw error
+   return data
+ }
+diff --git a/src/tasks/TaskSheet.jsx b/src/tasks/TaskSheet.jsx
+index 357d9e0..2658230 100644
+--- a/src/tasks/TaskSheet.jsx
++++ b/src/tasks/TaskSheet.jsx
+@@ -219,9 +219,9 @@ export default function TaskSheet({ task, user, members = [], onClose, onSaved }
+                     key={item.id}
+                     className={`tx-chip${category === item.id ? ' on' : ''}`}
+                     aria-pressed={category === item.id}
+-                    title={`Select ${item.name}; long press or press F2 to rename`}
++                    title={item.owner_id === user?.id ? `Select ${item.name}; long press or press F2 to rename` : `Select ${item.name}`}
+                     onClick={() => setCategory(item.id)}
+-                    onLongPress={() => startRenameCategory(item)}
++                    onLongPress={item.owner_id === user?.id ? () => startRenameCategory(item) : undefined}
+                   >
+                     {item.name}
+                   </LongPressButton>
+diff --git a/supabase-schema.sql b/supabase-schema.sql
+index 8a8dc99..2521c73 100644
+--- a/supabase-schema.sql
++++ b/supabase-schema.sql
+@@ -292,14 +292,36 @@ drop policy if exists "goals delete own" on goals;
+ create policy "goals delete own" on goals for delete to authenticated
+   using (created_by = auth.uid());
  
-@@ -252,6 +263,8 @@ export function HabitDetailSheet({ habit, group, rows, names, userId, onClose, o
-         {error && <p className="error" role="alert">{error}</p>}
-       </section>
++-- Task categories belong to their creator; the starter ones have no owner and cannot be renamed.
++do $$
++begin
++  if not exists (
++    select 1 from information_schema.columns
++    where table_schema = 'public' and table_name = 'task_categories' and column_name = 'owner_id'
++  ) then
++    alter table public.task_categories
++      add column owner_id uuid references auth.users(id) on delete set null;
++    -- Once only: give an existing custom category to whoever first used it.
++    update public.task_categories c
++    set owner_id = (
++      select t.created_by from public.tasks t
++      where t.category_id = c.id
++      order by t.created_at limit 1
++    )
++    where c.name not in ('Household', 'Job', 'Others');
++  end if;
++end $$;
++alter table public.task_categories alter column owner_id set default auth.uid();
++
+ drop policy if exists "task categories read" on task_categories;
+ create policy "task categories read" on task_categories for select to authenticated using (true);
+ drop policy if exists "task categories insert" on task_categories;
+ create policy "task categories insert" on task_categories for insert to authenticated
+-  with check (name = btrim(name) and char_length(name) between 1 and 80);
++  with check (owner_id = auth.uid() and name = btrim(name) and char_length(name) between 1 and 80);
+ drop policy if exists "task categories update" on task_categories;
+ create policy "task categories update" on task_categories for update to authenticated
+-  using (true) with check (name = btrim(name) and char_length(name) between 1 and 80);
++  using (owner_id = auth.uid())
++  with check (owner_id = auth.uid() and name = btrim(name) and char_length(name) between 1 and 80);
  
-+      {history && <HabitStats habit={habit} stat={rows.find((row) => row.member_id === userId)} logs={history} today={today} />}
-+
-       <section aria-label="Leaderboard">
-         <div className="hb-board-head">
-           <h3>{group ? 'Leaderboard' : 'Your progress'}</h3>
-diff --git a/src/habits/HabitStats.jsx b/src/habits/HabitStats.jsx
-new file mode 100644
-index 0000000..941f907
---- /dev/null
-+++ b/src/habits/HabitStats.jsx
-@@ -0,0 +1,106 @@
-+import { useState } from 'react'
-+import { dayLabel, formatValue, isoDate } from './habitUtils.js'
-+import { habitSeries, summarise } from './habitHistory.js'
-+
-+const RANGES = [[7, '7 days'], [30, '30 days'], [90, '90 days']]
-+const W = 320, H = 170, LEFT = 34, RIGHT = 10, TOP = 12, BOTTOM = 22
-+
-+const short = (value) => new Intl.NumberFormat('en-IN', { notation: 'compact', maximumFractionDigits: 1 }).format(value)
-+const full = (value) => Number(formatValue(value)).toLocaleString('en-IN')
-+const dateText = (iso) => new Date(`${iso}T00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })
-+
-+export default function HabitStats({ habit, stat, logs, today }) {
-+  const [range, setRange] = useState(30)
-+  const [picked, setPicked] = useState('')
-+  const isNumber = habit.kind === 'number'
-+  const createdOn = habit.created_at ? isoDate(new Date(habit.created_at)) : today
-+  const days = habitSeries(habit, logs, range, today, createdOn)
-+  const sum = summarise(habit, days, today)
-+  const unit = habit.unit ? ` ${habit.unit}` : ''
-+  const active = days.find((day) => day.date === picked) || days[days.length - 1]
-+
-+  const tiles = [
-+    ['Current streak', `🔥 ${stat?.current_streak ?? 0}`],
-+    ['Best streak', `${stat?.best_streak ?? 0}`],
-+    ['Goal met', sum.rate === null ? '–' : `${sum.rate}%`, `${sum.met} of ${sum.counted} days`],
-+    ...(isNumber ? [
-+      ['Daily average', sum.average === null ? '–' : short(sum.average), 'on logged days'],
-+      [habit.goal === 'at_most' ? 'Lowest day' : 'Best day', sum.best === null ? '–' : short(sum.best)],
-+      ['Total', short(sum.total)],
-+    ] : [['Days done', `${stat?.total_done ?? 0}`, 'all time']]),
-+  ]
-+
-+  return (
-+    <section className="hb-stats card" aria-label="Progress">
-+      <h3>Progress</h3>
-+      <div className="chips hb-ranges" role="radiogroup" aria-label="Period">
-+        {RANGES.map(([count, label]) => (
-+          <button type="button" key={count} role="radio" aria-checked={range === count} className={`chip${range === count ? ' on' : ''}`} onClick={() => { setRange(count); setPicked('') }}>{label}</button>
-+        ))}
-+      </div>
-+
-+      <dl className="hb-tiles">
-+        {tiles.map(([label, value, hint]) => (
-+          <div key={label}><dt>{label}</dt><dd>{value}</dd>{hint && <small>{hint}</small>}</div>
-+        ))}
-+      </dl>
-+
-+      <p className="hb-readout" aria-live="polite">
-+        <strong>{dayLabel(active.date, today)}</strong>
-+        <span className={active.value === null ? '' : active.done ? 'met' : 'short'}>
-+          {active.value === null ? 'No entry' : isNumber ? `${full(active.value)} / ${full(habit.target)}${unit}` : active.done ? 'Done' : 'Missed'}
-+        </span>
-+      </p>
-+
-+      {isNumber
-+        ? <GoalChart habit={habit} days={days} active={active} onPick={setPicked} />
-+        : (
-+          <div className="hb-cal">
-+            {days.map((day) => (
-+              <button type="button" key={day.date} aria-label={`${dateText(day.date)}: ${day.value === null ? 'no entry' : day.done ? 'done' : 'missed'}`} className={`${day.value === null ? '' : day.done ? 'done' : 'part'}${day === active ? ' picked' : ''}`} onClick={() => setPicked(day.date)} />
-+            ))}
-+          </div>
-+        )}
-+    </section>
-+  )
-+}
-+
-+// Actual value per day against the daily goal. Unlogged days leave a gap rather than a false zero.
-+function GoalChart({ habit, days, active, onPick }) {
-+  const max = Math.max(habit.target, ...days.map((day) => day.value ?? 0)) * 1.12
-+  const x = (index) => days.length === 1 ? (LEFT + W - RIGHT) / 2 : LEFT + (index / (days.length - 1)) * (W - LEFT - RIGHT)
-+  const y = (value) => TOP + (1 - value / max) * (H - TOP - BOTTOM)
-+  const path = days.map((day, index) => day.value === null ? '' : `${index && days[index - 1].value !== null ? 'L' : 'M'}${x(index)} ${y(day.value)}`).join(' ')
-+  const at = days.indexOf(active)
-+  const goalName = habit.goal === 'at_most' ? 'Limit' : 'Goal'
-+
-+  function scrub(event) {
-+    if (event.type === 'pointermove' && event.pointerType === 'mouse' && !event.buttons) return
-+    const box = event.currentTarget.getBoundingClientRect()
-+    const position = ((event.clientX - box.left) / box.width) * W
-+    const index = Math.round(((position - LEFT) / (W - LEFT - RIGHT)) * (days.length - 1))
-+    onPick(days[Math.max(0, Math.min(days.length - 1, index))].date)
-+  }
-+
-+  return (
-+    <>
-+      <svg className="hb-chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Daily values against the ${goalName.toLowerCase()} of ${full(habit.target)}`} onPointerDown={scrub} onPointerMove={scrub}>
-+        {[0, max / 1.12].map((tickValue, index) => (
-+          <g key={index}>
-+            <line className="grid" x1={LEFT} x2={W - RIGHT} y1={y(tickValue)} y2={y(tickValue)} />
-+            <text x={LEFT - 6} y={y(tickValue) + 3} textAnchor="end">{short(tickValue)}</text>
-+          </g>
-+        ))}
-+        <line className="goal" x1={LEFT} x2={W - RIGHT} y1={y(habit.target)} y2={y(habit.target)} />
-+        <line className="cursor" x1={x(at)} x2={x(at)} y1={TOP} y2={H - BOTTOM} />
-+        <path className="actual" d={path} />
-+        {days.map((day, index) => day.value !== null && (
-+          <circle key={day.date} className={day.done ? 'met' : 'short'} cx={x(index)} cy={y(day.value)} r={day === active ? 5 : days.length > 45 ? 2 : 3} />
-+        ))}
-+        <text x={LEFT} y={H - 6}>{dateText(days[0].date)}</text>
-+        {days.length > 1 && <text x={W - RIGHT} y={H - 6} textAnchor="end">{dateText(days[days.length - 1].date)}</text>}
-+      </svg>
-+      <p className="hb-key"><span className="line">Actual</span><span className="dash">{goalName} {full(habit.target)}{habit.unit ? ` ${habit.unit}` : ''}</span></p>
-+    </>
-+  )
-+}
-diff --git a/src/habits/Habits.css b/src/habits/Habits.css
-index eb360e5..ec35489 100644
---- a/src/habits/Habits.css
-+++ b/src/habits/Habits.css
-@@ -219,3 +219,31 @@
- .hb-section-head .hb-fold-button { flex:none; width:32px; justify-content:center }
- .hb-section-more { color:var(--muted) }
- .hb-add-row { width:100%; min-height:48px; border:1.5px dashed var(--line); border-radius:16px; background:transparent; color:var(--brand); font:inherit; font-weight:700; cursor:pointer }
-+
-+/* Progress stats in the habit sheet */
-+.hb-stats { display:grid; gap:12px; min-width:0 }
-+.hb-stats h3 { margin:0 }
-+.hb-ranges { display:grid; grid-template-columns:repeat(3,1fr) }
-+.hb-ranges .chip { min-height:40px; padding:0 8px; font-size:.84rem }
-+.hb-tiles { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; margin:0 }
-+.hb-tiles div { padding:8px 10px; border-radius:12px; background:var(--bg) }
-+.hb-tiles dt, .hb-tiles small { display:block; color:var(--muted); font-size:.68rem }
-+.hb-tiles dd { margin:2px 0 0; font-size:1.1rem; font-weight:750; font-variant-numeric:tabular-nums }
-+.hb-readout { display:flex; justify-content:space-between; gap:10px; margin:0; font-size:.86rem; font-variant-numeric:tabular-nums }
-+.hb-readout .met { color:var(--down) }
-+.hb-readout .short { color:var(--up) }
-+.hb-chart { display:block; width:100%; height:auto; touch-action:pan-y; cursor:crosshair; user-select:none }
-+.hb-chart text { fill:var(--muted); font-size:9px }
-+.hb-chart .grid, .hb-chart .cursor { stroke:var(--line); stroke-width:1 }
-+.hb-chart .goal { stroke:var(--warm); stroke-width:1.5; stroke-dasharray:5 4 }
-+.hb-chart .actual { fill:none; stroke:var(--brand); stroke-width:2; stroke-linecap:round; stroke-linejoin:round }
-+.hb-chart circle.met { fill:var(--down) }
-+.hb-chart circle.short { fill:var(--up) }
-+.hb-key { display:flex; gap:16px; margin:0; color:var(--muted); font-size:.74rem }
-+.hb-key span::before { content:''; display:inline-block; width:16px; margin-right:6px; vertical-align:middle; border-top:2px solid var(--brand) }
-+.hb-key .dash::before { border-top:2px dashed var(--warm) }
-+.hb-cal { display:grid; grid-template-columns:repeat(10,1fr); gap:5px }
-+.hb-cal button { aspect-ratio:1; padding:0; border:0; border-radius:7px; background:var(--line); cursor:pointer }
-+.hb-cal button.done { background:var(--down) }
-+.hb-cal button.part { background:var(--up) }
-+.hb-cal button.picked { outline:2px solid var(--ink); outline-offset:1px }
-diff --git a/src/habits/habitHistory.js b/src/habits/habitHistory.js
-new file mode 100644
-index 0000000..d86ed71
---- /dev/null
-+++ b/src/habits/habitHistory.js
-@@ -0,0 +1,35 @@
-+// Pure helpers for the progress stats of one habit (no React, no network).
-+import { addDays, isDone } from './habitUtils.js'
-+
-+export const HISTORY_DAYS = 90
-+
-+// One entry per day of the range, oldest first. value is null when nothing was logged.
-+// The range never starts before the habit did (its creation day, or an earlier backfilled log).
-+export function habitSeries(habit, logs, range, today, createdOn) {
-+  const byDate = new Map(logs.map((log) => [log.log_date, log.value]))
-+  const first = [createdOn, ...byDate.keys()].filter(Boolean).sort()[0] || today
-+  const start = [addDays(today, 1 - range), first].sort()[1]
-+  const days = []
-+  for (let date = start; date <= today; date = addDays(date, 1)) {
-+    const value = byDate.has(date) ? byDate.get(date) : null
-+    days.push({ date, value, done: value !== null && isDone(habit, value) })
-+  }
-+  return days
-+}
-+
-+// Today only counts against you once something is logged for it.
-+export function summarise(habit, days, today) {
-+  const counted = days.filter((day) => day.date !== today || day.value !== null)
-+  const logged = days.filter((day) => day.value !== null)
-+  const values = logged.map((day) => day.value)
-+  const met = counted.filter((day) => day.done).length
-+  const total = values.reduce((sum, value) => sum + value, 0)
-+  return {
-+    met,
-+    counted: counted.length,
-+    rate: counted.length ? Math.round((met / counted.length) * 100) : null,
-+    total,
-+    average: logged.length ? total / logged.length : null,
-+    best: values.length ? (habit.goal === 'at_most' ? Math.min(...values) : Math.max(...values)) : null,
-+  }
-+}
+ drop policy if exists "tasks read own and shared" on tasks;
+ create policy "tasks read own and shared" on tasks for select to authenticated
+@@ -434,7 +456,7 @@ begin
+   if exists (
+     select 1
+     from public.member_invite_acceptances
+-    where invite_token = v_invite.token and member_id = v_user
++    where member_invite_acceptances.invite_token = v_invite.token and member_id = v_user
+   ) then
+     return v_invite.inviter_id;
+   end if;
+   

@@ -131,7 +131,7 @@ export async function addLookup(table, name, ownerId) {
   const isUserOwned = table === 'categories' || table === 'banks'
   if (isUserOwned && !ownerId) throw new Error('A signed-in user is required to add a custom lookup')
   const values = { name: name.trim(), ...(isUserOwned ? { owner_id: ownerId } : {}) }
-  const columns = isUserOwned ? 'id,name,owner_id' : 'id,name'
+  const columns = 'id,name,owner_id'
   let existingQuery = supabase.from(table).select(columns).ilike('name', name.trim()).limit(1)
   if (isUserOwned) existingQuery = existingQuery.or(`owner_id.is.null,owner_id.eq.${ownerId}`)
   const { data: existingRows, error: existingError } = await existingQuery
@@ -154,7 +154,7 @@ export async function addLookup(table, name, ownerId) {
 }
 
 export async function updateLookup(table, id, name) {
-  const columns = table === 'categories' || table === 'banks' ? 'id,name,owner_id' : 'id,name'
+  const columns = 'id,name,owner_id'
   const { data, error } = await supabase.from(table).update({ name: name.trim() }).eq('id', id).select(columns).single()
   if (error) throw error
   if (table === 'categories' || table === 'banks') invalidateLookupCache()
@@ -336,7 +336,7 @@ export async function deleteGoal(id) {
 }
 
 export async function getTaskCategories() {
-  const { data, error } = await supabase.from('task_categories').select('id,name').order('name')
+  const { data, error } = await supabase.from('task_categories').select('id,name,owner_id').order('name')
   if (error) throw error
   return data
 }

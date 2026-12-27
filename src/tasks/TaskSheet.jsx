@@ -219,9 +219,9 @@ export default function TaskSheet({ task, user, members = [], onClose, onSaved }
                     key={item.id}
                     className={`tx-chip${category === item.id ? ' on' : ''}`}
                     aria-pressed={category === item.id}
-                    title={`Select ${item.name}; long press or press F2 to rename`}
+                    title={item.owner_id === user?.id ? `Select ${item.name}; long press or press F2 to rename` : `Select ${item.name}`}
                     onClick={() => setCategory(item.id)}
-                    onLongPress={() => startRenameCategory(item)}
+                    onLongPress={item.owner_id === user?.id ? () => startRenameCategory(item) : undefined}
                   >
                     {item.name}
                   </LongPressButton>

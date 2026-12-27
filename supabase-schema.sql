@@ -292,14 +292,36 @@ drop policy if exists "goals delete own" on goals;
 create policy "goals delete own" on goals for delete to authenticated
   using (created_by = auth.uid());
 
+-- Task categories belong to their creator; the starter ones have no owner and cannot be renamed.
+do $$
+begin
+  if not exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public' and table_name = 'task_categories' and column_name = 'owner_id'
+  ) then
+    alter table public.task_categories
+      add column owner_id uuid references auth.users(id) on delete set null;
+    -- Once only: give an existing custom category to whoever first used it.
+    update public.task_categories c
+    set owner_id = (
+      select t.created_by from public.tasks t
+      where t.category_id = c.id
+      order by t.created_at limit 1
+    )
+    where c.name not in ('Household', 'Job', 'Others');
+  end if;
+end $$;
+alter table public.task_categories alter column owner_id set default auth.uid();
+
 drop policy if exists "task categories read" on task_categories;
 create policy "task categories read" on task_categories for select to authenticated using (true);
 drop policy if exists "task categories insert" on task_categories;
 create policy "task categories insert" on task_categories for insert to authenticated
-  with check (name = btrim(name) and char_length(name) between 1 and 80);
+  with check (owner_id = auth.uid() and name = btrim(name) and char_length(name) between 1 and 80);
 drop policy if exists "task categories update" on task_categories;
 create policy "task categories update" on task_categories for update to authenticated
-  using (true) with check (name = btrim(name) and char_length(name) between 1 and 80);
+  using (owner_id = auth.uid())
+  with check (owner_id = auth.uid() and name = btrim(name) and char_length(name) between 1 and 80);
 
 drop policy if exists "tasks read own and shared" on tasks;
 create policy "tasks read own and shared" on tasks for select to authenticated
@@ -434,7 +456,7 @@ begin
   if exists (
     select 1
     from public.member_invite_acceptances
-    where invite_token = v_invite.token and member_id = v_user
+    where member_invite_acceptances.invite_token = v_invite.token and member_id = v_user
   ) then
     return v_invite.inviter_id;
   end if;
