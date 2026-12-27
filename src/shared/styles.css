@@ -529,6 +529,8 @@ input.big { font-size:1.6rem; font-weight:600 }
 .overview-card .dashboard-filters { gap:10px; padding:14px 0; border-block:1px solid var(--line) }
 .overview-section-head { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:-4px }
 .overview-section-head h3 { margin:0; font-size:.95rem; font-weight:700 }
+.category-head-actions { display:flex; align-items:center; justify-content:flex-end; gap:8px; margin-left:auto }
+.category-reset { min-height:32px; padding:0 12px; border:1px solid color-mix(in srgb,var(--brand) 30%,var(--line)); border-radius:99px; background:color-mix(in srgb,var(--brand) 9%,var(--card)); color:var(--brand); font:inherit; font-size:.78rem; font-weight:700; cursor:pointer }
 .overview-hint { margin:-6px 0 0; font-size:.75rem; text-align:center }
 .overview-goal { padding-top:16px; border-top:1px solid var(--line) }
 .overview-goal .dashboard-goal { margin:0; padding-left:0; border-left:0 }

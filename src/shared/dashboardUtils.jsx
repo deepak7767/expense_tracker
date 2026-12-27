@@ -119,7 +119,7 @@ const arcPath = (from, to, radius) => {
   return `M ${x1.toFixed(2)} ${y1.toFixed(2)} A ${radius} ${radius} 0 ${to - from > 180 ? 1 : 0} 1 ${x2.toFixed(2)} ${y2.toFixed(2)}`
 }
 
-export function CategoryDonut({ rows, total, centerLabel = 'Total spent', selectedId, hoverId, heldId, onSelect, onHover, categories }) {
+export function CategoryDonut({ rows, total, centerLabel = 'Total spent', selectedIds = [], hoverId, heldId, onSelect, onHover, categories }) {
   const RADIUS = 74
   let cursor = 0
   const slices = rows.map((row) => {
@@ -128,9 +128,13 @@ export function CategoryDonut({ rows, total, centerLabel = 'Total spent', select
     cursor += sweep
     return { row, start, sweep }
   })
-  const activeId = hoverId || selectedId
-  const active = rows.find((row) => row.id === activeId)
-  const hasSelection = Boolean(selectedId)
+  const selected = rows.filter((row) => selectedIds.includes(row.id))
+  const hasSelection = selected.length > 0
+  // With several categories picked the centre shows their combined total.
+  const combined = selected.length > 1
+    ? { name: `${selected.length} selected`, total: selected.reduce((sum, row) => sum + row.total, 0) }
+    : null
+  const active = combined || rows.find((row) => row.id === (hoverId || selected[0]?.id))
   const centerAmount = fmt(active ? active.total : total)
   const centerAmountSize = centerAmount.length > 11 ? ' compact' : centerAmount.length > 8 ? ' small' : ''
 
@@ -140,8 +144,8 @@ export function CategoryDonut({ rows, total, centerLabel = 'Total spent', select
         <circle className="donut-track" cx="100" cy="100" r={RADIUS} />
         {slices.map(({ row, start, sweep }) => {
           const color = categoryColor(row.id, categories)
-          const isSelected = selectedId === row.id
-          const isActive = activeId === row.id
+          const isSelected = selectedIds.includes(row.id)
+          const isActive = isSelected || hoverId === row.id
           const isLongPressed = heldId === row.id
           const dimmed = (hasSelection || hoverId) && !isActive
           const pct = Math.round((row.total / total) * 100)

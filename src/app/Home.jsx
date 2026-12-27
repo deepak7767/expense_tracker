@@ -99,7 +99,7 @@ export default function Home({ user, inviteNotice, habitNotice = '', onSignOut }
   const [lookupUsage, setLookupUsage] = useState({ categories: {}, banks: {} })
   const [goals, setGoals] = useState([])
   const [streakDays, setStreakDays] = useState(0)
-  const [categoryFilter, setCategoryFilter] = useState('')
+  const [categoryFilters, setCategoryFilters] = useState([])
   const [hoverCategory, setHoverCategory] = useState('')
   const [paidByFilter, setPaidByFilter] = useState([])
   const [heldPaidById, setHeldPaidById] = useState('')
@@ -154,7 +154,7 @@ export default function Home({ user, inviteNotice, habitNotice = '', onSignOut }
   const filteredExpenses = expenseSummary.filter((expense) =>
     expense.spent_on >= startDate &&
     expense.spent_on <= endDate &&
-    (!categoryFilter || expense.category_id === categoryFilter) &&
+    (!categoryFilters.length || categoryFilters.includes(expense.category_id)) &&
     (!paidByFilter.length || paidByFilter.includes(expense.paid_by))
   )
   const filteredExpenseCount = filteredExpenses.reduce((count, expense) => count + Number(expense.expense_count), 0)
@@ -187,7 +187,7 @@ export default function Home({ user, inviteNotice, habitNotice = '', onSignOut }
     .filter((category) => category.total > 0 || category.goals.length > 0)
     .sort((a, b) => b.total - a.total)
   const categoryGoalRows = categoryRows.filter((category) =>
-    category.goals.length > 0 && (!categoryFilter || category.id === categoryFilter)
+    category.goals.length > 0 && (!categoryFilters.length || categoryFilters.includes(category.id))
   )
   const hasCategoryGoals = goals.some((goal) => goal.goal_type === 'category')
   const categoryPieRows = categoryRows.filter((category) => category.total > 0)
@@ -227,7 +227,7 @@ export default function Home({ user, inviteNotice, habitNotice = '', onSignOut }
   let prevTotal = 0
   for (const expense of expenseSummary) {
     if (expense.spent_on < prevStart || expense.spent_on > prevEnd) continue
-    if (categoryFilter && expense.category_id !== categoryFilter) continue
+    if (categoryFilters.length && !categoryFilters.includes(expense.category_id)) continue
     if (paidByFilter.length && !paidByFilter.includes(expense.paid_by)) continue
     prevTotal += Number(expense.total)
     prevCategoryTotals.set(expense.category_id, (prevCategoryTotals.get(expense.category_id) || 0) + Number(expense.total))
@@ -254,7 +254,7 @@ export default function Home({ user, inviteNotice, habitNotice = '', onSignOut }
   const memberTotals = new Map()
   for (const expense of expenseSummary) {
     if (expense.spent_on < startDate || expense.spent_on > endDate) continue
-    if (categoryFilter && expense.category_id !== categoryFilter) continue
+    if (categoryFilters.length && !categoryFilters.includes(expense.category_id)) continue
     memberTotals.set(expense.paid_by, (memberTotals.get(expense.paid_by) || 0) + Number(expense.total))
   }
   const paidRows = lookups.members
@@ -266,7 +266,7 @@ export default function Home({ user, inviteNotice, habitNotice = '', onSignOut }
   // Last six months (category + person filters)
   const monthTotals = new Map()
   for (const expense of expenseSummary) {
-    if (categoryFilter && expense.category_id !== categoryFilter) continue
+    if (categoryFilters.length && !categoryFilters.includes(expense.category_id)) continue
     if (paidByFilter.length && !paidByFilter.includes(expense.paid_by)) continue
     const key = expense.spent_on.slice(0, 7)
     monthTotals.set(key, (monthTotals.get(key) || 0) + Number(expense.total))
@@ -281,6 +281,17 @@ export default function Home({ user, inviteNotice, habitNotice = '', onSignOut }
   const trendMax = Math.max(0, ...trendMonths.map((month) => month.total))
   const showTrend = trendMonths.filter((month) => month.total > 0).length >= 2
   const heroGoal = period === 'month' ? monthlyGoals[0] : null
+  // Spending by bank follows every dashboard filter.
+  const bankTotals = new Map()
+  for (const expense of filteredExpenses) {
+    if (!expense.bank_id) continue
+    bankTotals.set(expense.bank_id, (bankTotals.get(expense.bank_id) || 0) + Number(expense.total))
+  }
+  const bankSorted = [...bankTotals].map(([id, total]) => ({ id, name: name(lookups.banks, id), total })).sort((a, b) => b.total - a.total)
+  const bankRows = bankSorted.length > 6
+    ? [...bankSorted.slice(0, 5), { id: '__others', name: 'Others', total: bankSorted.slice(5).reduce((sum, row) => sum + row.total, 0) }]
+    : bankSorted
+
   async function showHistory(date = '', categoryId = '', paidById = '') {
     setHistoryDate(date)
     setHistoryCategoryId(categoryId)
@@ -640,8 +651,8 @@ export default function Home({ user, inviteNotice, habitNotice = '', onSignOut }
             categoryGoalRows={categoryGoalRows}
             categoryPieRows={categoryPieRows}
             categoryChartTotal={categoryChartTotal}
-            categoryFilter={categoryFilter}
-            setCategoryFilter={setCategoryFilter}
+            categoryFilters={categoryFilters}
+            setCategoryFilters={setCategoryFilters}
             hoverCategory={hoverCategory}
             setHoverCategory={setHoverCategory}
             lookups={lookups}
@@ -697,7 +708,7 @@ export default function Home({ user, inviteNotice, habitNotice = '', onSignOut }
                   endDate={endDate}
                   today={today}
                   dateLabel={dateLabel}
-                  categoryFilter={categoryFilter}
+                  categoryFilter={categoryFilters.length === 1 ? categoryFilters[0] : ''}
                   lookups={lookups}
                   name={name}
                   onSelectDate={showHistory}
@@ -749,6 +760,20 @@ export default function Home({ user, inviteNotice, habitNotice = '', onSignOut }
                       <small>{Math.round((row.total / paidTotal) * 100)}%</small>
                     </button>
                   </li>
+                ))}
+              </ul>
+            </section>
+          )}
+
+          {bankRows.length > 0 && (
+            <section className="card dashboard-card">
+              <div className="dashboard-card-heading">
+                <h2>Spending by bank</h2>
+                <p className="muted">Where the money left from</p>
+              </div>
+              <ul className="category-chart">
+                {bankRows.map((row) => (
+                  <BreakdownRow key={row.id} label={row.name} amount={row.total} share={periodTotal ? (row.total / periodTotal) * 100 : 0} color="var(--brand)" />
                 ))}
               </ul>
             </section>

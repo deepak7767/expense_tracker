@@ -797,11 +797,11 @@ returns jsonb
 language sql stable set search_path = public, pg_temp as $$
   select coalesce(jsonb_agg(to_jsonb(summary) order by summary.spent_on, summary.category_id, summary.paid_by), '[]'::jsonb)
   from (
-    select e.spent_on, e.category_id, e.paid_by,
+    select e.spent_on, e.category_id, e.paid_by, e.bank_id,
            sum(e.amount)::numeric as total, count(*)::bigint as expense_count
     from public.expenses e
     where e.spent_on between p_start and p_end
-    group by e.spent_on, e.category_id, e.paid_by
+    group by e.spent_on, e.category_id, e.paid_by, e.bank_id
   ) as summary
 $$;
 revoke all on function public.get_dashboard_expense_summary(date, date) from public, anon;

@@ -29,8 +29,8 @@ export default function Overview({
   categoryGoalRows,
   categoryPieRows,
   categoryChartTotal,
-  categoryFilter,
-  setCategoryFilter,
+  categoryFilters,
+  setCategoryFilters,
   hoverCategory,
   setHoverCategory,
   lookups,
@@ -104,9 +104,14 @@ export default function Overview({
       longPressTriggered.current = false
       return
     }
-    const clearing = categoryFilter === id
-    setCategoryFilter((current) => current === id ? '' : id)
+    const clearing = categoryFilters.includes(id)
+    setCategoryFilters((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id])
     if (clearing) setHoverCategory('')
+  }
+  const resetCategoryFilter = () => {
+    setCategoryFilters([])
+    setHoverCategory('')
+    setHeldCategoryId('')
   }
 
   return (
@@ -214,12 +219,17 @@ export default function Overview({
 
       <div className="overview-section-head">
         <h3>{showCategoryGoals ? 'Goal progress' : 'By category'}</h3>
-        {hasCategoryGoals && (
-          <div className="date-range-buttons compact" role="group" aria-label="Category view">
-            <button type="button" className={`date-range-button${!showCategoryGoals ? ' selected' : ''}`} aria-pressed={!showCategoryGoals} onClick={() => setShowCategoryGoals(false)}>Spending</button>
-            <button type="button" className={`date-range-button${showCategoryGoals ? ' selected' : ''}`} aria-pressed={showCategoryGoals} onClick={() => setShowCategoryGoals(true)}>Progress</button>
-          </div>
-        )}
+        <div className="category-head-actions">
+          {categoryFilters.length > 0 && (
+            <button type="button" className="category-reset" onClick={resetCategoryFilter} aria-label="Show all categories">↺ Reset</button>
+          )}
+          {hasCategoryGoals && (
+            <div className="date-range-buttons compact" role="group" aria-label="Category view">
+              <button type="button" className={`date-range-button${!showCategoryGoals ? ' selected' : ''}`} aria-pressed={!showCategoryGoals} onClick={() => setShowCategoryGoals(false)}>Spending</button>
+              <button type="button" className={`date-range-button${showCategoryGoals ? ' selected' : ''}`} aria-pressed={showCategoryGoals} onClick={() => setShowCategoryGoals(true)}>Progress</button>
+            </div>
+          )}
+        </div>
       </div>
       <div key={showCategoryGoals ? 'category-goals' : 'category-expenses'} className="dashboard-view-content">
         {showCategoryGoals ? (
@@ -261,7 +271,7 @@ export default function Overview({
               total={categoryChartTotal}
               centerLabel={period === 'month' ? 'Spent this month' : 'Spent'}
               categories={lookups.categories}
-              selectedId={categoryFilter}
+              selectedIds={categoryFilters}
               hoverId={hoverCategory}
               heldId={heldCategoryId}
               onSelect={toggleCategoryFilter}
@@ -277,12 +287,12 @@ export default function Overview({
                   <li key={category.id}>
                     <button
                       type="button"
-                      className={`category-pie-legend-button${categoryFilter === category.id ? ' selected' : ''}${heldCategoryId === category.id ? ' long-pressed' : ''}`}
+                      className={`category-pie-legend-button${categoryFilters.includes(category.id) ? ' selected' : ''}${heldCategoryId === category.id ? ' long-pressed' : ''}`}
                       data-category-id={category.id}
                       onClick={() => toggleCategoryFilter(category.id)}
                       onMouseEnter={() => setHoverCategory(category.id)}
                       onMouseLeave={() => setHoverCategory('')}
-                      aria-pressed={categoryFilter === category.id}
+                      aria-pressed={categoryFilters.includes(category.id)}
                     >
                       <span className="category-pie-legend-name">
                         <i className="cat-dot" style={{ backgroundColor: colorFor(category.id) }} />
