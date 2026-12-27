@@ -23,7 +23,7 @@ function useToday() {
   return today
 }
 
-const TABS = [['today', 'Today'], ['board', 'Leaderboard'], ['groups', 'Groups']]
+const TABS = [['today', 'Today'], ['board', 'Leaderboard']]
 
 // Last loaded data, so coming back to Habits shows it at once while it refreshes.
 let cache = null
@@ -155,7 +155,6 @@ export default function Habits({ user, addToken, onAddHandled, notice }) {
   const sections = useMemo(() => {
     const grouped = data.groups
       .map((group) => ({ group, habits: data.habits.filter((habit) => habit.group_id === group.id) }))
-      .filter((section) => section.habits.length > 0)
     return grouped
   }, [data.habits, data.groups])
 
@@ -241,17 +240,37 @@ export default function Habits({ user, addToken, onAddHandled, notice }) {
               {todaySections.map(({ id, label, habits }) => {
                 const open = !collapsedGroups.has(id)
                 const complete = habits.filter((habit) => isDone(habit, logValue(habit.id, today))).length
+                const group = groupById.get(id) // undefined for "Just me"
+                const count = <span className={`hb-section-count${habits.length && complete === habits.length ? ' all' : ''}`}>{complete}/{habits.length} done</span>
                 return (
                   <div key={id} className="hb-section">
-                    <button type="button" className="hb-section-toggle" aria-expanded={open} onClick={() => toggleSection(id)}>
-                      <i className="hb-chevron" aria-hidden="true" />
-                      <span className="hb-section-name">{label}</span>
-                      <span className={`hb-section-count${complete === habits.length ? ' all' : ''}`}>{complete}/{habits.length} done</span>
-                    </button>
-                    <div className={`hb-fold${open ? ' open' : ''}`}><div>{habits.map(card)}</div></div>
+                    {group ? (
+                      <div className="hb-section-head">
+                        <button type="button" className="hb-section-toggle hb-fold-button" aria-expanded={open} aria-label={`${open ? 'Collapse' : 'Expand'} ${label}`} onClick={() => toggleSection(id)}>
+                          <i className="hb-chevron" aria-hidden="true" />
+                        </button>
+                        <button type="button" className="hb-section-toggle" aria-label={`${label} settings`} onClick={() => setSheet({ type: 'group', groupId: id })}>
+                          <span className="hb-section-name">{GROUP_KINDS[group.kind].emoji} {label} <span className="hb-section-more" aria-hidden="true">›</span></span>
+                          {count}
+                        </button>
+                      </div>
+                    ) : (
+                      <button type="button" className="hb-section-toggle" aria-expanded={open} onClick={() => toggleSection(id)}>
+                        <i className="hb-chevron" aria-hidden="true" />
+                        <span className="hb-section-name">{label}</span>
+                        {count}
+                      </button>
+                    )}
+                    <div className={`hb-fold${open ? ' open' : ''}`}>
+                      <div>
+                        {habits.map(card)}
+                        {habits.length === 0 && <button type="button" className="hb-add-row" onClick={() => setSheet({ type: 'new', groupId: id })}>+ Add a group habit</button>}
+                      </div>
+                    </div>
                   </div>
                 )
               })}
+              <button type="button" className="hb-add-row" onClick={() => setSheet({ type: 'group' })}>+ New group</button>
             </div>
           )}
 
@@ -262,7 +281,7 @@ export default function Habits({ user, addToken, onAddHandled, notice }) {
                   <span className="hb-empty-icon" aria-hidden="true">🏆</span>
                   <strong>Create a group to get started</strong>
                   <p className="muted">Create a group, share its invite link, and track the same habits together.</p>
-                  <button type="button" className="mini hb-primary" onClick={() => goTo('groups')}>Set up a group</button>
+                  <button type="button" className="mini hb-primary" onClick={() => setSheet({ type: 'group' })}>Set up a group</button>
                 </div>
               ) : (
                 <>
@@ -333,36 +352,6 @@ export default function Habits({ user, addToken, onAddHandled, notice }) {
             </div>
           )}
 
-          {tab === 'groups' && (
-            <div className="hb-friends">
-              <section>
-                <div className="hb-board-head">
-                  <h3 className="hb-h3">Groups</h3>
-                  <button type="button" className="hb-icon-button" aria-label="Create new group" title="Create new group" onClick={() => setSheet({ type: 'group' })}>
-                    <span aria-hidden="true">+</span>
-                  </button>
-                </div>
-                {data.groups.length === 0 ? (
-                  <p className="muted hb-note">Create a group, then share its invite link. People who join can access only that group’s habits.</p>
-                ) : (
-                  <ul className="hb-list card">
-                    {data.groups.map((group) => (
-                      <li key={group.id}>
-                        <button type="button" className="hb-item hb-item-btn" onClick={() => setSheet({ type: 'group', groupId: group.id })}>
-                          <span className="hb-emoji-lg" aria-hidden="true">{GROUP_KINDS[group.kind].emoji}</span>
-                          <span className="hb-item-main">
-                            <strong>{group.name}</strong>
-                            <small>{group.member_ids.map((id) => (id === user.id ? 'You' : names.get(id) || 'Someone')).join(', ')}</small>
-                          </span>
-                          <span aria-hidden="true">›</span>
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </section>
-            </div>
-          )}
           </div>
         </div>
       )}

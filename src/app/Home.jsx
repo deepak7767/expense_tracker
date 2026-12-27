@@ -3,6 +3,7 @@ import AddExpense from '../expenses/AddExpense.jsx'
 import DailyChart from '../expenses/DailyChart.jsx'
 import GoalsSheet from '../expenses/GoalsSheet.jsx'
 import History from '../expenses/History.jsx'
+import BankBreakdown from '../expenses/BankBreakdown.jsx'
 import LongPressButton from '../shared/LongPressButton.jsx'
 import Toast from '../shared/Toast.jsx'
 import DayEndReminder from './DayEndReminder.jsx'
@@ -73,6 +74,7 @@ export default function Home({ user, inviteNotice, habitNotice = '', onSignOut }
   const [historyDate, setHistoryDate] = useState('')
   const [historyCategoryId, setHistoryCategoryId] = useState('')
   const [historyPaidById, setHistoryPaidById] = useState('')
+  const [historyBank, setHistoryBank] = useState(null) // { bankId, from, to }
   const [categoryActionId, setCategoryActionId] = useState('')
   const [categoryEditId, setCategoryEditId] = useState('')
   const [categoryGoalId, setCategoryGoalId] = useState('')
@@ -281,18 +283,8 @@ export default function Home({ user, inviteNotice, habitNotice = '', onSignOut }
   const trendMax = Math.max(0, ...trendMonths.map((month) => month.total))
   const showTrend = trendMonths.filter((month) => month.total > 0).length >= 2
   const heroGoal = period === 'month' ? monthlyGoals[0] : null
-  // Spending by bank follows every dashboard filter.
-  const bankTotals = new Map()
-  for (const expense of filteredExpenses) {
-    if (!expense.bank_id) continue
-    bankTotals.set(expense.bank_id, (bankTotals.get(expense.bank_id) || 0) + Number(expense.total))
-  }
-  const bankSorted = [...bankTotals].map(([id, total]) => ({ id, name: name(lookups.banks, id), total })).sort((a, b) => b.total - a.total)
-  const bankRows = bankSorted.length > 6
-    ? [...bankSorted.slice(0, 5), { id: '__others', name: 'Others', total: bankSorted.slice(5).reduce((sum, row) => sum + row.total, 0) }]
-    : bankSorted
-
-  async function showHistory(date = '', categoryId = '', paidById = '') {
+  async function showHistory(date = '', categoryId = '', paidById = '', bank = null) {
+    setHistoryBank(bank)
     setHistoryDate(date)
     setHistoryCategoryId(categoryId)
     setHistoryPaidById(paidById)
@@ -765,19 +757,12 @@ export default function Home({ user, inviteNotice, habitNotice = '', onSignOut }
             </section>
           )}
 
-          {bankRows.length > 0 && (
-            <section className="card dashboard-card">
-              <div className="dashboard-card-heading">
-                <h2>Spending by bank</h2>
-                <p className="muted">Where the money left from</p>
-              </div>
-              <ul className="category-chart">
-                {bankRows.map((row) => (
-                  <BreakdownRow key={row.id} label={row.name} amount={row.total} share={periodTotal ? (row.total / periodTotal) * 100 : 0} color="var(--brand)" />
-                ))}
-              </ul>
-            </section>
-          )}
+          <BankBreakdown
+            expenses={filteredExpenses}
+            lookups={lookups}
+            name={name}
+            onShowHistory={(bankId) => showHistory('', categoryFilters.length === 1 ? categoryFilters[0] : '', paidByFilter.length === 1 ? paidByFilter[0] : '', { bankId, from: startDate, to: endDate })}
+          />
 
           {showTrend && (
             <section className="card dashboard-card">
@@ -954,7 +939,7 @@ export default function Home({ user, inviteNotice, habitNotice = '', onSignOut }
       )}
       {historyOpen && (
         <History
-          key={`${historyDate || 'all'}-${historyCategoryId || 'all'}-${historyPaidById || 'all'}`}
+          key={`${historyDate || 'all'}-${historyCategoryId || 'all'}-${historyPaidById || 'all'}-${historyBank?.bankId || 'all'}`}
           reloadToken={historyReload}
           deletingId={deletingId}
           lookups={lookups}
@@ -963,6 +948,7 @@ export default function Home({ user, inviteNotice, habitNotice = '', onSignOut }
           initialDate={historyDate}
           initialCategoryId={historyCategoryId}
           initialPaidById={historyPaidById}
+          initialBank={historyBank}
           onClose={() => setHistoryOpen(false)}
           onEdit={setEditingExpense}
           onDelete={removeExpense}

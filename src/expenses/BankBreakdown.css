@@ -1,0 +1,24 @@
+.bank-donut { position:relative; width:184px; margin:4px auto 10px }
+.bank-donut svg { display:block; width:100%; transform:rotate(-90deg); overflow:visible; animation:bank-spin .6s cubic-bezier(.2,.9,.25,1) backwards }
+.bank-donut circle { fill:none; stroke-width:17; cursor:pointer; pointer-events:stroke; transition:stroke-width .25s cubic-bezier(.34,1.56,.64,1), opacity .2s }
+.bank-donut.has-selection circle { opacity:.4 }
+.bank-donut.has-selection circle.on { opacity:1; stroke-width:24 }
+.bank-centre { position:absolute; inset:34px; display:grid; place-content:center; text-align:center; pointer-events:none; animation:bank-in .25s ease backwards }
+.bank-centre small { color:var(--muted); font-size:.74rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:104px }
+.bank-centre strong { font-size:1.25rem; font-variant-numeric:tabular-nums }
+.bank-legend { display:grid; gap:2px; margin:0; padding:0; list-style:none }
+.bank-legend button { display:grid; grid-template-columns:12px minmax(0,1fr) auto 38px; align-items:center; gap:10px; width:100%; min-height:44px; padding:0 10px; border:0; border-radius:12px; background:transparent; color:var(--ink); font:inherit; font-size:.9rem; text-align:left; cursor:pointer; transition:background-color .18s, transform .2s }
+.bank-legend button.on { background:var(--select-focus); font-weight:700 }
+.bank-legend button:active { transform:scale(.97) }
+.bank-legend i { width:12px; height:12px; border-radius:4px }
+.bank-legend span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.bank-legend strong { font-variant-numeric:tabular-nums }
+.bank-legend small { color:var(--muted); text-align:right }
+.bank-detail { display:grid; gap:10px; margin-top:12px; padding-top:12px; border-top:1px solid var(--line); animation:bank-in .3s cubic-bezier(.2,.9,.25,1) backwards }
+.bank-detail p { margin:0; font-size:.82rem }
+.bank-detail ul { display:grid; gap:10px; margin:0; padding:0; list-style:none }
+.bank-detail li { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:4px 10px; font-size:.86rem }
+.bank-detail li i { grid-column:1 / -1; height:6px; border-radius:99px; background:var(--line); overflow:hidden }
+.bank-detail li b { display:block; height:100%; background:var(--brand) }
+@keyframes bank-spin { from { opacity:0; transform:rotate(-200deg) scale(.8) } }
+@keyframes bank-in { from { opacity:0; transform:translateY(8px) } }

@@ -46,6 +46,7 @@ export default function History({
   initialDate,
   initialCategoryId = '',
   initialPaidById = '',
+  initialBank = null,
   onClose,
   onEdit,
   onDelete,
@@ -61,11 +62,11 @@ export default function History({
   const [search, setSearch] = useState('')
   const [minimumAmount, setMinimumAmount] = useState('')
   const [maximumAmount, setMaximumAmount] = useState('')
-  const [bankId, setBankId] = useState('')
+  const [bankId, setBankId] = useState(initialBank?.bankId ?? '')
   const [categoryId, setCategoryId] = useState(initialCategoryId)
   const [paidById, setPaidById] = useState(initialPaidById)
-  const [dateFrom, setDateFrom] = useState(initialDate)
-  const [dateTo, setDateTo] = useState(initialDate)
+  const [dateFrom, setDateFrom] = useState(initialBank?.from ?? initialDate)
+  const [dateTo, setDateTo] = useState(initialBank?.to ?? initialDate)
   const [datePickerField, setDatePickerField] = useState('')
   const [panelOpen, setPanelOpen] = useState(false)
   const name = (list, id) => list.find((item) => item.id === id)?.name ?? '—'

@@ -152,10 +152,10 @@
 }
 
 /* Motion */
-.hb-tabs { position:relative; display:grid; grid-template-columns:repeat(3,1fr); gap:0; padding:4px; border-radius:16px; background:var(--line); overflow:hidden }
+.hb-tabs { position:relative; display:grid; grid-template-columns:repeat(2,1fr); gap:0; padding:4px; border-radius:16px; background:var(--line); overflow:hidden }
 .hb-tabs .chip { position:relative; border:0; background:transparent; color:var(--muted); box-shadow:none }
 .hb-tabs .chip.on { background:transparent; color:var(--ink); box-shadow:none }
-.hb-thumb { position:absolute; top:4px; bottom:4px; left:4px; width:calc((100% - 8px) / 3); border-radius:12px; background:var(--card); box-shadow:0 2px 8px rgba(0,0,0,.14); transition:transform .34s var(--ease-out) }
+.hb-thumb { position:absolute; top:4px; bottom:4px; left:4px; width:calc((100% - 8px) / 2); border-radius:12px; background:var(--card); box-shadow:0 2px 8px rgba(0,0,0,.14); transition:transform .34s var(--ease-out) }
 
 .hb-pane { display:grid; min-width:0 }
 .hb-pane.from-right { animation:pane-right .3s var(--ease-out) backwards }
@@ -212,3 +212,10 @@
 .hb-streak b { font:inherit }
 .flare b { animation:count-roll .45s var(--spring) }
 @keyframes count-roll { from { opacity:0; transform:translateY(10px) } }
+
+/* Group headers: the arrow folds, the name opens settings */
+.hb-section-head { display:flex; align-items:center; gap:4px; min-width:0 }
+.hb-section-head .hb-section-toggle { min-width:0 }
+.hb-section-head .hb-fold-button { flex:none; width:32px; justify-content:center }
+.hb-section-more { color:var(--muted) }
+.hb-add-row { width:100%; min-height:48px; border:1.5px dashed var(--line); border-radius:16px; background:transparent; color:var(--brand); font:inherit; font-weight:700; cursor:pointer }
