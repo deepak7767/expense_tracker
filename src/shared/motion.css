@@ -1,0 +1,31 @@
+/* Motion and touch feel shared by every screen. */
+:root { --ease-out:cubic-bezier(.2,.9,.25,1); --spring:cubic-bezier(.34,1.56,.64,1) }
+
+/* Controls behave like app controls: no text selection, callout or double-tap zoom. */
+button, .bottom-actions, .topbar, .card-head { -webkit-user-select:none; user-select:none; -webkit-touch-callout:none }
+button { touch-action:manipulation }
+
+.sheet, .invite-dialog { animation:sheet-in .36s var(--ease-out) backwards }
+.history-dialog { animation:sheet-in .36s var(--ease-out) backwards }
+.backdrop { animation:fade-in .24s ease backwards }
+.grab, .sheet-head, .hx-top { touch-action:none }
+@keyframes sheet-in { from { transform:translateY(100%) } }
+@keyframes fade-in { from { opacity:0 } }
+.backdrop.leaving { pointer-events:none; animation:fade-out .22s ease forwards }
+.backdrop.leaving > * { animation:sheet-out .22s cubic-bezier(.4,0,1,1) forwards }
+@keyframes fade-out { to { opacity:0 } }
+@keyframes sheet-out { to { transform:translateY(100%) } }
+
+/* Screens ease in when you change section. "backwards" leaves no transform behind. */
+.content > * { animation:view-in .28s var(--ease-out) backwards }
+@keyframes view-in { from { opacity:0; transform:translateY(10px) } }
+
+.bottom-nav-button, .chip, .mini, .add-btn, .history-btn, .invite-btn, .settings-nav-btn, .x { transition:transform .25s var(--spring), background-color .18s ease, color .18s ease }
+.bottom-nav-button:active, .chip:active, .mini:active, .history-btn:active, .invite-btn:active, .settings-nav-btn:active, .x:active { transform:scale(.93); transition-duration:.06s }
+.add-btn:active { transform:scale(.9) }
+.bottom-nav-button.active svg { animation:icon-pop .36s var(--spring) }
+@keyframes icon-pop { 0% { transform:scale(.75) } }
+
+@media (prefers-reduced-motion:reduce) {
+  *, *::before, *::after { animation-duration:.01ms !important; animation-delay:0s !important; animation-iteration-count:1 !important; transition-duration:.01ms !important; transition-delay:0s !important }
+}

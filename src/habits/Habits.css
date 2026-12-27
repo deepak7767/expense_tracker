@@ -150,3 +150,42 @@
 @media (prefers-reduced-motion:reduce) {
   .hb-meter i, .hb-versus-bar i, .hb-check, .hb-chevron, .hb-quick { transition:none }
 }
+
+/* Motion */
+.hb-tabs { position:relative; display:grid; grid-template-columns:repeat(3,1fr); gap:0; padding:4px; border-radius:16px; background:var(--line); overflow:hidden }
+.hb-tabs .chip { position:relative; border:0; background:transparent; color:var(--muted); box-shadow:none }
+.hb-tabs .chip.on { background:transparent; color:var(--ink); box-shadow:none }
+.hb-thumb { position:absolute; top:4px; bottom:4px; left:4px; width:calc((100% - 8px) / 3); border-radius:12px; background:var(--card); box-shadow:0 2px 8px rgba(0,0,0,.14); transition:transform .34s var(--ease-out) }
+
+.hb-pane { display:grid; min-width:0 }
+.hb-pane.from-right { animation:pane-right .3s var(--ease-out) backwards }
+.hb-pane.from-left { animation:pane-left .3s var(--ease-out) backwards }
+@keyframes pane-right { from { opacity:0; transform:translateX(56px) } }
+@keyframes pane-left { from { opacity:0; transform:translateX(-56px) } }
+
+.hb-fold { display:grid; grid-template-rows:0fr; min-width:0; margin-top:-12px; visibility:hidden; transition:grid-template-rows .3s var(--ease-out), margin .3s var(--ease-out), visibility 0s .3s }
+.hb-fold.open { grid-template-rows:1fr; margin-top:0; visibility:visible; transition:grid-template-rows .3s var(--ease-out), margin .3s var(--ease-out) }
+.hb-fold > div { display:grid; align-content:start; gap:12px; min-height:0; min-width:0; overflow:hidden }
+
+.hb-fold .hb-card { animation:card-in .36s var(--ease-out) backwards; transition:transform .25s var(--spring), border-color .25s, background-color .25s }
+.hb-fold .hb-card:nth-child(2) { animation-delay:.04s }
+.hb-fold .hb-card:nth-child(3) { animation-delay:.08s }
+.hb-fold .hb-card:nth-child(n+4) { animation-delay:.12s }
+.hb-fold .hb-card:has(.hb-card-head:active) { transform:scale(.975) }
+.hb-mini { transition:transform .25s var(--spring) }
+.hb-mini:active { transform:scale(.975) }
+@keyframes card-in { from { opacity:0; transform:translateY(14px) } }
+
+.hb-check { position:relative; transition:transform .3s var(--spring), background-color .2s, border-color .2s }
+.hb-check:active, .hb-check.pressed { transform:scale(.86); border-color:var(--brand) }
+.hb-mark { animation:mark-pop .38s var(--spring) }
+@keyframes mark-pop { from { opacity:0; transform:scale(.2) rotate(-25deg) } }
+.hb-check.burst::after { content:''; position:absolute; inset:-3px; border:3px solid var(--brand); border-radius:50%; pointer-events:none; animation:ring .5s ease-out forwards }
+@keyframes ring { to { opacity:0; transform:scale(1.7) } }
+.hb-day i { transition:background-color .3s }
+.hb-meter i, .hb-versus-bar i { transition:width .55s var(--ease-out); animation:meter-in .7s var(--ease-out) backwards }
+@keyframes meter-in { from { width:0 } }
+
+.hb-skeleton { display:grid; gap:12px }
+.hb-skeleton i { height:104px; border-radius:20px; background:linear-gradient(90deg,var(--line) 25%,var(--card) 50%,var(--line) 75%) 0 0 / 200% 100%; animation:hb-shimmer 1.2s linear infinite }
+@keyframes hb-shimmer { to { background-position:-200% 0 } }

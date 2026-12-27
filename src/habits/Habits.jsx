@@ -8,6 +8,7 @@ import {
 } from './habitUtils.js'
 import './Habits.css'
 import Toast from '../shared/Toast.jsx'
+import { tick } from '../shared/motion.js'
 
 // Keeps "today" correct if the app stays open past midnight.
 function useToday() {
@@ -23,11 +24,15 @@ function useToday() {
 
 const TABS = [['today', 'Today'], ['board', 'Leaderboard'], ['groups', 'Groups']]
 
+// Last loaded data, so coming back to Habits shows it at once while it refreshes.
+let cache = null
+
 export default function Habits({ user, addToken, onAddHandled, notice }) {
   const today = useToday()
   const [tab, setTab] = useState('today')
-  const [data, setData] = useState({ habits: [], groups: [], network: [], myLogs: [], stats: [] })
-  const [loading, setLoading] = useState(true)
+  const [data, setData] = useState(() => (cache?.key === `${user.id}|${today}` ? cache.data : { habits: [], groups: [], network: [], myLogs: [], stats: [] }))
+  const [loading, setLoading] = useState(() => cache?.key !== `${user.id}|${today}`)
+  const [direction, setDirection] = useState(0) // which way the next section slides in
   const [error, setError] = useState('')
   const [toast, setToast] = useState('')
   const [sheet, setSheet] = useState(null)
@@ -55,7 +60,13 @@ export default function Habits({ user, addToken, onAddHandled, notice }) {
 
     const ids = TABS.map(([id]) => id)
     const nextIndex = Math.max(0, Math.min(ids.length - 1, ids.indexOf(tab) + (deltaX < 0 ? 1 : -1)))
-    setTab(ids[nextIndex])
+    goTo(ids[nextIndex])
+  }
+
+  function goTo(next) {
+    if (next === tab) return
+    setDirection(TABS.findIndex(([id]) => id === next) > TABS.findIndex(([id]) => id === tab) ? 1 : -1)
+    setTab(next)
   }
 
   const flash = useCallback((text) => {
@@ -83,6 +94,7 @@ export default function Habits({ user, addToken, onAddHandled, notice }) {
   }, [user.id, today])
 
   useEffect(() => { load() }, [load])
+  useEffect(() => { if (!loading) cache = { key: `${user.id}|${today}`, data } }, [data, loading, user.id, today])
   // Handle each "+" press once, and only after habits have loaded.
   useEffect(() => {
     if (!addToken || loading) return
@@ -197,13 +209,17 @@ export default function Habits({ user, addToken, onAddHandled, notice }) {
       {error && <p className="error" role="alert">{error}</p>}
 
       <div className="chips hb-tabs" role="tablist" aria-label="Habits sections">
+        <span className="hb-thumb" aria-hidden="true" style={{ transform: `translateX(${TABS.findIndex(([id]) => id === tab) * 100}%)` }} />
         {TABS.map(([id, label]) => (
-          <button type="button" key={id} role="tab" aria-selected={tab === id} className={`chip${tab === id ? ' on' : ''}`} onClick={() => setTab(id)}>{label}</button>
+          <button type="button" key={id} role="tab" aria-selected={tab === id} className={`chip${tab === id ? ' on' : ''}`} onClick={() => goTo(id)}>{label}</button>
         ))}
       </div>
 
-      {loading ? <p className="muted hb-empty" role="status">Loading habits…</p> : (
+      {loading ? (
+        <div className="hb-skeleton" role="status" aria-label="Loading habits"><i /><i /><i /></div>
+      ) : (
         <div className="hb-swipe-area" onPointerDown={startTabSwipe} onPointerUp={finishTabSwipe} onPointerCancel={() => { swipeOrigin.current = null }}>
+          <div key={tab} className={`hb-pane${direction > 0 ? ' from-right' : direction < 0 ? ' from-left' : ''}`}>
           {tab === 'today' && (
             <div className="hb-today">
               {data.habits.length > 0 && (
@@ -231,7 +247,7 @@ export default function Habits({ user, addToken, onAddHandled, notice }) {
                       <span className="hb-section-name">{label}</span>
                       <span className={`hb-section-count${complete === habits.length ? ' all' : ''}`}>{complete}/{habits.length} done</span>
                     </button>
-                    {open && habits.map(card)}
+                    <div className={`hb-fold${open ? ' open' : ''}`}><div>{habits.map(card)}</div></div>
                   </div>
                 )
               })}
@@ -245,7 +261,7 @@ export default function Habits({ user, addToken, onAddHandled, notice }) {
                   <span className="hb-empty-icon" aria-hidden="true">🏆</span>
                   <strong>Create a group to get started</strong>
                   <p className="muted">Create a group, share its invite link, and track the same habits together.</p>
-                  <button type="button" className="mini hb-primary" onClick={() => setTab('groups')}>Set up a group</button>
+                  <button type="button" className="mini hb-primary" onClick={() => goTo('groups')}>Set up a group</button>
                 </div>
               ) : (
                 <>
@@ -346,6 +362,7 @@ export default function Habits({ user, addToken, onAddHandled, notice }) {
               </section>
             </div>
           )}
+          </div>
         </div>
       )}
 
@@ -370,7 +387,7 @@ export default function Habits({ user, addToken, onAddHandled, notice }) {
           onShareLink={() => setSheet({ type: 'groupInvite', groupId: sheet.groupId })}
           onChanged={async (text) => {
             await load()
-            if (text === 'Group created') setTab('today')
+            if (text === 'Group created') goTo('today')
             if (text) flash(text)
           }}
         />
@@ -393,19 +410,27 @@ function HabitCard({ habit, stat, value, today, weekValue, isMissed, standing, o
   const done = isDone(habit, value)
   const missed = habit.kind === 'check' && isMissed(today)
   const tapTimer = useRef(0)
+  const [pressed, setPressed] = useState(false) // instant feedback while waiting for a second tap
+  const [burst, setBurst] = useState(false) // celebrate only a change made just now
   useEffect(() => () => window.clearTimeout(tapTimer.current), [])
 
   // One tap marks done (or clears the day); two quick taps mark it missed. The single tap
   // waits briefly so that a double tap doesn't save "done" first.
   function tapCheck() {
+    tick()
     if (tapTimer.current) {
       window.clearTimeout(tapTimer.current)
       tapTimer.current = 0
+      setPressed(false)
+      setBurst(false)
       if (!missed) onSave(0)
       return
     }
+    setPressed(true)
     tapTimer.current = window.setTimeout(() => {
       tapTimer.current = 0
+      setPressed(false)
+      setBurst(!done && !missed)
       onSave(done || missed ? null : 1)
     }, 300)
   }
@@ -441,11 +466,11 @@ function HabitCard({ habit, stat, value, today, weekValue, isMissed, standing, o
 
         {!isNumber && (
           <button
-            type="button" className={`hb-check${done ? ' on' : ''}${missed ? ' miss' : ''}`} onClick={tapCheck}
+            type="button" className={`hb-check${done ? ' on' : ''}${missed ? ' miss' : ''}${pressed ? ' pressed' : ''}${burst && done ? ' burst' : ''}`} onClick={tapCheck}
             aria-label={done || missed ? `Clear ${habit.title}` : `Mark ${habit.title} done. Double tap to mark missed`}
             title="Tap: done. Double tap: missed."
           >
-            {done ? '✓' : missed ? '✕' : ''}
+            {(done || missed) && <span key={done ? 'done' : 'missed'} className="hb-mark">{done ? '✓' : '✕'}</span>}
           </button>
         )}
       </div>

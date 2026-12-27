@@ -1,271 +1,332 @@
-diff --git a/src/app/Home.jsx b/src/app/Home.jsx
-index f3ba198..eb72238 100644
---- a/src/app/Home.jsx
-+++ b/src/app/Home.jsx
-@@ -99,7 +99,7 @@ export default function Home({ user, inviteNotice, habitNotice = '', onSignOut }
-   const [lookupUsage, setLookupUsage] = useState({ categories: {}, banks: {} })
-   const [goals, setGoals] = useState([])
-   const [streakDays, setStreakDays] = useState(0)
--  const [categoryFilter, setCategoryFilter] = useState('')
-+  const [categoryFilters, setCategoryFilters] = useState([])
-   const [hoverCategory, setHoverCategory] = useState('')
-   const [paidByFilter, setPaidByFilter] = useState([])
-   const [heldPaidById, setHeldPaidById] = useState('')
-@@ -154,7 +154,7 @@ export default function Home({ user, inviteNotice, habitNotice = '', onSignOut }
-   const filteredExpenses = expenseSummary.filter((expense) =>
-     expense.spent_on >= startDate &&
-     expense.spent_on <= endDate &&
--    (!categoryFilter || expense.category_id === categoryFilter) &&
-+    (!categoryFilters.length || categoryFilters.includes(expense.category_id)) &&
-     (!paidByFilter.length || paidByFilter.includes(expense.paid_by))
-   )
-   const filteredExpenseCount = filteredExpenses.reduce((count, expense) => count + Number(expense.expense_count), 0)
-@@ -187,7 +187,7 @@ export default function Home({ user, inviteNotice, habitNotice = '', onSignOut }
-     .filter((category) => category.total > 0 || category.goals.length > 0)
-     .sort((a, b) => b.total - a.total)
-   const categoryGoalRows = categoryRows.filter((category) =>
--    category.goals.length > 0 && (!categoryFilter || category.id === categoryFilter)
-+    category.goals.length > 0 && (!categoryFilters.length || categoryFilters.includes(category.id))
-   )
-   const hasCategoryGoals = goals.some((goal) => goal.goal_type === 'category')
-   const categoryPieRows = categoryRows.filter((category) => category.total > 0)
-@@ -227,7 +227,7 @@ export default function Home({ user, inviteNotice, habitNotice = '', onSignOut }
-   let prevTotal = 0
-   for (const expense of expenseSummary) {
-     if (expense.spent_on < prevStart || expense.spent_on > prevEnd) continue
--    if (categoryFilter && expense.category_id !== categoryFilter) continue
-+    if (categoryFilters.length && !categoryFilters.includes(expense.category_id)) continue
-     if (paidByFilter.length && !paidByFilter.includes(expense.paid_by)) continue
-     prevTotal += Number(expense.total)
-     prevCategoryTotals.set(expense.category_id, (prevCategoryTotals.get(expense.category_id) || 0) + Number(expense.total))
-@@ -254,7 +254,7 @@ export default function Home({ user, inviteNotice, habitNotice = '', onSignOut }
-   const memberTotals = new Map()
-   for (const expense of expenseSummary) {
-     if (expense.spent_on < startDate || expense.spent_on > endDate) continue
--    if (categoryFilter && expense.category_id !== categoryFilter) continue
-+    if (categoryFilters.length && !categoryFilters.includes(expense.category_id)) continue
-     memberTotals.set(expense.paid_by, (memberTotals.get(expense.paid_by) || 0) + Number(expense.total))
-   }
-   const paidRows = lookups.members
-@@ -266,7 +266,7 @@ export default function Home({ user, inviteNotice, habitNotice = '', onSignOut }
-   // Last six months (category + person filters)
-   const monthTotals = new Map()
-   for (const expense of expenseSummary) {
--    if (categoryFilter && expense.category_id !== categoryFilter) continue
-+    if (categoryFilters.length && !categoryFilters.includes(expense.category_id)) continue
-     if (paidByFilter.length && !paidByFilter.includes(expense.paid_by)) continue
-     const key = expense.spent_on.slice(0, 7)
-     monthTotals.set(key, (monthTotals.get(key) || 0) + Number(expense.total))
-@@ -281,6 +281,17 @@ export default function Home({ user, inviteNotice, habitNotice = '', onSignOut }
-   const trendMax = Math.max(0, ...trendMonths.map((month) => month.total))
-   const showTrend = trendMonths.filter((month) => month.total > 0).length >= 2
-   const heroGoal = period === 'month' ? monthlyGoals[0] : null
-+  // Spending by bank follows every dashboard filter.
-+  const bankTotals = new Map()
-+  for (const expense of filteredExpenses) {
-+    if (!expense.bank_id) continue
-+    bankTotals.set(expense.bank_id, (bankTotals.get(expense.bank_id) || 0) + Number(expense.total))
-+  }
-+  const bankSorted = [...bankTotals].map(([id, total]) => ({ id, name: name(lookups.banks, id), total })).sort((a, b) => b.total - a.total)
-+  const bankRows = bankSorted.length > 6
-+    ? [...bankSorted.slice(0, 5), { id: '__others', name: 'Others', total: bankSorted.slice(5).reduce((sum, row) => sum + row.total, 0) }]
-+    : bankSorted
+diff --git a/src/habits/Habits.css b/src/habits/Habits.css
+index 222f851..511ebc4 100644
+--- a/src/habits/Habits.css
++++ b/src/habits/Habits.css
+@@ -150,3 +150,42 @@
+ @media (prefers-reduced-motion:reduce) {
+   .hb-meter i, .hb-versus-bar i, .hb-check, .hb-chevron, .hb-quick { transition:none }
+ }
 +
-   async function showHistory(date = '', categoryId = '', paidById = '') {
-     setHistoryDate(date)
-     setHistoryCategoryId(categoryId)
-@@ -640,8 +651,8 @@ export default function Home({ user, inviteNotice, habitNotice = '', onSignOut }
-             categoryGoalRows={categoryGoalRows}
-             categoryPieRows={categoryPieRows}
-             categoryChartTotal={categoryChartTotal}
--            categoryFilter={categoryFilter}
--            setCategoryFilter={setCategoryFilter}
-+            categoryFilters={categoryFilters}
-+            setCategoryFilters={setCategoryFilters}
-             hoverCategory={hoverCategory}
-             setHoverCategory={setHoverCategory}
-             lookups={lookups}
-@@ -697,7 +708,7 @@ export default function Home({ user, inviteNotice, habitNotice = '', onSignOut }
-                   endDate={endDate}
-                   today={today}
-                   dateLabel={dateLabel}
--                  categoryFilter={categoryFilter}
-+                  categoryFilter={categoryFilters.length === 1 ? categoryFilters[0] : ''}
-                   lookups={lookups}
-                   name={name}
-                   onSelectDate={showHistory}
-@@ -754,6 +765,20 @@ export default function Home({ user, inviteNotice, habitNotice = '', onSignOut }
-             </section>
-           )}
++/* Motion */
++.hb-tabs { position:relative; display:grid; grid-template-columns:repeat(3,1fr); gap:0; padding:4px; border-radius:16px; background:var(--line); overflow:hidden }
++.hb-tabs .chip { position:relative; border:0; background:transparent; color:var(--muted); box-shadow:none }
++.hb-tabs .chip.on { background:transparent; color:var(--ink); box-shadow:none }
++.hb-thumb { position:absolute; top:4px; bottom:4px; left:4px; width:calc((100% - 8px) / 3); border-radius:12px; background:var(--card); box-shadow:0 2px 8px rgba(0,0,0,.14); transition:transform .34s var(--ease-out) }
++
++.hb-pane { display:grid; min-width:0 }
++.hb-pane.from-right { animation:pane-right .3s var(--ease-out) backwards }
++.hb-pane.from-left { animation:pane-left .3s var(--ease-out) backwards }
++@keyframes pane-right { from { opacity:0; transform:translateX(56px) } }
++@keyframes pane-left { from { opacity:0; transform:translateX(-56px) } }
++
++.hb-fold { display:grid; grid-template-rows:0fr; min-width:0; margin-top:-12px; visibility:hidden; transition:grid-template-rows .3s var(--ease-out), margin .3s var(--ease-out), visibility 0s .3s }
++.hb-fold.open { grid-template-rows:1fr; margin-top:0; visibility:visible; transition:grid-template-rows .3s var(--ease-out), margin .3s var(--ease-out) }
++.hb-fold > div { display:grid; align-content:start; gap:12px; min-height:0; min-width:0; overflow:hidden }
++
++.hb-fold .hb-card { animation:card-in .36s var(--ease-out) backwards; transition:transform .25s var(--spring), border-color .25s, background-color .25s }
++.hb-fold .hb-card:nth-child(2) { animation-delay:.04s }
++.hb-fold .hb-card:nth-child(3) { animation-delay:.08s }
++.hb-fold .hb-card:nth-child(n+4) { animation-delay:.12s }
++.hb-fold .hb-card:has(.hb-card-head:active) { transform:scale(.975) }
++.hb-mini { transition:transform .25s var(--spring) }
++.hb-mini:active { transform:scale(.975) }
++@keyframes card-in { from { opacity:0; transform:translateY(14px) } }
++
++.hb-check { position:relative; transition:transform .3s var(--spring), background-color .2s, border-color .2s }
++.hb-check:active, .hb-check.pressed { transform:scale(.86); border-color:var(--brand) }
++.hb-mark { animation:mark-pop .38s var(--spring) }
++@keyframes mark-pop { from { opacity:0; transform:scale(.2) rotate(-25deg) } }
++.hb-check.burst::after { content:''; position:absolute; inset:-3px; border:3px solid var(--brand); border-radius:50%; pointer-events:none; animation:ring .5s ease-out forwards }
++@keyframes ring { to { opacity:0; transform:scale(1.7) } }
++.hb-day i { transition:background-color .3s }
++.hb-meter i, .hb-versus-bar i { transition:width .55s var(--ease-out); animation:meter-in .7s var(--ease-out) backwards }
++@keyframes meter-in { from { width:0 } }
++
++.hb-skeleton { display:grid; gap:12px }
++.hb-skeleton i { height:104px; border-radius:20px; background:linear-gradient(90deg,var(--line) 25%,var(--card) 50%,var(--line) 75%) 0 0 / 200% 100%; animation:hb-shimmer 1.2s linear infinite }
++@keyframes hb-shimmer { to { background-position:-200% 0 } }
+diff --git a/src/habits/Habits.jsx b/src/habits/Habits.jsx
+index 2a4c32b..0fd635d 100644
+--- a/src/habits/Habits.jsx
++++ b/src/habits/Habits.jsx
+@@ -8,6 +8,7 @@ import {
+ } from './habitUtils.js'
+ import './Habits.css'
+ import Toast from '../shared/Toast.jsx'
++import { tick } from '../shared/motion.js'
  
-+          {bankRows.length > 0 && (
-+            <section className="card dashboard-card">
-+              <div className="dashboard-card-heading">
-+                <h2>Spending by bank</h2>
-+                <p className="muted">Where the money left from</p>
-+              </div>
-+              <ul className="category-chart">
-+                {bankRows.map((row) => (
-+                  <BreakdownRow key={row.id} label={row.name} amount={row.total} share={periodTotal ? (row.total / periodTotal) * 100 : 0} color="var(--brand)" />
-+                ))}
-+              </ul>
-+            </section>
-+          )}
+ // Keeps "today" correct if the app stays open past midnight.
+ function useToday() {
+@@ -23,11 +24,15 @@ function useToday() {
+ 
+ const TABS = [['today', 'Today'], ['board', 'Leaderboard'], ['groups', 'Groups']]
+ 
++// Last loaded data, so coming back to Habits shows it at once while it refreshes.
++let cache = null
 +
-           {showTrend && (
-             <section className="card dashboard-card">
-               <div className="dashboard-card-heading">
-diff --git a/src/expenses/Overview.jsx b/src/expenses/Overview.jsx
-index e8039df..503c6a1 100644
---- a/src/expenses/Overview.jsx
-+++ b/src/expenses/Overview.jsx
-@@ -29,8 +29,8 @@ export default function Overview({
-   categoryGoalRows,
-   categoryPieRows,
-   categoryChartTotal,
--  categoryFilter,
--  setCategoryFilter,
-+  categoryFilters,
-+  setCategoryFilters,
-   hoverCategory,
-   setHoverCategory,
-   lookups,
-@@ -104,10 +104,15 @@ export default function Overview({
-       longPressTriggered.current = false
+ export default function Habits({ user, addToken, onAddHandled, notice }) {
+   const today = useToday()
+   const [tab, setTab] = useState('today')
+-  const [data, setData] = useState({ habits: [], groups: [], network: [], myLogs: [], stats: [] })
+-  const [loading, setLoading] = useState(true)
++  const [data, setData] = useState(() => (cache?.key === `${user.id}|${today}` ? cache.data : { habits: [], groups: [], network: [], myLogs: [], stats: [] }))
++  const [loading, setLoading] = useState(() => cache?.key !== `${user.id}|${today}`)
++  const [direction, setDirection] = useState(0) // which way the next section slides in
+   const [error, setError] = useState('')
+   const [toast, setToast] = useState('')
+   const [sheet, setSheet] = useState(null)
+@@ -55,7 +60,13 @@ export default function Habits({ user, addToken, onAddHandled, notice }) {
+ 
+     const ids = TABS.map(([id]) => id)
+     const nextIndex = Math.max(0, Math.min(ids.length - 1, ids.indexOf(tab) + (deltaX < 0 ? 1 : -1)))
+-    setTab(ids[nextIndex])
++    goTo(ids[nextIndex])
++  }
++
++  function goTo(next) {
++    if (next === tab) return
++    setDirection(TABS.findIndex(([id]) => id === next) > TABS.findIndex(([id]) => id === tab) ? 1 : -1)
++    setTab(next)
+   }
+ 
+   const flash = useCallback((text) => {
+@@ -83,6 +94,7 @@ export default function Habits({ user, addToken, onAddHandled, notice }) {
+   }, [user.id, today])
+ 
+   useEffect(() => { load() }, [load])
++  useEffect(() => { if (!loading) cache = { key: `${user.id}|${today}`, data } }, [data, loading, user.id, today])
+   // Handle each "+" press once, and only after habits have loaded.
+   useEffect(() => {
+     if (!addToken || loading) return
+@@ -197,13 +209,17 @@ export default function Habits({ user, addToken, onAddHandled, notice }) {
+       {error && <p className="error" role="alert">{error}</p>}
+ 
+       <div className="chips hb-tabs" role="tablist" aria-label="Habits sections">
++        <span className="hb-thumb" aria-hidden="true" style={{ transform: `translateX(${TABS.findIndex(([id]) => id === tab) * 100}%)` }} />
+         {TABS.map(([id, label]) => (
+-          <button type="button" key={id} role="tab" aria-selected={tab === id} className={`chip${tab === id ? ' on' : ''}`} onClick={() => setTab(id)}>{label}</button>
++          <button type="button" key={id} role="tab" aria-selected={tab === id} className={`chip${tab === id ? ' on' : ''}`} onClick={() => goTo(id)}>{label}</button>
+         ))}
+       </div>
+ 
+-      {loading ? <p className="muted hb-empty" role="status">Loading habits…</p> : (
++      {loading ? (
++        <div className="hb-skeleton" role="status" aria-label="Loading habits"><i /><i /><i /></div>
++      ) : (
+         <div className="hb-swipe-area" onPointerDown={startTabSwipe} onPointerUp={finishTabSwipe} onPointerCancel={() => { swipeOrigin.current = null }}>
++          <div key={tab} className={`hb-pane${direction > 0 ? ' from-right' : direction < 0 ? ' from-left' : ''}`}>
+           {tab === 'today' && (
+             <div className="hb-today">
+               {data.habits.length > 0 && (
+@@ -231,7 +247,7 @@ export default function Habits({ user, addToken, onAddHandled, notice }) {
+                       <span className="hb-section-name">{label}</span>
+                       <span className={`hb-section-count${complete === habits.length ? ' all' : ''}`}>{complete}/{habits.length} done</span>
+                     </button>
+-                    {open && habits.map(card)}
++                    <div className={`hb-fold${open ? ' open' : ''}`}><div>{habits.map(card)}</div></div>
+                   </div>
+                 )
+               })}
+@@ -245,7 +261,7 @@ export default function Habits({ user, addToken, onAddHandled, notice }) {
+                   <span className="hb-empty-icon" aria-hidden="true">🏆</span>
+                   <strong>Create a group to get started</strong>
+                   <p className="muted">Create a group, share its invite link, and track the same habits together.</p>
+-                  <button type="button" className="mini hb-primary" onClick={() => setTab('groups')}>Set up a group</button>
++                  <button type="button" className="mini hb-primary" onClick={() => goTo('groups')}>Set up a group</button>
+                 </div>
+               ) : (
+                 <>
+@@ -346,6 +362,7 @@ export default function Habits({ user, addToken, onAddHandled, notice }) {
+               </section>
+             </div>
+           )}
++          </div>
+         </div>
+       )}
+ 
+@@ -370,7 +387,7 @@ export default function Habits({ user, addToken, onAddHandled, notice }) {
+           onShareLink={() => setSheet({ type: 'groupInvite', groupId: sheet.groupId })}
+           onChanged={async (text) => {
+             await load()
+-            if (text === 'Group created') setTab('today')
++            if (text === 'Group created') goTo('today')
+             if (text) flash(text)
+           }}
+         />
+@@ -393,19 +410,27 @@ function HabitCard({ habit, stat, value, today, weekValue, isMissed, standing, o
+   const done = isDone(habit, value)
+   const missed = habit.kind === 'check' && isMissed(today)
+   const tapTimer = useRef(0)
++  const [pressed, setPressed] = useState(false) // instant feedback while waiting for a second tap
++  const [burst, setBurst] = useState(false) // celebrate only a change made just now
+   useEffect(() => () => window.clearTimeout(tapTimer.current), [])
+ 
+   // One tap marks done (or clears the day); two quick taps mark it missed. The single tap
+   // waits briefly so that a double tap doesn't save "done" first.
+   function tapCheck() {
++    tick()
+     if (tapTimer.current) {
+       window.clearTimeout(tapTimer.current)
+       tapTimer.current = 0
++      setPressed(false)
++      setBurst(false)
+       if (!missed) onSave(0)
        return
      }
--    const clearing = categoryFilter === id
--    setCategoryFilter((current) => current === id ? '' : id)
-+    const clearing = categoryFilters.includes(id)
-+    setCategoryFilters((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id])
-     if (clearing) setHoverCategory('')
++    setPressed(true)
+     tapTimer.current = window.setTimeout(() => {
+       tapTimer.current = 0
++      setPressed(false)
++      setBurst(!done && !missed)
+       onSave(done || missed ? null : 1)
+     }, 300)
    }
-+  const resetCategoryFilter = () => {
-+    setCategoryFilters([])
-+    setHoverCategory('')
-+    setHeldCategoryId('')
-+  }
+@@ -441,11 +466,11 @@ function HabitCard({ habit, stat, value, today, weekValue, isMissed, standing, o
  
-   return (
-     <section className="card overview-card">
-@@ -214,12 +219,17 @@ export default function Overview({
- 
-       <div className="overview-section-head">
-         <h3>{showCategoryGoals ? 'Goal progress' : 'By category'}</h3>
--        {hasCategoryGoals && (
--          <div className="date-range-buttons compact" role="group" aria-label="Category view">
--            <button type="button" className={`date-range-button${!showCategoryGoals ? ' selected' : ''}`} aria-pressed={!showCategoryGoals} onClick={() => setShowCategoryGoals(false)}>Spending</button>
--            <button type="button" className={`date-range-button${showCategoryGoals ? ' selected' : ''}`} aria-pressed={showCategoryGoals} onClick={() => setShowCategoryGoals(true)}>Progress</button>
--          </div>
--        )}
-+        <div className="category-head-actions">
-+          {categoryFilters.length > 0 && (
-+            <button type="button" className="category-reset" onClick={resetCategoryFilter} aria-label="Show all categories">↺ Reset</button>
-+          )}
-+          {hasCategoryGoals && (
-+            <div className="date-range-buttons compact" role="group" aria-label="Category view">
-+              <button type="button" className={`date-range-button${!showCategoryGoals ? ' selected' : ''}`} aria-pressed={!showCategoryGoals} onClick={() => setShowCategoryGoals(false)}>Spending</button>
-+              <button type="button" className={`date-range-button${showCategoryGoals ? ' selected' : ''}`} aria-pressed={showCategoryGoals} onClick={() => setShowCategoryGoals(true)}>Progress</button>
-+            </div>
-+          )}
-+        </div>
+         {!isNumber && (
+           <button
+-            type="button" className={`hb-check${done ? ' on' : ''}${missed ? ' miss' : ''}`} onClick={tapCheck}
++            type="button" className={`hb-check${done ? ' on' : ''}${missed ? ' miss' : ''}${pressed ? ' pressed' : ''}${burst && done ? ' burst' : ''}`} onClick={tapCheck}
+             aria-label={done || missed ? `Clear ${habit.title}` : `Mark ${habit.title} done. Double tap to mark missed`}
+             title="Tap: done. Double tap: missed."
+           >
+-            {done ? '✓' : missed ? '✕' : ''}
++            {(done || missed) && <span key={done ? 'done' : 'missed'} className="hb-mark">{done ? '✓' : '✕'}</span>}
+           </button>
+         )}
        </div>
-       <div key={showCategoryGoals ? 'category-goals' : 'category-expenses'} className="dashboard-view-content">
-         {showCategoryGoals ? (
-@@ -261,7 +271,7 @@ export default function Overview({
-               total={categoryChartTotal}
-               centerLabel={period === 'month' ? 'Spent this month' : 'Spent'}
-               categories={lookups.categories}
--              selectedId={categoryFilter}
-+              selectedIds={categoryFilters}
-               hoverId={hoverCategory}
-               heldId={heldCategoryId}
-               onSelect={toggleCategoryFilter}
-@@ -277,12 +287,12 @@ export default function Overview({
-                   <li key={category.id}>
-                     <button
-                       type="button"
--                      className={`category-pie-legend-button${categoryFilter === category.id ? ' selected' : ''}${heldCategoryId === category.id ? ' long-pressed' : ''}`}
-+                      className={`category-pie-legend-button${categoryFilters.includes(category.id) ? ' selected' : ''}${heldCategoryId === category.id ? ' long-pressed' : ''}`}
-                       data-category-id={category.id}
-                       onClick={() => toggleCategoryFilter(category.id)}
-                       onMouseEnter={() => setHoverCategory(category.id)}
-                       onMouseLeave={() => setHoverCategory('')}
--                      aria-pressed={categoryFilter === category.id}
-+                      aria-pressed={categoryFilters.includes(category.id)}
-                     >
-                       <span className="category-pie-legend-name">
-                         <i className="cat-dot" style={{ backgroundColor: colorFor(category.id) }} />
-diff --git a/src/shared/dashboardUtils.jsx b/src/shared/dashboardUtils.jsx
-index 8709f6d..469fde5 100644
---- a/src/shared/dashboardUtils.jsx
-+++ b/src/shared/dashboardUtils.jsx
-@@ -119,7 +119,7 @@ const arcPath = (from, to, radius) => {
-   return `M ${x1.toFixed(2)} ${y1.toFixed(2)} A ${radius} ${radius} 0 ${to - from > 180 ? 1 : 0} 1 ${x2.toFixed(2)} ${y2.toFixed(2)}`
- }
- 
--export function CategoryDonut({ rows, total, centerLabel = 'Total spent', selectedId, hoverId, heldId, onSelect, onHover, categories }) {
-+export function CategoryDonut({ rows, total, centerLabel = 'Total spent', selectedIds = [], hoverId, heldId, onSelect, onHover, categories }) {
-   const RADIUS = 74
-   let cursor = 0
-   const slices = rows.map((row) => {
-@@ -128,9 +128,13 @@ export function CategoryDonut({ rows, total, centerLabel = 'Total spent', select
-     cursor += sweep
-     return { row, start, sweep }
-   })
--  const activeId = hoverId || selectedId
--  const active = rows.find((row) => row.id === activeId)
--  const hasSelection = Boolean(selectedId)
-+  const selected = rows.filter((row) => selectedIds.includes(row.id))
-+  const hasSelection = selected.length > 0
-+  // With several categories picked the centre shows their combined total.
-+  const combined = selected.length > 1
-+    ? { name: `${selected.length} selected`, total: selected.reduce((sum, row) => sum + row.total, 0) }
-+    : null
-+  const active = combined || rows.find((row) => row.id === (hoverId || selected[0]?.id))
-   const centerAmount = fmt(active ? active.total : total)
-   const centerAmountSize = centerAmount.length > 11 ? ' compact' : centerAmount.length > 8 ? ' small' : ''
- 
-@@ -140,8 +144,8 @@ export function CategoryDonut({ rows, total, centerLabel = 'Total spent', select
-         <circle className="donut-track" cx="100" cy="100" r={RADIUS} />
-         {slices.map(({ row, start, sweep }) => {
-           const color = categoryColor(row.id, categories)
--          const isSelected = selectedId === row.id
--          const isActive = activeId === row.id
-+          const isSelected = selectedIds.includes(row.id)
-+          const isActive = isSelected || hoverId === row.id
-           const isLongPressed = heldId === row.id
-           const dimmed = (hasSelection || hoverId) && !isActive
-           const pct = Math.round((row.total / total) * 100)
-diff --git a/src/shared/styles.css b/src/shared/styles.css
-index 22479f0..6c82082 100644
---- a/src/shared/styles.css
-+++ b/src/shared/styles.css
-@@ -529,6 +529,8 @@ input.big { font-size:1.6rem; font-weight:600 }
- .overview-card .dashboard-filters { gap:10px; padding:14px 0; border-block:1px solid var(--line) }
- .overview-section-head { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:-4px }
- .overview-section-head h3 { margin:0; font-size:.95rem; font-weight:700 }
-+.category-head-actions { display:flex; align-items:center; justify-content:flex-end; gap:8px; margin-left:auto }
-+.category-reset { min-height:32px; padding:0 12px; border:1px solid color-mix(in srgb,var(--brand) 30%,var(--line)); border-radius:99px; background:color-mix(in srgb,var(--brand) 9%,var(--card)); color:var(--brand); font:inherit; font-size:.78rem; font-weight:700; cursor:pointer }
- .overview-hint { margin:-6px 0 0; font-size:.75rem; text-align:center }
- .overview-goal { padding-top:16px; border-top:1px solid var(--line) }
- .overview-goal .dashboard-goal { margin:0; padding-left:0; border-left:0 }
-diff --git a/supabase-schema.sql b/supabase-schema.sql
-index e63ce96..8a8dc99 100644
---- a/supabase-schema.sql
-+++ b/supabase-schema.sql
-@@ -797,11 +797,11 @@ returns jsonb
- language sql stable set search_path = public, pg_temp as $$
-   select coalesce(jsonb_agg(to_jsonb(summary) order by summary.spent_on, summary.category_id, summary.paid_by), '[]'::jsonb)
-   from (
--    select e.spent_on, e.category_id, e.paid_by,
-+    select e.spent_on, e.category_id, e.paid_by, e.bank_id,
-            sum(e.amount)::numeric as total, count(*)::bigint as expense_count
-     from public.expenses e
-     where e.spent_on between p_start and p_end
--    group by e.spent_on, e.category_id, e.paid_by
-+    group by e.spent_on, e.category_id, e.paid_by, e.bank_id
-   ) as summary
- $$;
- revoke all on function public.get_dashboard_expense_summary(date, date) from public, anon;
- 
+diff --git a/src/main.jsx b/src/main.jsx
+index 50ace25..ce95d7b 100644
+--- a/src/main.jsx
++++ b/src/main.jsx
+@@ -1,5 +1,8 @@
++import { installMotion } from './shared/motion.js'
+ import React from 'react'
+ import { createRoot } from 'react-dom/client'
+ import App from './app/App.jsx'
+ import './shared/styles.css'
+ createRoot(document.getElementById('root')).render(<App />)
++
++installMotion()
+diff --git a/src/shared/motion.css b/src/shared/motion.css
+new file mode 100644
+index 0000000..8b05d12
+--- /dev/null
++++ b/src/shared/motion.css
+@@ -0,0 +1,31 @@
++/* Motion and touch feel shared by every screen. */
++:root { --ease-out:cubic-bezier(.2,.9,.25,1); --spring:cubic-bezier(.34,1.56,.64,1) }
++
++/* Controls behave like app controls: no text selection, callout or double-tap zoom. */
++button, .bottom-actions, .topbar, .card-head { -webkit-user-select:none; user-select:none; -webkit-touch-callout:none }
++button { touch-action:manipulation }
++
++.sheet, .invite-dialog { animation:sheet-in .36s var(--ease-out) backwards }
++.history-dialog { animation:sheet-in .36s var(--ease-out) backwards }
++.backdrop { animation:fade-in .24s ease backwards }
++.grab, .sheet-head, .hx-top { touch-action:none }
++@keyframes sheet-in { from { transform:translateY(100%) } }
++@keyframes fade-in { from { opacity:0 } }
++.backdrop.leaving { pointer-events:none; animation:fade-out .22s ease forwards }
++.backdrop.leaving > * { animation:sheet-out .22s cubic-bezier(.4,0,1,1) forwards }
++@keyframes fade-out { to { opacity:0 } }
++@keyframes sheet-out { to { transform:translateY(100%) } }
++
++/* Screens ease in when you change section. "backwards" leaves no transform behind. */
++.content > * { animation:view-in .28s var(--ease-out) backwards }
++@keyframes view-in { from { opacity:0; transform:translateY(10px) } }
++
++.bottom-nav-button, .chip, .mini, .add-btn, .history-btn, .invite-btn, .settings-nav-btn, .x { transition:transform .25s var(--spring), background-color .18s ease, color .18s ease }
++.bottom-nav-button:active, .chip:active, .mini:active, .history-btn:active, .invite-btn:active, .settings-nav-btn:active, .x:active { transform:scale(.93); transition-duration:.06s }
++.add-btn:active { transform:scale(.9) }
++.bottom-nav-button.active svg { animation:icon-pop .36s var(--spring) }
++@keyframes icon-pop { 0% { transform:scale(.75) } }
++
++@media (prefers-reduced-motion:reduce) {
++  *, *::before, *::after { animation-duration:.01ms !important; animation-delay:0s !important; animation-iteration-count:1 !important; transition-duration:.01ms !important; transition-delay:0s !important }
++}
+diff --git a/src/shared/motion.js b/src/shared/motion.js
+new file mode 100644
+index 0000000..d4e74c0
+--- /dev/null
++++ b/src/shared/motion.js
+@@ -0,0 +1,79 @@
++// Phone-app behaviour shared by every screen: sheets slide away when closed and can be dragged
++// down to dismiss. It works on the DOM so each sheet does not need its own code.
++import './motion.css'
++
++const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
++
++export function tick(ms = 10) {
++  navigator.vibrate?.(ms) // Android only; iOS has no vibration API
++}
++
++// React removes a closed sheet at once, so animate a non-interactive copy of it out.
++function animateOut(backdrop) {
++  if (reduced() || backdrop.dataset.ghost) return
++  const scrolled = [...backdrop.querySelectorAll('*')].map((node) => node.scrollTop)
++  const ghost = backdrop.cloneNode(true)
++  ghost.dataset.ghost = '1'
++  ghost.classList.add('leaving')
++  ghost.setAttribute('aria-hidden', 'true')
++  ghost.inert = true
++  ghost.querySelectorAll('[id]').forEach((node) => node.removeAttribute('id'))
++  ghost.querySelectorAll('[autofocus]').forEach((node) => node.removeAttribute('autofocus'))
++  document.body.appendChild(ghost)
++  ghost.querySelectorAll('*').forEach((node, index) => { if (scrolled[index]) node.scrollTop = scrolled[index] })
++  window.setTimeout(() => ghost.remove(), 240)
++}
++
++export function installMotion() {
++  new MutationObserver((records) => {
++    const removed = []
++    let replaced = false
++    for (const record of records) {
++      for (const node of record.addedNodes) {
++        if (node.classList?.contains('backdrop') && !node.dataset.ghost) replaced = true
++      }
++      for (const node of record.removedNodes) {
++        if (node.classList?.contains('backdrop')) removed.push(node)
++      }
++    }
++    // One sheet swapping for another should not flash two dimmed layers.
++    if (!replaced) removed.forEach(animateOut)
++  }).observe(document.body, { childList: true, subtree: true })
++
++  let drag = null
++  const reset = (sheet) => {
++    sheet.style.transition = 'transform .28s cubic-bezier(.2,.9,.25,1)'
++    sheet.style.transform = ''
++  }
++
++  document.addEventListener('touchstart', (event) => {
++    // An empty handler is also what lets :active styles show on iOS.
++    const handle = event.target.closest?.('.grab, .sheet-head, .hx-top')
++    if (!handle || event.touches.length !== 1 || event.target.closest('button, input, select, textarea, a, label')) return
++    const backdrop = handle.closest('.backdrop')
++    const sheet = backdrop?.firstElementChild
++    if (!sheet || sheet.scrollTop > 0) return
++    drag = { backdrop, sheet, y: event.touches[0].clientY, at: event.timeStamp, delta: 0 }
++  }, { passive: true })
++
++  document.addEventListener('touchmove', (event) => {
++    if (!drag) return
++    drag.delta = Math.max(0, event.touches[0].clientY - drag.y)
++    if (event.cancelable) event.preventDefault()
++    drag.sheet.style.transition = 'none'
++    drag.sheet.style.transform = `translateY(${drag.delta}px)`
++  }, { passive: false })
++
++  const release = (event) => {
++    if (!drag) return
++    const { backdrop, sheet, delta, at } = drag
++    drag = null
++    const flicked = delta > 40 && delta / Math.max(1, event.timeStamp - at) > 0.5
++    if (event.type === 'touchend' && (delta > 110 || flicked)) {
++      backdrop.click() // the sheet's own close handler
++      window.setTimeout(() => { if (sheet.isConnected) reset(sheet) }, 60)
++    } else reset(sheet)
++  }
++  document.addEventListener('touchend', release)
++  document.addEventListener('touchcancel', release)
++}
