@@ -7,6 +7,7 @@ import {
   GROUP_KINDS, SORTS, addDays, combineStats, formatValue, initials, isDone, isLimit, lastDays, progressText, quickStep, rankRows, todayISO, weekdayLetter,
 } from './habitUtils.js'
 import './Habits.css'
+import StreakFlame from './StreakFlame.jsx'
 import Toast from '../shared/Toast.jsx'
 import { tick } from '../shared/motion.js'
 
@@ -452,7 +453,7 @@ function HabitCard({ habit, stat, value, today, weekValue, isMissed, standing, o
             ? (Number(value) > habit.target ? ` · ${formatValue(value - habit.target)} over` : ` · limit`)
             : left ? ` · ${left.toLocaleString('en-IN')} to go` : ''}` : done ? 'Done today' : missed ? 'Missed today' : 'Not done yet'}{standing ? ` · ${standing}` : ''}</small>
         </span>
-        <span className={`hb-streak${streak > 0 ? ' lit' : ''}`} title="Current streak">🔥 {streak}</span>
+        <StreakFlame streak={streak} />
       </button>
 
       <div className="hb-card-body">

@@ -189,3 +189,26 @@
 .hb-skeleton { display:grid; gap:12px }
 .hb-skeleton i { height:104px; border-radius:20px; background:linear-gradient(90deg,var(--line) 25%,var(--card) 50%,var(--line) 75%) 0 0 / 200% 100%; animation:hb-shimmer 1.2s linear infinite }
 @keyframes hb-shimmer { to { background-position:-200% 0 } }
+
+/* Streak fire */
+.hb-streak { display:inline-flex; align-items:center; gap:4px }
+.hb-fire { position:relative; display:block; width:18px; height:18px }
+.hb-fire svg { display:block; width:100%; height:100%; overflow:visible; transform-origin:50% 100% }
+.hb-fire path { fill:var(--muted); opacity:.45; transform-box:fill-box; transform-origin:50% 100% }
+.hb-fire .hb-fire-inner { fill:var(--card) }
+.lit .hb-fire path { opacity:1 }
+.lit .hb-fire-outer { fill:#f97316; animation:fire-outer .9s ease-in-out infinite alternate }
+.lit .hb-fire .hb-fire-inner { fill:#fde047; animation:fire-inner .55s ease-in-out infinite alternate }
+@keyframes fire-outer { 0% { transform:scale(1,1) skewX(0) } 35% { transform:scale(.94,1.08) skewX(-4deg) } 70% { transform:scale(1.04,.95) skewX(3deg) } 100% { transform:scale(.97,1.05) skewX(-2deg) } }
+@keyframes fire-inner { from { transform:scale(1,.85) skewX(4deg) } to { transform:scale(.9,1.14) skewX(-5deg) } }
+
+.hb-fire i { position:absolute; left:7px; top:6px; width:4px; height:4px; border-radius:50%; background:#fb923c; opacity:0; pointer-events:none }
+.flare .hb-fire svg { animation:fire-flare 1s var(--spring) }
+.flare .hb-fire i { animation:spark .9s ease-out forwards; --x:-12px }
+.flare .hb-fire i:nth-of-type(2) { --x:2px; animation-delay:.08s }
+.flare .hb-fire i:nth-of-type(3) { --x:12px; animation-delay:.16s }
+@keyframes fire-flare { 30% { transform:scale(1.9) rotate(-8deg) } 55% { transform:scale(1.6) rotate(7deg) } }
+@keyframes spark { from { opacity:1 } to { opacity:0; transform:translate(var(--x),-22px) scale(.3) } }
+.hb-streak b { font:inherit }
+.flare b { animation:count-roll .45s var(--spring) }
+@keyframes count-roll { from { opacity:0; transform:translateY(10px) } }
