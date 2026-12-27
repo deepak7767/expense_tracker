@@ -219,3 +219,31 @@
 .hb-section-head .hb-fold-button { flex:none; width:32px; justify-content:center }
 .hb-section-more { color:var(--muted) }
 .hb-add-row { width:100%; min-height:48px; border:1.5px dashed var(--line); border-radius:16px; background:transparent; color:var(--brand); font:inherit; font-weight:700; cursor:pointer }
+
+/* Progress stats in the habit sheet */
+.hb-stats { display:grid; gap:12px; min-width:0 }
+.hb-stats h3 { margin:0 }
+.hb-ranges { display:grid; grid-template-columns:repeat(3,1fr) }
+.hb-ranges .chip { min-height:40px; padding:0 8px; font-size:.84rem }
+.hb-tiles { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; margin:0 }
+.hb-tiles div { padding:8px 10px; border-radius:12px; background:var(--bg) }
+.hb-tiles dt, .hb-tiles small { display:block; color:var(--muted); font-size:.68rem }
+.hb-tiles dd { margin:2px 0 0; font-size:1.1rem; font-weight:750; font-variant-numeric:tabular-nums }
+.hb-readout { display:flex; justify-content:space-between; gap:10px; margin:0; font-size:.86rem; font-variant-numeric:tabular-nums }
+.hb-readout .met { color:var(--down) }
+.hb-readout .short { color:var(--up) }
+.hb-chart { display:block; width:100%; height:auto; touch-action:pan-y; cursor:crosshair; user-select:none }
+.hb-chart text { fill:var(--muted); font-size:9px }
+.hb-chart .grid, .hb-chart .cursor { stroke:var(--line); stroke-width:1 }
+.hb-chart .goal { stroke:var(--warm); stroke-width:1.5; stroke-dasharray:5 4 }
+.hb-chart .actual { fill:none; stroke:var(--brand); stroke-width:2; stroke-linecap:round; stroke-linejoin:round }
+.hb-chart circle.met { fill:var(--down) }
+.hb-chart circle.short { fill:var(--up) }
+.hb-key { display:flex; gap:16px; margin:0; color:var(--muted); font-size:.74rem }
+.hb-key span::before { content:''; display:inline-block; width:16px; margin-right:6px; vertical-align:middle; border-top:2px solid var(--brand) }
+.hb-key .dash::before { border-top:2px dashed var(--warm) }
+.hb-cal { display:grid; grid-template-columns:repeat(10,1fr); gap:5px }
+.hb-cal button { aspect-ratio:1; padding:0; border:0; border-radius:7px; background:var(--line); cursor:pointer }
+.hb-cal button.done { background:var(--down) }
+.hb-cal button.part { background:var(--up) }
+.hb-cal button.picked { outline:2px solid var(--ink); outline-offset:1px }

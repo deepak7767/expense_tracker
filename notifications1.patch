@@ -1,380 +1,239 @@
-diff --git a/src/app/Home.jsx b/src/app/Home.jsx
-index eb72238..4a27006 100644
---- a/src/app/Home.jsx
-+++ b/src/app/Home.jsx
-@@ -3,6 +3,7 @@ import AddExpense from '../expenses/AddExpense.jsx'
- import DailyChart from '../expenses/DailyChart.jsx'
- import GoalsSheet from '../expenses/GoalsSheet.jsx'
- import History from '../expenses/History.jsx'
-+import BankBreakdown from '../expenses/BankBreakdown.jsx'
- import LongPressButton from '../shared/LongPressButton.jsx'
- import Toast from '../shared/Toast.jsx'
- import DayEndReminder from './DayEndReminder.jsx'
-@@ -73,6 +74,7 @@ export default function Home({ user, inviteNotice, habitNotice = '', onSignOut }
-   const [historyDate, setHistoryDate] = useState('')
-   const [historyCategoryId, setHistoryCategoryId] = useState('')
-   const [historyPaidById, setHistoryPaidById] = useState('')
-+  const [historyBank, setHistoryBank] = useState(null) // { bankId, from, to }
-   const [categoryActionId, setCategoryActionId] = useState('')
-   const [categoryEditId, setCategoryEditId] = useState('')
-   const [categoryGoalId, setCategoryGoalId] = useState('')
-@@ -281,18 +283,8 @@ export default function Home({ user, inviteNotice, habitNotice = '', onSignOut }
-   const trendMax = Math.max(0, ...trendMonths.map((month) => month.total))
-   const showTrend = trendMonths.filter((month) => month.total > 0).length >= 2
-   const heroGoal = period === 'month' ? monthlyGoals[0] : null
--  // Spending by bank follows every dashboard filter.
--  const bankTotals = new Map()
--  for (const expense of filteredExpenses) {
--    if (!expense.bank_id) continue
--    bankTotals.set(expense.bank_id, (bankTotals.get(expense.bank_id) || 0) + Number(expense.total))
--  }
--  const bankSorted = [...bankTotals].map(([id, total]) => ({ id, name: name(lookups.banks, id), total })).sort((a, b) => b.total - a.total)
--  const bankRows = bankSorted.length > 6
--    ? [...bankSorted.slice(0, 5), { id: '__others', name: 'Others', total: bankSorted.slice(5).reduce((sum, row) => sum + row.total, 0) }]
--    : bankSorted
--
--  async function showHistory(date = '', categoryId = '', paidById = '') {
-+  async function showHistory(date = '', categoryId = '', paidById = '', bank = null) {
-+    setHistoryBank(bank)
-     setHistoryDate(date)
-     setHistoryCategoryId(categoryId)
-     setHistoryPaidById(paidById)
-@@ -765,19 +757,12 @@ export default function Home({ user, inviteNotice, habitNotice = '', onSignOut }
-             </section>
-           )}
+diff --git a/src/habits/HabitSheets.jsx b/src/habits/HabitSheets.jsx
+index 0519c56..2198dcf 100644
+--- a/src/habits/HabitSheets.jsx
++++ b/src/habits/HabitSheets.jsx
+@@ -5,8 +5,10 @@ import {
+   revokeHabitGroupInvite, saveHabitLog, updateHabit,
+ } from './habitsDb.js'
+ import {
+-  GROUP_KINDS, HABIT_EMOJIS, SORTS, badgesFor, dayLabel, formatValue, initials, isDone, lastDays, rankRows, todayISO,
++  GROUP_KINDS, HABIT_EMOJIS, SORTS, addDays, badgesFor, dayLabel, formatValue, initials, isDone, lastDays, rankRows, todayISO,
+ } from './habitUtils.js'
++import HabitStats from './HabitStats.jsx'
++import { HISTORY_DAYS } from './habitHistory.js'
  
--          {bankRows.length > 0 && (
--            <section className="card dashboard-card">
--              <div className="dashboard-card-heading">
--                <h2>Spending by bank</h2>
--                <p className="muted">Where the money left from</p>
--              </div>
--              <ul className="category-chart">
--                {bankRows.map((row) => (
--                  <BreakdownRow key={row.id} label={row.name} amount={row.total} share={periodTotal ? (row.total / periodTotal) * 100 : 0} color="var(--brand)" />
--                ))}
--              </ul>
--            </section>
--          )}
-+          <BankBreakdown
-+            expenses={filteredExpenses}
-+            lookups={lookups}
-+            name={name}
-+            onShowHistory={(bankId) => showHistory('', categoryFilters.length === 1 ? categoryFilters[0] : '', paidByFilter.length === 1 ? paidByFilter[0] : '', { bankId, from: startDate, to: endDate })}
-+          />
+ function useSheetScrollLock() {
+   useEffect(() => {
+@@ -175,6 +177,7 @@ export function HabitDetailSheet({ habit, group, rows, names, userId, onClose, o
+   const loggable = useMemo(() => lastDays(4, today).reverse(), [today])
+   const [logs, setLogs] = useState([])
+   const [date, setDate] = useState(today)
++  const [history, setHistory] = useState(null) // my own logs, for the progress stats
+   const [sort, setSort] = useState('streak')
+   const [draft, setDraft] = useState('')
+   const [busy, setBusy] = useState(false)
+@@ -182,7 +185,15 @@ export function HabitDetailSheet({ habit, group, rows, names, userId, onClose, o
+   const isOwner = habit.owner_id === userId
  
-           {showTrend && (
-             <section className="card dashboard-card">
-@@ -954,7 +939,7 @@ export default function Home({ user, inviteNotice, habitNotice = '', onSignOut }
-       )}
-       {historyOpen && (
-         <History
--          key={`${historyDate || 'all'}-${historyCategoryId || 'all'}-${historyPaidById || 'all'}`}
-+          key={`${historyDate || 'all'}-${historyCategoryId || 'all'}-${historyPaidById || 'all'}-${historyBank?.bankId || 'all'}`}
-           reloadToken={historyReload}
-           deletingId={deletingId}
-           lookups={lookups}
-@@ -963,6 +948,7 @@ export default function Home({ user, inviteNotice, habitNotice = '', onSignOut }
-           initialDate={historyDate}
-           initialCategoryId={historyCategoryId}
-           initialPaidById={historyPaidById}
-+          initialBank={historyBank}
-           onClose={() => setHistoryOpen(false)}
-           onEdit={setEditingExpense}
-           onDelete={removeExpense}
-diff --git a/src/expenses/BankBreakdown.css b/src/expenses/BankBreakdown.css
+   async function loadLogs() {
+-    try { setLogs(await getHabitLogs({ since: days[0], habitId: habit.id })) } catch (e) { setError(e.message || 'Could not load history') }
++    try {
++      // Mine are fetched separately so a big group cannot crowd my older days out of the result.
++      const [recent, own] = await Promise.all([
++        getHabitLogs({ since: days[0], habitId: habit.id }),
++        getHabitLogs({ since: addDays(today, 1 - HISTORY_DAYS), habitId: habit.id, memberId: userId }),
++      ])
++      setLogs(recent)
++      setHistory(own)
++    } catch (e) { setError(e.message || 'Could not load history') }
+   }
+   useEffect(() => { loadLogs() }, [habit.id])
+ 
+@@ -252,6 +263,8 @@ export function HabitDetailSheet({ habit, group, rows, names, userId, onClose, o
+         {error && <p className="error" role="alert">{error}</p>}
+       </section>
+ 
++      {history && <HabitStats habit={habit} stat={rows.find((row) => row.member_id === userId)} logs={history} today={today} />}
++
+       <section aria-label="Leaderboard">
+         <div className="hb-board-head">
+           <h3>{group ? 'Leaderboard' : 'Your progress'}</h3>
+diff --git a/src/habits/HabitStats.jsx b/src/habits/HabitStats.jsx
 new file mode 100644
-index 0000000..a4d9e9a
+index 0000000..941f907
 --- /dev/null
-+++ b/src/expenses/BankBreakdown.css
-@@ -0,0 +1,24 @@
-+.bank-donut { position:relative; width:184px; margin:4px auto 10px }
-+.bank-donut svg { display:block; width:100%; transform:rotate(-90deg); overflow:visible; animation:bank-spin .6s cubic-bezier(.2,.9,.25,1) backwards }
-+.bank-donut circle { fill:none; stroke-width:17; cursor:pointer; pointer-events:stroke; transition:stroke-width .25s cubic-bezier(.34,1.56,.64,1), opacity .2s }
-+.bank-donut.has-selection circle { opacity:.4 }
-+.bank-donut.has-selection circle.on { opacity:1; stroke-width:24 }
-+.bank-centre { position:absolute; inset:34px; display:grid; place-content:center; text-align:center; pointer-events:none; animation:bank-in .25s ease backwards }
-+.bank-centre small { color:var(--muted); font-size:.74rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:104px }
-+.bank-centre strong { font-size:1.25rem; font-variant-numeric:tabular-nums }
-+.bank-legend { display:grid; gap:2px; margin:0; padding:0; list-style:none }
-+.bank-legend button { display:grid; grid-template-columns:12px minmax(0,1fr) auto 38px; align-items:center; gap:10px; width:100%; min-height:44px; padding:0 10px; border:0; border-radius:12px; background:transparent; color:var(--ink); font:inherit; font-size:.9rem; text-align:left; cursor:pointer; transition:background-color .18s, transform .2s }
-+.bank-legend button.on { background:var(--select-focus); font-weight:700 }
-+.bank-legend button:active { transform:scale(.97) }
-+.bank-legend i { width:12px; height:12px; border-radius:4px }
-+.bank-legend span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
-+.bank-legend strong { font-variant-numeric:tabular-nums }
-+.bank-legend small { color:var(--muted); text-align:right }
-+.bank-detail { display:grid; gap:10px; margin-top:12px; padding-top:12px; border-top:1px solid var(--line); animation:bank-in .3s cubic-bezier(.2,.9,.25,1) backwards }
-+.bank-detail p { margin:0; font-size:.82rem }
-+.bank-detail ul { display:grid; gap:10px; margin:0; padding:0; list-style:none }
-+.bank-detail li { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:4px 10px; font-size:.86rem }
-+.bank-detail li i { grid-column:1 / -1; height:6px; border-radius:99px; background:var(--line); overflow:hidden }
-+.bank-detail li b { display:block; height:100%; background:var(--brand) }
-+@keyframes bank-spin { from { opacity:0; transform:rotate(-200deg) scale(.8) } }
-+@keyframes bank-in { from { opacity:0; transform:translateY(8px) } }
-diff --git a/src/expenses/BankBreakdown.jsx b/src/expenses/BankBreakdown.jsx
-new file mode 100644
-index 0000000..2d69b24
---- /dev/null
-+++ b/src/expenses/BankBreakdown.jsx
-@@ -0,0 +1,93 @@
++++ b/src/habits/HabitStats.jsx
+@@ -0,0 +1,106 @@
 +import { useState } from 'react'
-+import { fmt, compactMoney } from '../shared/dashboardUtils.jsx'
-+import { tick } from '../shared/motion.js'
-+import './BankBreakdown.css'
++import { dayLabel, formatValue, isoDate } from './habitUtils.js'
++import { habitSeries, summarise } from './habitHistory.js'
 +
-+const SHADES = [100, 76, 58, 44, 32, 22].map((mix) => `color-mix(in srgb, var(--brand) ${mix}%, var(--card))`)
-+const RADIUS = 46
-+const CIRCUMFERENCE = 2 * Math.PI * RADIUS
++const RANGES = [[7, '7 days'], [30, '30 days'], [90, '90 days']]
++const W = 320, H = 170, LEFT = 34, RIGHT = 10, TOP = 12, BOTTOM = 22
 +
-+function sumBy(rows, key) {
-+  const totals = new Map()
-+  for (const row of rows) totals.set(row[key] || '', (totals.get(row[key] || '') || 0) + Number(row.total))
-+  return [...totals].sort((a, b) => b[1] - a[1])
-+}
++const short = (value) => new Intl.NumberFormat('en-IN', { notation: 'compact', maximumFractionDigits: 1 }).format(value)
++const full = (value) => Number(formatValue(value)).toLocaleString('en-IN')
++const dateText = (iso) => new Date(`${iso}T00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })
 +
-+// Spending by bank: tap a slice or a row to see what went out of that account.
-+export default function BankBreakdown({ expenses, lookups, name, onShowHistory }) {
-+  const [selectedId, setSelectedId] = useState(null)
-+  const sorted = sumBy(expenses, 'bank_id').map(([id, total]) => ({ id, total, name: id ? name(lookups.banks, id) : 'No bank', ids: [id] }))
-+  if (!sorted.some((row) => row.id)) return null
-+  const rows = sorted.length > 6
-+    ? [...sorted.slice(0, 5), { id: 'others', name: 'Others', ids: sorted.slice(5).map((row) => row.id), total: sorted.slice(5).reduce((sum, row) => sum + row.total, 0) }]
-+    : sorted
-+  const total = rows.reduce((sum, row) => sum + row.total, 0)
-+  const selected = rows.find((row) => row.id === selectedId)
-+  const inSelected = selected ? expenses.filter((row) => selected.ids.includes(row.bank_id || '')) : []
-+  const count = inSelected.reduce((sum, row) => sum + Number(row.expense_count), 0)
-+  const parts = selected?.id === 'others'
-+    ? sorted.slice(5).map((row) => [row.name, row.total])
-+    : sumBy(inSelected, 'category_id').slice(0, 3).map(([id, value]) => [name(lookups.categories, id), value])
-+  const pick = (id) => { tick(); setSelectedId((current) => (current === id ? null : id)) }
-+  let offset = 0
++export default function HabitStats({ habit, stat, logs, today }) {
++  const [range, setRange] = useState(30)
++  const [picked, setPicked] = useState('')
++  const isNumber = habit.kind === 'number'
++  const createdOn = habit.created_at ? isoDate(new Date(habit.created_at)) : today
++  const days = habitSeries(habit, logs, range, today, createdOn)
++  const sum = summarise(habit, days, today)
++  const unit = habit.unit ? ` ${habit.unit}` : ''
++  const active = days.find((day) => day.date === picked) || days[days.length - 1]
++
++  const tiles = [
++    ['Current streak', `🔥 ${stat?.current_streak ?? 0}`],
++    ['Best streak', `${stat?.best_streak ?? 0}`],
++    ['Goal met', sum.rate === null ? '–' : `${sum.rate}%`, `${sum.met} of ${sum.counted} days`],
++    ...(isNumber ? [
++      ['Daily average', sum.average === null ? '–' : short(sum.average), 'on logged days'],
++      [habit.goal === 'at_most' ? 'Lowest day' : 'Best day', sum.best === null ? '–' : short(sum.best)],
++      ['Total', short(sum.total)],
++    ] : [['Days done', `${stat?.total_done ?? 0}`, 'all time']]),
++  ]
 +
 +  return (
-+    <section className="card dashboard-card">
-+      <div className="dashboard-card-heading">
-+        <h2>Spending by bank</h2>
-+        <p className="muted">Tap a bank to look inside</p>
-+      </div>
-+
-+      <div className={`bank-donut${selected ? ' has-selection' : ''}`}>
-+        <svg viewBox="0 0 120 120" aria-hidden="true">
-+          {rows.map((row, index) => {
-+            const length = (row.total / total) * CIRCUMFERENCE
-+            const start = offset
-+            offset += length
-+            return (
-+              <circle
-+                key={row.id} cx="60" cy="60" r={RADIUS} className={row.id === selectedId ? 'on' : ''} onClick={() => pick(row.id)}
-+                style={{ stroke: SHADES[index], strokeDasharray: `${Math.max(1, length - (rows.length > 1 ? 1.5 : 0))} ${CIRCUMFERENCE}`, strokeDashoffset: -start }}
-+              />
-+            )
-+          })}
-+        </svg>
-+        <span className="bank-centre" key={selectedId ?? 'all'}>
-+          <small>{selected ? selected.name : 'Total'}</small>
-+          <strong>{compactMoney(selected ? selected.total : total)}</strong>
-+          {selected && <small>{Math.round((selected.total / total) * 100)}%</small>}
-+        </span>
-+      </div>
-+
-+      <ul className="bank-legend">
-+        {rows.map((row, index) => (
-+          <li key={row.id}>
-+            <button type="button" className={row.id === selectedId ? 'on' : ''} aria-pressed={row.id === selectedId} onClick={() => pick(row.id)}>
-+              <i style={{ background: SHADES[index] }} />
-+              <span>{row.name}</span>
-+              <strong>{fmt(row.total)}</strong>
-+              <small>{Math.round((row.total / total) * 100)}%</small>
-+            </button>
-+          </li>
++    <section className="hb-stats card" aria-label="Progress">
++      <h3>Progress</h3>
++      <div className="chips hb-ranges" role="radiogroup" aria-label="Period">
++        {RANGES.map(([count, label]) => (
++          <button type="button" key={count} role="radio" aria-checked={range === count} className={`chip${range === count ? ' on' : ''}`} onClick={() => { setRange(count); setPicked('') }}>{label}</button>
 +        ))}
-+      </ul>
++      </div>
 +
-+      {selected && (
-+        <div className="bank-detail" key={selected.id}>
-+          <p className="muted">{count} {count === 1 ? 'expense' : 'expenses'} · average {fmt(count ? Math.round(selected.total / count) : 0)}</p>
-+          <ul>
-+            {parts.map(([label, value]) => (
-+              <li key={label}>
-+                <span>{label}</span><strong>{fmt(value)}</strong>
-+                <i><b style={{ width: `${(value / selected.total) * 100}%` }} /></i>
-+              </li>
++      <dl className="hb-tiles">
++        {tiles.map(([label, value, hint]) => (
++          <div key={label}><dt>{label}</dt><dd>{value}</dd>{hint && <small>{hint}</small>}</div>
++        ))}
++      </dl>
++
++      <p className="hb-readout" aria-live="polite">
++        <strong>{dayLabel(active.date, today)}</strong>
++        <span className={active.value === null ? '' : active.done ? 'met' : 'short'}>
++          {active.value === null ? 'No entry' : isNumber ? `${full(active.value)} / ${full(habit.target)}${unit}` : active.done ? 'Done' : 'Missed'}
++        </span>
++      </p>
++
++      {isNumber
++        ? <GoalChart habit={habit} days={days} active={active} onPick={setPicked} />
++        : (
++          <div className="hb-cal">
++            {days.map((day) => (
++              <button type="button" key={day.date} aria-label={`${dateText(day.date)}: ${day.value === null ? 'no entry' : day.done ? 'done' : 'missed'}`} className={`${day.value === null ? '' : day.done ? 'done' : 'part'}${day === active ? ' picked' : ''}`} onClick={() => setPicked(day.date)} />
 +            ))}
-+          </ul>
-+          {selected.id && selected.id !== 'others' && (
-+            <button type="button" className="mini" onClick={() => onShowHistory(selected.id)}>View transactions</button>
-+          )}
-+        </div>
-+      )}
++          </div>
++        )}
 +    </section>
 +  )
 +}
-diff --git a/src/expenses/History.jsx b/src/expenses/History.jsx
-index 8f142d5..113fed5 100644
---- a/src/expenses/History.jsx
-+++ b/src/expenses/History.jsx
-@@ -46,6 +46,7 @@ export default function History({
-   initialDate,
-   initialCategoryId = '',
-   initialPaidById = '',
-+  initialBank = null,
-   onClose,
-   onEdit,
-   onDelete,
-@@ -61,11 +62,11 @@ export default function History({
-   const [search, setSearch] = useState('')
-   const [minimumAmount, setMinimumAmount] = useState('')
-   const [maximumAmount, setMaximumAmount] = useState('')
--  const [bankId, setBankId] = useState('')
-+  const [bankId, setBankId] = useState(initialBank?.bankId ?? '')
-   const [categoryId, setCategoryId] = useState(initialCategoryId)
-   const [paidById, setPaidById] = useState(initialPaidById)
--  const [dateFrom, setDateFrom] = useState(initialDate)
--  const [dateTo, setDateTo] = useState(initialDate)
-+  const [dateFrom, setDateFrom] = useState(initialBank?.from ?? initialDate)
-+  const [dateTo, setDateTo] = useState(initialBank?.to ?? initialDate)
-   const [datePickerField, setDatePickerField] = useState('')
-   const [panelOpen, setPanelOpen] = useState(false)
-   const name = (list, id) => list.find((item) => item.id === id)?.name ?? '—'
++
++// Actual value per day against the daily goal. Unlogged days leave a gap rather than a false zero.
++function GoalChart({ habit, days, active, onPick }) {
++  const max = Math.max(habit.target, ...days.map((day) => day.value ?? 0)) * 1.12
++  const x = (index) => days.length === 1 ? (LEFT + W - RIGHT) / 2 : LEFT + (index / (days.length - 1)) * (W - LEFT - RIGHT)
++  const y = (value) => TOP + (1 - value / max) * (H - TOP - BOTTOM)
++  const path = days.map((day, index) => day.value === null ? '' : `${index && days[index - 1].value !== null ? 'L' : 'M'}${x(index)} ${y(day.value)}`).join(' ')
++  const at = days.indexOf(active)
++  const goalName = habit.goal === 'at_most' ? 'Limit' : 'Goal'
++
++  function scrub(event) {
++    if (event.type === 'pointermove' && event.pointerType === 'mouse' && !event.buttons) return
++    const box = event.currentTarget.getBoundingClientRect()
++    const position = ((event.clientX - box.left) / box.width) * W
++    const index = Math.round(((position - LEFT) / (W - LEFT - RIGHT)) * (days.length - 1))
++    onPick(days[Math.max(0, Math.min(days.length - 1, index))].date)
++  }
++
++  return (
++    <>
++      <svg className="hb-chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Daily values against the ${goalName.toLowerCase()} of ${full(habit.target)}`} onPointerDown={scrub} onPointerMove={scrub}>
++        {[0, max / 1.12].map((tickValue, index) => (
++          <g key={index}>
++            <line className="grid" x1={LEFT} x2={W - RIGHT} y1={y(tickValue)} y2={y(tickValue)} />
++            <text x={LEFT - 6} y={y(tickValue) + 3} textAnchor="end">{short(tickValue)}</text>
++          </g>
++        ))}
++        <line className="goal" x1={LEFT} x2={W - RIGHT} y1={y(habit.target)} y2={y(habit.target)} />
++        <line className="cursor" x1={x(at)} x2={x(at)} y1={TOP} y2={H - BOTTOM} />
++        <path className="actual" d={path} />
++        {days.map((day, index) => day.value !== null && (
++          <circle key={day.date} className={day.done ? 'met' : 'short'} cx={x(index)} cy={y(day.value)} r={day === active ? 5 : days.length > 45 ? 2 : 3} />
++        ))}
++        <text x={LEFT} y={H - 6}>{dateText(days[0].date)}</text>
++        {days.length > 1 && <text x={W - RIGHT} y={H - 6} textAnchor="end">{dateText(days[days.length - 1].date)}</text>}
++      </svg>
++      <p className="hb-key"><span className="line">Actual</span><span className="dash">{goalName} {full(habit.target)}{habit.unit ? ` ${habit.unit}` : ''}</span></p>
++    </>
++  )
++}
 diff --git a/src/habits/Habits.css b/src/habits/Habits.css
-index 9a5c2c9..eb360e5 100644
+index eb360e5..ec35489 100644
 --- a/src/habits/Habits.css
 +++ b/src/habits/Habits.css
-@@ -152,10 +152,10 @@
- }
- 
- /* Motion */
--.hb-tabs { position:relative; display:grid; grid-template-columns:repeat(3,1fr); gap:0; padding:4px; border-radius:16px; background:var(--line); overflow:hidden }
-+.hb-tabs { position:relative; display:grid; grid-template-columns:repeat(2,1fr); gap:0; padding:4px; border-radius:16px; background:var(--line); overflow:hidden }
- .hb-tabs .chip { position:relative; border:0; background:transparent; color:var(--muted); box-shadow:none }
- .hb-tabs .chip.on { background:transparent; color:var(--ink); box-shadow:none }
--.hb-thumb { position:absolute; top:4px; bottom:4px; left:4px; width:calc((100% - 8px) / 3); border-radius:12px; background:var(--card); box-shadow:0 2px 8px rgba(0,0,0,.14); transition:transform .34s var(--ease-out) }
-+.hb-thumb { position:absolute; top:4px; bottom:4px; left:4px; width:calc((100% - 8px) / 2); border-radius:12px; background:var(--card); box-shadow:0 2px 8px rgba(0,0,0,.14); transition:transform .34s var(--ease-out) }
- 
- .hb-pane { display:grid; min-width:0 }
- .hb-pane.from-right { animation:pane-right .3s var(--ease-out) backwards }
-@@ -212,3 +212,10 @@
- .hb-streak b { font:inherit }
- .flare b { animation:count-roll .45s var(--spring) }
- @keyframes count-roll { from { opacity:0; transform:translateY(10px) } }
+@@ -219,3 +219,31 @@
+ .hb-section-head .hb-fold-button { flex:none; width:32px; justify-content:center }
+ .hb-section-more { color:var(--muted) }
+ .hb-add-row { width:100%; min-height:48px; border:1.5px dashed var(--line); border-radius:16px; background:transparent; color:var(--brand); font:inherit; font-weight:700; cursor:pointer }
 +
-+/* Group headers: the arrow folds, the name opens settings */
-+.hb-section-head { display:flex; align-items:center; gap:4px; min-width:0 }
-+.hb-section-head .hb-section-toggle { min-width:0 }
-+.hb-section-head .hb-fold-button { flex:none; width:32px; justify-content:center }
-+.hb-section-more { color:var(--muted) }
-+.hb-add-row { width:100%; min-height:48px; border:1.5px dashed var(--line); border-radius:16px; background:transparent; color:var(--brand); font:inherit; font-weight:700; cursor:pointer }
-diff --git a/src/habits/Habits.jsx b/src/habits/Habits.jsx
-index 825508e..27ac5ce 100644
---- a/src/habits/Habits.jsx
-+++ b/src/habits/Habits.jsx
-@@ -23,7 +23,7 @@ function useToday() {
-   return today
- }
- 
--const TABS = [['today', 'Today'], ['board', 'Leaderboard'], ['groups', 'Groups']]
-+const TABS = [['today', 'Today'], ['board', 'Leaderboard']]
- 
- // Last loaded data, so coming back to Habits shows it at once while it refreshes.
- let cache = null
-@@ -155,7 +155,6 @@ export default function Habits({ user, addToken, onAddHandled, notice }) {
-   const sections = useMemo(() => {
-     const grouped = data.groups
-       .map((group) => ({ group, habits: data.habits.filter((habit) => habit.group_id === group.id) }))
--      .filter((section) => section.habits.length > 0)
-     return grouped
-   }, [data.habits, data.groups])
- 
-@@ -241,17 +240,37 @@ export default function Habits({ user, addToken, onAddHandled, notice }) {
-               {todaySections.map(({ id, label, habits }) => {
-                 const open = !collapsedGroups.has(id)
-                 const complete = habits.filter((habit) => isDone(habit, logValue(habit.id, today))).length
-+                const group = groupById.get(id) // undefined for "Just me"
-+                const count = <span className={`hb-section-count${habits.length && complete === habits.length ? ' all' : ''}`}>{complete}/{habits.length} done</span>
-                 return (
-                   <div key={id} className="hb-section">
--                    <button type="button" className="hb-section-toggle" aria-expanded={open} onClick={() => toggleSection(id)}>
--                      <i className="hb-chevron" aria-hidden="true" />
--                      <span className="hb-section-name">{label}</span>
--                      <span className={`hb-section-count${complete === habits.length ? ' all' : ''}`}>{complete}/{habits.length} done</span>
--                    </button>
--                    <div className={`hb-fold${open ? ' open' : ''}`}><div>{habits.map(card)}</div></div>
-+                    {group ? (
-+                      <div className="hb-section-head">
-+                        <button type="button" className="hb-section-toggle hb-fold-button" aria-expanded={open} aria-label={`${open ? 'Collapse' : 'Expand'} ${label}`} onClick={() => toggleSection(id)}>
-+                          <i className="hb-chevron" aria-hidden="true" />
-+                        </button>
-+                        <button type="button" className="hb-section-toggle" aria-label={`${label} settings`} onClick={() => setSheet({ type: 'group', groupId: id })}>
-+                          <span className="hb-section-name">{GROUP_KINDS[group.kind].emoji} {label} <span className="hb-section-more" aria-hidden="true">›</span></span>
-+                          {count}
-+                        </button>
-+                      </div>
-+                    ) : (
-+                      <button type="button" className="hb-section-toggle" aria-expanded={open} onClick={() => toggleSection(id)}>
-+                        <i className="hb-chevron" aria-hidden="true" />
-+                        <span className="hb-section-name">{label}</span>
-+                        {count}
-+                      </button>
-+                    )}
-+                    <div className={`hb-fold${open ? ' open' : ''}`}>
-+                      <div>
-+                        {habits.map(card)}
-+                        {habits.length === 0 && <button type="button" className="hb-add-row" onClick={() => setSheet({ type: 'new', groupId: id })}>+ Add a group habit</button>}
-+                      </div>
-+                    </div>
-                   </div>
-                 )
-               })}
-+              <button type="button" className="hb-add-row" onClick={() => setSheet({ type: 'group' })}>+ New group</button>
-             </div>
-           )}
- 
-@@ -262,7 +281,7 @@ export default function Habits({ user, addToken, onAddHandled, notice }) {
-                   <span className="hb-empty-icon" aria-hidden="true">🏆</span>
-                   <strong>Create a group to get started</strong>
-                   <p className="muted">Create a group, share its invite link, and track the same habits together.</p>
--                  <button type="button" className="mini hb-primary" onClick={() => goTo('groups')}>Set up a group</button>
-+                  <button type="button" className="mini hb-primary" onClick={() => setSheet({ type: 'group' })}>Set up a group</button>
-                 </div>
-               ) : (
-                 <>
-@@ -333,36 +352,6 @@ export default function Habits({ user, addToken, onAddHandled, notice }) {
-             </div>
-           )}
- 
--          {tab === 'groups' && (
--            <div className="hb-friends">
--              <section>
--                <div className="hb-board-head">
--                  <h3 className="hb-h3">Groups</h3>
--                  <button type="button" className="hb-icon-button" aria-label="Create new group" title="Create new group" onClick={() => setSheet({ type: 'group' })}>
--                    <span aria-hidden="true">+</span>
--                  </button>
--                </div>
--                {data.groups.length === 0 ? (
--                  <p className="muted hb-note">Create a group, then share its invite link. People who join can access only that group’s habits.</p>
--                ) : (
--                  <ul className="hb-list card">
--                    {data.groups.map((group) => (
--                      <li key={group.id}>
--                        <button type="button" className="hb-item hb-item-btn" onClick={() => setSheet({ type: 'group', groupId: group.id })}>
--                          <span className="hb-emoji-lg" aria-hidden="true">{GROUP_KINDS[group.kind].emoji}</span>
--                          <span className="hb-item-main">
--                            <strong>{group.name}</strong>
--                            <small>{group.member_ids.map((id) => (id === user.id ? 'You' : names.get(id) || 'Someone')).join(', ')}</small>
--                          </span>
--                          <span aria-hidden="true">›</span>
--                        </button>
--                      </li>
--                    ))}
--                  </ul>
--                )}
--              </section>
--            </div>
--          )}
-           </div>
-         </div>
-       )}
-       
++/* Progress stats in the habit sheet */
++.hb-stats { display:grid; gap:12px; min-width:0 }
++.hb-stats h3 { margin:0 }
++.hb-ranges { display:grid; grid-template-columns:repeat(3,1fr) }
++.hb-ranges .chip { min-height:40px; padding:0 8px; font-size:.84rem }
++.hb-tiles { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; margin:0 }
++.hb-tiles div { padding:8px 10px; border-radius:12px; background:var(--bg) }
++.hb-tiles dt, .hb-tiles small { display:block; color:var(--muted); font-size:.68rem }
++.hb-tiles dd { margin:2px 0 0; font-size:1.1rem; font-weight:750; font-variant-numeric:tabular-nums }
++.hb-readout { display:flex; justify-content:space-between; gap:10px; margin:0; font-size:.86rem; font-variant-numeric:tabular-nums }
++.hb-readout .met { color:var(--down) }
++.hb-readout .short { color:var(--up) }
++.hb-chart { display:block; width:100%; height:auto; touch-action:pan-y; cursor:crosshair; user-select:none }
++.hb-chart text { fill:var(--muted); font-size:9px }
++.hb-chart .grid, .hb-chart .cursor { stroke:var(--line); stroke-width:1 }
++.hb-chart .goal { stroke:var(--warm); stroke-width:1.5; stroke-dasharray:5 4 }
++.hb-chart .actual { fill:none; stroke:var(--brand); stroke-width:2; stroke-linecap:round; stroke-linejoin:round }
++.hb-chart circle.met { fill:var(--down) }
++.hb-chart circle.short { fill:var(--up) }
++.hb-key { display:flex; gap:16px; margin:0; color:var(--muted); font-size:.74rem }
++.hb-key span::before { content:''; display:inline-block; width:16px; margin-right:6px; vertical-align:middle; border-top:2px solid var(--brand) }
++.hb-key .dash::before { border-top:2px dashed var(--warm) }
++.hb-cal { display:grid; grid-template-columns:repeat(10,1fr); gap:5px }
++.hb-cal button { aspect-ratio:1; padding:0; border:0; border-radius:7px; background:var(--line); cursor:pointer }
++.hb-cal button.done { background:var(--down) }
++.hb-cal button.part { background:var(--up) }
++.hb-cal button.picked { outline:2px solid var(--ink); outline-offset:1px }
+diff --git a/src/habits/habitHistory.js b/src/habits/habitHistory.js
+new file mode 100644
+index 0000000..d86ed71
+--- /dev/null
++++ b/src/habits/habitHistory.js
+@@ -0,0 +1,35 @@
++// Pure helpers for the progress stats of one habit (no React, no network).
++import { addDays, isDone } from './habitUtils.js'
++
++export const HISTORY_DAYS = 90
++
++// One entry per day of the range, oldest first. value is null when nothing was logged.
++// The range never starts before the habit did (its creation day, or an earlier backfilled log).
++export function habitSeries(habit, logs, range, today, createdOn) {
++  const byDate = new Map(logs.map((log) => [log.log_date, log.value]))
++  const first = [createdOn, ...byDate.keys()].filter(Boolean).sort()[0] || today
++  const start = [addDays(today, 1 - range), first].sort()[1]
++  const days = []
++  for (let date = start; date <= today; date = addDays(date, 1)) {
++    const value = byDate.has(date) ? byDate.get(date) : null
++    days.push({ date, value, done: value !== null && isDone(habit, value) })
++  }
++  return days
++}
++
++// Today only counts against you once something is logged for it.
++export function summarise(habit, days, today) {
++  const counted = days.filter((day) => day.date !== today || day.value !== null)
++  const logged = days.filter((day) => day.value !== null)
++  const values = logged.map((day) => day.value)
++  const met = counted.filter((day) => day.done).length
++  const total = values.reduce((sum, value) => sum + value, 0)
++  return {
++    met,
++    counted: counted.length,
++    rate: counted.length ? Math.round((met / counted.length) * 100) : null,
++    total,
++    average: logged.length ? total / logged.length : null,
++    best: values.length ? (habit.goal === 'at_most' ? Math.min(...values) : Math.max(...values)) : null,
++  }
++}

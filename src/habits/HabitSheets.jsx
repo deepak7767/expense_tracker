@@ -5,8 +5,10 @@ import {
   revokeHabitGroupInvite, saveHabitLog, updateHabit,
 } from './habitsDb.js'
 import {
-  GROUP_KINDS, HABIT_EMOJIS, SORTS, badgesFor, dayLabel, formatValue, initials, isDone, lastDays, rankRows, todayISO,
+  GROUP_KINDS, HABIT_EMOJIS, SORTS, addDays, badgesFor, dayLabel, formatValue, initials, isDone, lastDays, rankRows, todayISO,
 } from './habitUtils.js'
+import HabitStats from './HabitStats.jsx'
+import { HISTORY_DAYS } from './habitHistory.js'
 
 function useSheetScrollLock() {
   useEffect(() => {
@@ -175,6 +177,7 @@ export function HabitDetailSheet({ habit, group, rows, names, userId, onClose, o
   const loggable = useMemo(() => lastDays(4, today).reverse(), [today])
   const [logs, setLogs] = useState([])
   const [date, setDate] = useState(today)
+  const [history, setHistory] = useState(null) // my own logs, for the progress stats
   const [sort, setSort] = useState('streak')
   const [draft, setDraft] = useState('')
   const [busy, setBusy] = useState(false)
@@ -182,7 +185,15 @@ export function HabitDetailSheet({ habit, group, rows, names, userId, onClose, o
   const isOwner = habit.owner_id === userId
 
   async function loadLogs() {
-    try { setLogs(await getHabitLogs({ since: days[0], habitId: habit.id })) } catch (e) { setError(e.message || 'Could not load history') }
+    try {
+      // Mine are fetched separately so a big group cannot crowd my older days out of the result.
+      const [recent, own] = await Promise.all([
+        getHabitLogs({ since: days[0], habitId: habit.id }),
+        getHabitLogs({ since: addDays(today, 1 - HISTORY_DAYS), habitId: habit.id, memberId: userId }),
+      ])
+      setLogs(recent)
+      setHistory(own)
+    } catch (e) { setError(e.message || 'Could not load history') }
   }
   useEffect(() => { loadLogs() }, [habit.id])
 
@@ -251,6 +262,8 @@ export function HabitDetailSheet({ habit, group, rows, names, userId, onClose, o
         )}
         {error && <p className="error" role="alert">{error}</p>}
       </section>
+
+      {history && <HabitStats habit={habit} stat={rows.find((row) => row.member_id === userId)} logs={history} today={today} />}
 
       <section aria-label="Leaderboard">
         <div className="hb-board-head">
