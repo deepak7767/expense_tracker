@@ -53,8 +53,9 @@
 .hb-day.done i { background:var(--down) }
 .hb-day.today { color:var(--ink) }
 .hb-day.today i { box-shadow:0 0 0 2px var(--card),0 0 0 3.5px var(--line) }
-.hb-check { display:grid; place-items:center; flex:none; width:48px; height:48px; border:2px solid var(--line); border-radius:50%; background:var(--bg); color:var(--brand-ink); font-size:1.4rem; font-weight:800; cursor:pointer; transition:transform .15s, background-color .15s, border-color .15s }
+.hb-check { display:grid; place-items:center; flex:none; width:48px; height:48px; border:2px solid var(--line); border-radius:50%; background:var(--bg); color:var(--brand-ink); font-size:1.4rem; font-weight:800; cursor:pointer; touch-action:manipulation; user-select:none; transition:transform .15s, background-color .15s, border-color .15s }
 .hb-check.on { border-color:var(--brand); background:var(--brand-gradient) }
+.hb-check.miss { border-color:var(--up); color:var(--up) }
 .hb-check:active { transform:scale(.92) }
 .hb-progress { height:8px; margin:0 }
 .hb-progress.over i { background:var(--up) }

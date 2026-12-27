@@ -193,7 +193,7 @@ export function HabitDetailSheet({ habit, group, rows, names, userId, onClose, o
     setBusy(true)
     setError('')
     try {
-      if (value > 0) await saveHabitLog(habit.id, userId, date, value)
+      if (value !== null) await saveHabitLog(habit.id, userId, date, value)
       else await clearHabitLog(habit.id, userId, date)
       await Promise.all([loadLogs(), onChanged()])
     } catch (e) {
@@ -230,11 +230,18 @@ export function HabitDetailSheet({ habit, group, rows, names, userId, onClose, o
           ))}
         </div>
         {habit.kind === 'check' ? (
-          <button type="button" className={`mini hb-primary${mine ? ' hb-undo' : ''}`} disabled={busy} onClick={() => save(mine ? 0 : 1)}>
-            {mine ? 'Undo check-in' : `Mark ${dayLabel(date, today).toLowerCase()} as done`}
-          </button>
+          mine ? (
+            <button type="button" className="mini hb-primary hb-undo" disabled={busy} onClick={() => save(null)}>
+              {mine.value > 0 ? 'Undo check-in' : 'Undo missed'}
+            </button>
+          ) : (
+            <div className="hb-row">
+              <button type="button" className="mini hb-primary" disabled={busy} onClick={() => save(1)}>Mark {dayLabel(date, today).toLowerCase()} as done</button>
+              <button type="button" className="mini ghost hb-danger" disabled={busy} onClick={() => save(0)}>Missed</button>
+            </div>
+          )
         ) : (
-          <form className="hb-row" onSubmit={(event) => { event.preventDefault(); const value = Number(draft); if (draft !== '' && value >= 0) save(value) }}>
+          <form className="hb-row" onSubmit={(event) => { event.preventDefault(); const value = Number(draft); if (draft !== '' && value >= 0) save(value || null) }}>
             <label className="field">
               <span>{habit.unit || 'Amount'} · {dayLabel(date, today)}</span>
               <input inputMode="decimal" value={draft} placeholder={formatValue(habit.target)} onChange={(event) => setDraft(event.target.value.replace(/[^0-9.]/g, ''))} />
@@ -261,7 +268,7 @@ export function HabitDetailSheet({ habit, group, rows, names, userId, onClose, o
             <LeaderRow key={row.member_id} row={row} name={names.get(row.member_id) || 'Someone'} isMe={row.member_id === userId} habit={habit} logs={logsByMember(row.member_id)} days={days} />
           ))}
         </ul>
-        <p className="muted hb-note hb-legend">Dots show the last 14 days: green = target met, red = logged but goal missed, grey = no entry. Streak counts days with an entry. Points: 10 per day the target is met, +5 on each such day from the 7th in a row.</p>
+        <p className="muted hb-note hb-legend">Dots show the last 14 days: green = target met, red = logged but goal missed, grey = no entry. Streak counts days with an entry, and a missed day ends it. Points: 10 per day the target is met, +5 on each such day from the 7th in a row.</p>
       </section>
 
       {isOwner && (

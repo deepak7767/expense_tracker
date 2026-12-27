@@ -7,6 +7,7 @@ import {
   GROUP_KINDS, SORTS, addDays, combineStats, formatValue, initials, isDone, isLimit, lastDays, progressText, quickStep, rankRows, todayISO, weekdayLetter,
 } from './habitUtils.js'
 import './Habits.css'
+import Toast from '../shared/Toast.jsx'
 
 // Keeps "today" correct if the app stays open past midnight.
 function useToday() {
@@ -101,25 +102,29 @@ export default function Habits({ user, addToken, onAddHandled, notice }) {
     return (habitId, date) => map.get(`${habitId}|${date}`) ?? 0
   }, [data.myLogs])
 
+  // A stored 0 means "missed"; no row at all means "not logged yet".
+  const missedDays = useMemo(() => new Set(data.myLogs.filter((log) => log.value === 0).map((log) => `${log.habit_id}|${log.log_date}`)), [data.myLogs])
+
   async function refreshStats() {
     try { const stats = await getHabitStats(today); setData((current) => ({ ...current, stats })) } catch (e) { setError(e.message || 'Could not refresh') }
   }
 
-  // Optimistic: update the card at once, then confirm with the server.
+  // Optimistic: update the card at once, then confirm with the server. null clears the day.
   async function logToday(habit, value) {
     const key = (log) => log.habit_id === habit.id && log.log_date === today
     const previous = data.myLogs.find(key)
     setData((current) => ({
       ...current,
-      myLogs: value > 0
+      myLogs: value !== null
         ? [...current.myLogs.filter((log) => !key(log)), { habit_id: habit.id, member_id: user.id, log_date: today, value }]
         : current.myLogs.filter((log) => !key(log)),
     }))
     try {
-      if (value > 0) await saveHabitLog(habit.id, user.id, today, value)
+      if (value !== null) await saveHabitLog(habit.id, user.id, today, value)
       else await clearHabitLog(habit.id, user.id, today)
       await refreshStats()
-      if (value > 0 && isDone(habit, value)) flash('Nice — logged ✓')
+      if (isDone(habit, value)) flash({ title: 'Nice, logged', detail: habit.title })
+      else if (value === 0) flash({ title: 'Logged as missed', detail: habit.title, tone: 'neutral' })
     } catch (e) {
       // Put the old value back even if the reload also fails (e.g. offline).
       setData((current) => ({
@@ -129,7 +134,7 @@ export default function Habits({ user, addToken, onAddHandled, notice }) {
       await load() // load() clears the error, so report the failure after it
       const message = `Not saved: ${e.message || 'please try again'}`
       setError(message)
-      flash(message)
+      flash({ title: message, tone: 'warning' })
     }
   }
 
@@ -166,6 +171,7 @@ export default function Habits({ user, addToken, onAddHandled, notice }) {
       <HabitCard
         key={habit.id} habit={habit} stat={mine} value={value} today={today}
         weekValue={(date) => logValue(habit.id, date)}
+        isMissed={(date) => missedDays.has(`${habit.id}|${date}`)}
         standing={groupById.has(habit.group_id) && ranked.length > 1 && myRank
           ? (myRank.rank === 1
             ? (ranked.filter((row) => row.rank === 1).length === 1 ? 'You lead\u00a0🏁' : 'Tied for 1st')
@@ -375,21 +381,39 @@ export default function Habits({ user, addToken, onAddHandled, notice }) {
           onClose={() => setSheet({ type: 'group', groupId: sheet.groupId })}
         />
       )}
-      {toast && <div className="toast" role="status">{toast}</div>}
+      <Toast toast={toast} />
     </section>
   )
 }
 
 // One habit on the Today tab --------------------------------------------------------------------------------------
-function HabitCard({ habit, stat, value, today, weekValue, standing, onSave, onOpen }) {
+function HabitCard({ habit, stat, value, today, weekValue, isMissed, standing, onSave, onOpen }) {
   const [draft, setDraft] = useState('') // a custom amount to add
   const [custom, setCustom] = useState(false)
   const done = isDone(habit, value)
+  const missed = habit.kind === 'check' && isMissed(today)
+  const tapTimer = useRef(0)
+  useEffect(() => () => window.clearTimeout(tapTimer.current), [])
+
+  // One tap marks done (or clears the day); two quick taps mark it missed. The single tap
+  // waits briefly so that a double tap doesn't save "done" first.
+  function tapCheck() {
+    if (tapTimer.current) {
+      window.clearTimeout(tapTimer.current)
+      tapTimer.current = 0
+      if (!missed) onSave(0)
+      return
+    }
+    tapTimer.current = window.setTimeout(() => {
+      tapTimer.current = 0
+      onSave(done || missed ? null : 1)
+    }, 300)
+  }
   const streak = stat?.current_streak ?? 0
   const days = lastDays(7, today)
   const isNumber = habit.kind === 'number'
   const step = isNumber ? quickStep(habit.target) : 1
-  const add = (amount) => onSave(Math.max(0, Math.round((Number(value) + amount) * 100) / 100))
+  const add = (amount) => onSave(Math.max(0, Math.round((Number(value) + amount) * 100) / 100) || null)
   const percent = Math.min(100, (Number(value) / habit.target) * 100)
   const left = Math.max(0, habit.target - Number(value))
 
@@ -401,7 +425,7 @@ function HabitCard({ habit, stat, value, today, weekValue, standing, onSave, onO
           <strong>{habit.title}</strong>
           <small>{habit.kind === 'number' ? `${progressText(habit, value)}${isLimit(habit)
             ? (Number(value) > habit.target ? ` · ${formatValue(value - habit.target)} over` : ` · limit`)
-            : left ? ` · ${left.toLocaleString('en-IN')} to go` : ''}` : done ? 'Done today' : 'Not done yet'}{standing ? ` · ${standing}` : ''}</small>
+            : left ? ` · ${left.toLocaleString('en-IN')} to go` : ''}` : done ? 'Done today' : missed ? 'Missed today' : 'Not done yet'}{standing ? ` · ${standing}` : ''}</small>
         </span>
         <span className={`hb-streak${streak > 0 ? ' lit' : ''}`} title="Current streak">🔥 {streak}</span>
       </button>
@@ -410,14 +434,18 @@ function HabitCard({ habit, stat, value, today, weekValue, standing, onSave, onO
         <span className="hb-week" aria-label="Last 7 days">
           {days.map((date) => {
             const dayValue = weekValue(date)
-            const state = dayValue > 0 ? (isDone(habit, dayValue) ? ' done' : ' part') : ''
+            const state = isDone(habit, dayValue) ? ' done' : dayValue > 0 || isMissed(date) ? ' part' : ''
             return <span key={date} className={`hb-day${state}${date === today ? ' today' : ''}`}><i />{weekdayLetter(date)}</span>
           })}
         </span>
 
         {!isNumber && (
-          <button type="button" className={`hb-check${done ? ' on' : ''}`} aria-pressed={done} aria-label={done ? `Undo ${habit.title}` : `Mark ${habit.title} done`} onClick={() => onSave(done ? 0 : 1)}>
-            {done ? '✓' : ''}
+          <button
+            type="button" className={`hb-check${done ? ' on' : ''}${missed ? ' miss' : ''}`} onClick={tapCheck}
+            aria-label={done || missed ? `Clear ${habit.title}` : `Mark ${habit.title} done. Double tap to mark missed`}
+            title="Tap: done. Double tap: missed."
+          >
+            {done ? '✓' : missed ? '✕' : ''}
           </button>
         )}
       </div>

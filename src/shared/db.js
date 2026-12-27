@@ -1,3 +1,4 @@
+import { announceActivity } from './dayActivity.js'
 import { createClient } from '@supabase/supabase-js'
 
 // Same project as your login page. The anon/publishable key is safe in the browser;
@@ -343,6 +344,7 @@ export async function getTaskCategories() {
 export async function addTask(task) {
   const { data, error } = await supabase.from('tasks').insert(task).select().single()
   if (error) throw error
+  announceActivity()
   return data
 }
 
@@ -359,16 +361,19 @@ export async function getTasks() {
 export async function updateTask(id, values) {
   const { data, error } = await supabase.from('tasks').update(values).eq('id', id).select().single()
   if (error) throw error
+  announceActivity()
   return data
 }
 
 export async function reorderTasks(taskIds) {
   const { data, error } = await supabase.rpc('reorder_tasks', { task_ids: taskIds })
   if (error) throw error
+  announceActivity()
   return data
 }
 
 export async function deleteTask(id) {
   const { error } = await supabase.from('tasks').delete().eq('id', id)
   if (error) throw error
+  announceActivity()
 }

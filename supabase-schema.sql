@@ -883,6 +883,18 @@ insert into categories (name) values ('Groceries'),('Rent'),('Salaries'),('Food'
 insert into task_categories (name) values ('Household'),('Job'),('Others') on conflict do nothing;
 insert into banks (name) values ('HDFC Debit'),('SBI Debit'),('AXIS Debit'),('Cash'),('Kiwi Credit'),('Flipkart Axis'),('Scapia') on conflict do nothing;
 
+-- When a task was last changed, for the day-end reminder.
+alter table public.tasks add column if not exists updated_at timestamptz;
+create or replace function public.touch_task() returns trigger
+language plpgsql set search_path = public, pg_temp as $$
+begin
+  new.updated_at := now();
+  return new;
+end $$;
+drop trigger if exists touch_task on public.tasks;
+create trigger touch_task before insert or update on public.tasks
+  for each row execute function public.touch_task();
+
 -- 6) Habits module -----------------------------------------------------------
 -- Habits module ---------------------------------------------------------------
 -- Run once in the Supabase SQL editor AFTER supabase-schema.sql. Safe to re-run.
@@ -1374,6 +1386,11 @@ language sql stable set search_path = public, pg_temp as $$
       d.log_date - (row_number() over (partition by d.habit_id, d.member_id order by d.log_date))::integer as island
     from logs d where d.value > 0
   ),
+  -- A logged 0 is an explicit miss; it ends any streak before it.
+  misses as (
+    select x.habit_id, x.member_id, max(x.log_date) as last_miss
+    from logs x where x.value = 0 group by x.habit_id, x.member_id
+  ),
   ranked as (
     select r.habit_id, r.member_id, r.log_date, r.island,
       row_number() over (partition by r.habit_id, r.member_id, r.island order by r.log_date) as run_pos
@@ -1385,9 +1402,11 @@ language sql stable set search_path = public, pg_temp as $$
   ),
   streaks as (
     select s.habit_id, s.member_id,
-      coalesce(max(s.len) filter (where s.last_day >= p_today - 1), 0) as current_streak,
+      coalesce(max(s.len) filter (where s.last_day >= p_today - 1 and (m.last_miss is null or s.last_day > m.last_miss)), 0) as current_streak,
       max(s.len) as best_streak
-    from islands s group by s.habit_id, s.member_id
+    from islands s
+    left join misses m on m.habit_id = s.habit_id and m.member_id = s.member_id
+    group by s.habit_id, s.member_id
   ),
   agg as (
     select a.habit_id, a.member_id,

@@ -249,7 +249,6 @@ export default function AddExpense({
   const [showAllBanks, setShowAllBanks] = useState(false)
   const [datePickerOpen, setDatePickerOpen] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [done, setDone] = useState(false)
   const [error, setError] = useState('')
   const [lookupNotice, setLookupNotice] = useState('')
   const amountRef = useRef(null)
@@ -259,7 +258,6 @@ export default function AddExpense({
     if (!open) return
     clearTimeout(lookupNoticeTimer.current)
     const lastBank = readLastBank()
-    setDone(false)
     setError('')
     setLookupNotice('')
     setBusy(false)
@@ -434,8 +432,7 @@ export default function AddExpense({
         note: note.trim() || null,
       })
       saveLastBank(bank)
-      setDone(true)
-      setTimeout(onClose, 900)
+      onClose()
       return saved
     } catch (e) {
       setError(e.message || "Couldn't save. Try again.")
@@ -478,152 +475,143 @@ export default function AddExpense({
           <button type="button" className="ax-x" onClick={onClose} aria-label="Close">✕</button>
         </header>
 
-        {done ? (
-          <div className="ax-done" role="status">
-            <div className="ax-check">✓</div>
-            <p>{editing ? 'Updated' : 'Saved'}</p>
-          </div>
-        ) : (
-          <>
-            <div className="ax-body">
-              <label className="ax-amount" onClick={() => amountRef.current?.focus()}>
-                <span className="ax-rupee" aria-hidden="true">₹</span>
-                <input
-                  ref={amountRef}
-                  inputMode="decimal"
-                  placeholder="0"
-                  value={amount}
-                  onChange={(event) => onAmount(event.target.value)}
-                  aria-label="Amount in rupees"
-                />
-              </label>
+        <div className="ax-body">
+          <label className="ax-amount" onClick={() => amountRef.current?.focus()}>
+            <span className="ax-rupee" aria-hidden="true">₹</span>
+            <input
+              ref={amountRef}
+              inputMode="decimal"
+              placeholder="0"
+              value={amount}
+              onChange={(event) => onAmount(event.target.value)}
+              aria-label="Amount in rupees"
+            />
+          </label>
 
-              {showNotes && (
-                <section className="ax-note-panel" id="ax-note-field">
-                  <label htmlFor="ax-note-input">Notes <em>optional</em></label>
-                  <NotesEditor
-                    id="ax-note-input"
-                    textareaClassName="ax-note"
-                    value={note}
-                    onChange={setNote}
-                    maxLength={200}
-                    placeholder="What was it for?"
-                    ariaLabel="Expense notes"
-                  />
-                </section>
-              )}
-
-              <LookupChoices
-                label="Category"
-                items={categories}
-                value={category}
-                onChange={setCategory}
-                icon={categoryEmoji}
-                adding={addingLookup === 'category'}
-                draft={newLookup}
-                setDraft={setNewLookup}
-                onStart={() => { setAddingLookup('category'); setNewLookup('') }}
-                onCommit={commitLookup}
-                onCancel={() => { setAddingLookup(''); setNewLookup('') }}
-                editingId={editingLookup?.table === 'categories' ? editingLookup.id : ''}
-                onRename={(item) => handleLookupLongPress('categories', item)}
-                onRenameCommit={commitRenameLookup}
-                showColor
-                colorDraft={renameColor}
-                setColorDraft={(color) => { setRenameColor(color); setRenameColorDirty(true) }}
-                emojiDraft={renameEmoji}
-                setEmojiDraft={(emoji) => { setRenameEmoji(emoji); setRenameEmojiDirty(true) }}
-                onDelete={(item) => removeLookup('categories', item)}
-                onRenameCancel={cancelRenameLookup}
-                busy={busy}
-                usage={categoryUsage}
-                showAll={showAllCategories}
-                onToggleAll={() => setShowAllCategories((shown) => !shown)}
-                currentUserId={currentUserId}
+          {showNotes && (
+            <section className="ax-note-panel" id="ax-note-field">
+              <label htmlFor="ax-note-input">Notes <em>optional</em></label>
+              <NotesEditor
+                id="ax-note-input"
+                textareaClassName="ax-note"
+                value={note}
+                onChange={setNote}
+                maxLength={200}
+                placeholder="What was it for?"
+                ariaLabel="Expense notes"
               />
+            </section>
+          )}
 
-              <section>
-                <h3>Date</h3>
-                <div className="ax-seg">
-                  <button type="button" className={quick === 'today' ? 'on' : ''} onClick={() => setDate(today())}>Today</button>
-                  <button type="button" className={quick === 'yesterday' ? 'on' : ''} onClick={() => setDate(yesterday())}>Yesterday</button>
-                  <button
-                    type="button"
-                    className={`ax-date-picker ${quick === 'custom' ? 'on' : ''}`}
-                    onClick={() => setDatePickerOpen(true)}
-                  >
-                    {quick === 'custom' ? fmtDate(date) : '📅 Pick'}
-                  </button>
-                </div>
-                <DatePickerSheet
-                  open={datePickerOpen}
-                  value={date}
-                  max={today()}
-                  title="Choose expense date"
-                  onChange={(value) => setDate(value)}
-                  onClose={() => setDatePickerOpen(false)}
-                />
-              </section>
+          <LookupChoices
+            label="Category"
+            items={categories}
+            value={category}
+            onChange={setCategory}
+            icon={categoryEmoji}
+            adding={addingLookup === 'category'}
+            draft={newLookup}
+            setDraft={setNewLookup}
+            onStart={() => { setAddingLookup('category'); setNewLookup('') }}
+            onCommit={commitLookup}
+            onCancel={() => { setAddingLookup(''); setNewLookup('') }}
+            editingId={editingLookup?.table === 'categories' ? editingLookup.id : ''}
+            onRename={(item) => handleLookupLongPress('categories', item)}
+            onRenameCommit={commitRenameLookup}
+            showColor
+            colorDraft={renameColor}
+            setColorDraft={(color) => { setRenameColor(color); setRenameColorDirty(true) }}
+            emojiDraft={renameEmoji}
+            setEmojiDraft={(emoji) => { setRenameEmoji(emoji); setRenameEmojiDirty(true) }}
+            onDelete={(item) => removeLookup('categories', item)}
+            onRenameCancel={cancelRenameLookup}
+            busy={busy}
+            usage={categoryUsage}
+            showAll={showAllCategories}
+            onToggleAll={() => setShowAllCategories((shown) => !shown)}
+            currentUserId={currentUserId}
+          />
 
-              <LookupChoices
-                label="Paid from"
-                items={banks}
-                value={bank}
-                onChange={setBank}
-                icon={() => '🏦'}
-                adding={addingLookup === 'bank'}
-                draft={newLookup}
-                setDraft={setNewLookup}
-                onStart={() => { setAddingLookup('bank'); setNewLookup('') }}
-                onCommit={commitLookup}
-                onCancel={() => { setAddingLookup(''); setNewLookup('') }}
-                editingId={editingLookup?.table === 'banks' ? editingLookup.id : ''}
-                onRename={(item) => handleLookupLongPress('banks', item)}
-                onRenameCommit={commitRenameLookup}
-                onDelete={(item) => removeLookup('banks', item)}
-                onRenameCancel={cancelRenameLookup}
-                busy={busy}
-                usage={bankUsage}
-                showAll={showAllBanks}
-                onToggleAll={() => setShowAllBanks((shown) => !shown)}
-                currentUserId={currentUserId}
-              />
-
-              <section>
-                <div className="ax-section-head">
-                  <h3>Paid by</h3>
-                  {onRefreshLookups && <button type="button" className="ax-refresh" onClick={onRefreshLookups}>Refresh members</button>}
-                </div>
-                <div className="ax-who" role="group" aria-label="Paid by">
-                  {payers.map((payer) => (
-                    <button
-                      type="button"
-                      key={payer.id}
-                      className={paidBy === payer.id ? 'on' : ''}
-                      aria-pressed={paidBy === payer.id}
-                      onClick={() => setPaidBy(payer.id)}
-                    >
-                      <span className="ax-avatar">{initials(payer.name)}</span>{payer.name}
-                    </button>
-                  ))}
-                </div>
-              </section>
-
+          <section>
+            <h3>Date</h3>
+            <div className="ax-seg">
+              <button type="button" className={quick === 'today' ? 'on' : ''} onClick={() => setDate(today())}>Today</button>
+              <button type="button" className={quick === 'yesterday' ? 'on' : ''} onClick={() => setDate(yesterday())}>Yesterday</button>
+              <button
+                type="button"
+                className={`ax-date-picker ${quick === 'custom' ? 'on' : ''}`}
+                onClick={() => setDatePickerOpen(true)}
+              >
+                {quick === 'custom' ? fmtDate(date) : '📅 Pick'}
+              </button>
             </div>
+            <DatePickerSheet
+              open={datePickerOpen}
+              value={date}
+              max={today()}
+              title="Choose expense date"
+              onChange={(value) => setDate(value)}
+              onClose={() => setDatePickerOpen(false)}
+            />
+          </section>
 
-            <footer className="ax-foot">
-              {error && <div className="ax-err" role="alert">{error}</div>}
-              <div className="ax-actions">
-                {editing && onDelete && (
-                  <button type="button" className="ax-del" onClick={remove} disabled={busy} aria-label="Delete expense">🗑</button>
-                )}
-                <button type="button" className={`ax-save ${valid ? 'ready' : ''}`} onClick={submit} disabled={busy}>
-                  {busy ? 'Saving…' : editing ? 'Save changes' : amt > 0 ? `Add ${money(amt)}` : 'Add expense'}
+          <LookupChoices
+            label="Paid from"
+            items={banks}
+            value={bank}
+            onChange={setBank}
+            icon={() => '🏦'}
+            adding={addingLookup === 'bank'}
+            draft={newLookup}
+            setDraft={setNewLookup}
+            onStart={() => { setAddingLookup('bank'); setNewLookup('') }}
+            onCommit={commitLookup}
+            onCancel={() => { setAddingLookup(''); setNewLookup('') }}
+            editingId={editingLookup?.table === 'banks' ? editingLookup.id : ''}
+            onRename={(item) => handleLookupLongPress('banks', item)}
+            onRenameCommit={commitRenameLookup}
+            onDelete={(item) => removeLookup('banks', item)}
+            onRenameCancel={cancelRenameLookup}
+            busy={busy}
+            usage={bankUsage}
+            showAll={showAllBanks}
+            onToggleAll={() => setShowAllBanks((shown) => !shown)}
+            currentUserId={currentUserId}
+          />
+
+          <section>
+            <div className="ax-section-head">
+              <h3>Paid by</h3>
+              {onRefreshLookups && <button type="button" className="ax-refresh" onClick={onRefreshLookups}>Refresh members</button>}
+            </div>
+            <div className="ax-who" role="group" aria-label="Paid by">
+              {payers.map((payer) => (
+                <button
+                  type="button"
+                  key={payer.id}
+                  className={paidBy === payer.id ? 'on' : ''}
+                  aria-pressed={paidBy === payer.id}
+                  onClick={() => setPaidBy(payer.id)}
+                >
+                  <span className="ax-avatar">{initials(payer.name)}</span>{payer.name}
                 </button>
-              </div>
-            </footer>
-          </>
-        )}
+              ))}
+            </div>
+          </section>
+
+        </div>
+
+        <footer className="ax-foot">
+          {error && <div className="ax-err" role="alert">{error}</div>}
+          <div className="ax-actions">
+            {editing && onDelete && (
+              <button type="button" className="ax-del" onClick={remove} disabled={busy} aria-label="Delete expense">🗑</button>
+            )}
+            <button type="button" className={`ax-save ${valid ? 'ready' : ''}`} onClick={submit} disabled={busy}>
+              {busy ? 'Saving…' : editing ? 'Save changes' : amt > 0 ? `Add ${money(amt)}` : 'Add expense'}
+            </button>
+          </div>
+        </footer>
         {lookupNotice && <div className="ax-lookup-notice" role="status">{lookupNotice}</div>}
       </div>
     </div>

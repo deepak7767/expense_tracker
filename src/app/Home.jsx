@@ -4,6 +4,8 @@ import DailyChart from '../expenses/DailyChart.jsx'
 import GoalsSheet from '../expenses/GoalsSheet.jsx'
 import History from '../expenses/History.jsx'
 import LongPressButton from '../shared/LongPressButton.jsx'
+import Toast from '../shared/Toast.jsx'
+import DayEndReminder from './DayEndReminder.jsx'
 import Notifications from '../notifications/Notifications.jsx'
 import Overview from '../expenses/Overview.jsx'
 import Settings from '../settings/Settings.jsx'
@@ -321,7 +323,7 @@ export default function Home({ user, inviteNotice, habitNotice = '', onSignOut }
       await deleteExpense(expense.id)
       await refresh()
       setHistoryReload((current) => current + 1)
-      setToast('Expense deleted')
+      setToast({ title: 'Expense deleted', tone: 'neutral' })
       setTimeout(() => setToast(''), 2200)
       return true
     } finally {
@@ -550,7 +552,7 @@ export default function Home({ user, inviteNotice, habitNotice = '', onSignOut }
             </svg>
           </button>
           <Notifications userId={user.id} onOpenModule={setActiveView} />
-          {activeView !== 'habits' && <span className="streak-indicator" aria-label={`${streakDays} day expense logging streak`}>
+          {activeView === 'expenses' && <span className="streak-indicator" aria-label={`${streakDays} day expense logging streak`}>
             <svg className={`streak-icon${streakDays > 0 ? ' lit' : ''}`} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
               <path d="M12.5 2s5.5 4.6 5.5 10.2A6 6 0 0 1 12 18a6 6 0 0 1-6-5.8c0-2.2 1.1-3.8 1.1-3.8s1.3 1.7 2.6 1.9C9.4 6.8 12.5 2 12.5 2Z" />
             </svg>
@@ -604,6 +606,8 @@ export default function Home({ user, inviteNotice, habitNotice = '', onSignOut }
             <span className="plus" aria-hidden="true">+</span>
           </LongPressButton>
         </div>
+
+        <DayEndReminder userId={user.id} activeView={activeView} onOpen={setActiveView} />
 
         {activeView === 'expenses' && inviteNotice && <p className={inviteNotice.startsWith('Invite accepted') ? 'invite-message' : 'error'} role="status">{inviteNotice}</p>}
         {activeView === 'expenses' && error && <p className="error">{error}</p>}
@@ -882,7 +886,11 @@ export default function Home({ user, inviteNotice, habitNotice = '', onSignOut }
               ? await updateExpense(editingExpense.id, values)
               : await addExpense(values)
             const budgetAlert = getBudgetAlert(savedExpense)
-            setToast(budgetAlert || (wasEditing ? 'Expense updated' : 'Expense added'))
+            setToast({
+              title: wasEditing ? 'Expense updated' : 'Expense added',
+              detail: budgetAlert || `${fmt(Number(savedExpense.amount))} · ${name(lookups.categories, savedExpense.category_id)}`,
+              tone: budgetAlert ? 'warning' : 'success',
+            })
             refresh()
             window.setTimeout(() => setToast(''), budgetAlert ? 4000 : 2200)
             if (historyOpen) setHistoryReload((current) => current + 1)
@@ -892,7 +900,7 @@ export default function Home({ user, inviteNotice, habitNotice = '', onSignOut }
             await deleteExpense(expenseId)
             await refresh()
             setHistoryReload((current) => current + 1)
-            setToast('Expense deleted')
+            setToast({ title: 'Expense deleted', tone: 'neutral' })
             window.setTimeout(() => setToast(''), 2200)
           }}
         />
@@ -902,10 +910,10 @@ export default function Home({ user, inviteNotice, habitNotice = '', onSignOut }
           user={user}
           members={lookups.members}
           onClose={() => setTaskAddOpen(false)}
-          onSaved={() => {
+          onSaved={(savedTask) => {
             setTaskAddOpen(false)
             setTasksReload((current) => current + 1)
-            setToast('Task added')
+            setToast({ title: 'Task added', detail: savedTask?.title })
             setTimeout(() => setToast(''), 2200)
           }}
         />
@@ -1104,7 +1112,7 @@ export default function Home({ user, inviteNotice, habitNotice = '', onSignOut }
           </section>
         </div>
       )}
-      {toast && <div className="toast" role="status">{toast}</div>}
+      <Toast toast={toast} />
     </div>
   )
 }

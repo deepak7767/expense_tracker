@@ -1,55 +1,922 @@
-diff --git a/src/notifications/Notifications.jsx b/src/notifications/Notifications.jsx
-index 15050ff..7846863 100644
---- a/src/notifications/Notifications.jsx
-+++ b/src/notifications/Notifications.jsx
-@@ -123,7 +123,7 @@ export default function Notifications({ userId, onOpenModule }) {
-                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">{ICONS[item.module]}</svg>
-                           </span>
-                           <span className="notif-text">
--                            <span>{who && <strong>{who} </strong>}{item.text}</span>
-+                            <span>{who && <strong>{who} </strong>}{item.text}{item.forId && <> for <strong>{item.forId === userId ? 'you' : item.forName}</strong></>}</span>
-                             <small>{when(item.at)}</small>
-                           </span>
-                           {unreadRow && <span className="notif-dot" role="img" aria-label="New" />}
+diff --git a/docs/HABITS.md b/docs/HABITS.md
+index 5725490..8a11e49 100644
+--- a/docs/HABITS.md
++++ b/docs/HABITS.md
+@@ -16,6 +16,7 @@ A fourth section of the app, next to Expenses and Tasks. Habits belong to a grou
+ 
+ ## Rules
+ 
++- **Missed** (yes/no habits): double tap the check to log a miss. It is stored as a value of 0 and ends the current streak at once. Tap again to clear it.
+ - **Streak**: consecutive done days. A streak stays alive until the end of the *next* day, so
+   at 9am you still have today to keep it. Miss a whole day and it resets to 0 (your best streak is kept).
+ - **Points**: 10 per done day, plus 5 bonus on every day that is the 7th or later of an unbroken run.
+diff --git a/src/app/DayEndReminder.jsx b/src/app/DayEndReminder.jsx
+new file mode 100644
+index 0000000..351f258
+--- /dev/null
++++ b/src/app/DayEndReminder.jsx
+@@ -0,0 +1,82 @@
++import { useEffect, useState } from 'react'
++import { getTasks } from '../shared/db.js'
++import { DAY_ACTIVITY } from '../shared/dayActivity.js'
++import { getHabitLogs, getHabits } from '../habits/habitsDb.js'
++
++const REMIND_FROM_HOUR = 21 // 9 PM local time, until midnight
++
++const localDay = (value) => {
++  const date = new Date(value)
++  return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 10)
++}
++const storageKey = (userId) => `spendly:dayEndDismissed:${userId}`
++const readDismissed = (userId) => {
++  try { return localStorage.getItem(storageKey(userId)) || '' } catch { return '' }
++}
++
++async function findPending(userId, today) {
++  const [habits, logs, tasks] = await Promise.all([
++    getHabits(), getHabitLogs({ since: today, memberId: userId }), getTasks(),
++  ])
++  const mine = tasks.filter((task) => (task.assignee_id || task.created_by) === userId)
++  const touchedToday = mine.some((task) => [task.created_at, task.completed_at, task.updated_at]
++    .some((at) => at && localDay(at) === today))
++  return {
++    habits: habits.length > 0 && !logs.some((log) => log.log_date === today),
++    tasks: mine.some((task) => !task.is_done) && !touchedToday,
++  }
++}
++
++export default function DayEndReminder({ userId, activeView, onOpen }) {
++  const [pending, setPending] = useState(null)
++  const [dismissedOn, setDismissedOn] = useState(() => readDismissed(userId))
++
++  useEffect(() => {
++    let active = true
++    let run = 0
++    async function check() {
++      const current = ++run
++      const now = new Date()
++      if (now.getHours() < REMIND_FROM_HOUR) { setPending(null); return }
++      const day = localDay(now)
++      try {
++        const result = await findPending(userId, day)
++        if (active && current === run) setPending({ ...result, day })
++      } catch { /* A reminder is optional; the screens report their own load errors. */ }
++    }
++    check()
++    const timer = window.setInterval(check, 60000)
++    document.addEventListener('visibilitychange', check)
++    window.addEventListener(DAY_ACTIVITY, check)
++    return () => {
++      active = false
++      window.clearInterval(timer)
++      document.removeEventListener('visibilitychange', check)
++      window.removeEventListener(DAY_ACTIVITY, check)
++    }
++  }, [userId, activeView])
++
++  if (!pending || pending.day !== localDay(new Date()) || dismissedOn === pending.day) return null
++  if (!pending.habits && !pending.tasks) return null
++
++  const what = [pending.habits && 'habits', pending.tasks && 'tasks'].filter(Boolean).join(' and ')
++  function dismiss() {
++    try { localStorage.setItem(storageKey(userId), pending.day) } catch { /* Storage is optional. */ }
++    setDismissedOn(pending.day)
++  }
++
++  return (
++    <aside className="day-end" role="alert">
++      <span className="day-end-icon" aria-hidden="true">🌙</span>
++      <div>
++        <strong>The day is ending</strong>
++        <p>Please update your {what}.</p>
++      </div>
++      <button type="button" className="day-end-close" onClick={dismiss} aria-label="Dismiss for today">×</button>
++      <div className="day-end-actions">
++        {pending.habits && <button type="button" onClick={() => onOpen('habits')}>Update habits</button>}
++        {pending.tasks && <button type="button" onClick={() => onOpen('reminders')}>Update tasks</button>}
++      </div>
++    </aside>
++  )
++}
+diff --git a/src/app/Home.jsx b/src/app/Home.jsx
+index 2b745ee..f3ba198 100644
+--- a/src/app/Home.jsx
++++ b/src/app/Home.jsx
+@@ -4,6 +4,8 @@ import DailyChart from '../expenses/DailyChart.jsx'
+ import GoalsSheet from '../expenses/GoalsSheet.jsx'
+ import History from '../expenses/History.jsx'
+ import LongPressButton from '../shared/LongPressButton.jsx'
++import Toast from '../shared/Toast.jsx'
++import DayEndReminder from './DayEndReminder.jsx'
+ import Notifications from '../notifications/Notifications.jsx'
+ import Overview from '../expenses/Overview.jsx'
+ import Settings from '../settings/Settings.jsx'
+@@ -321,7 +323,7 @@ export default function Home({ user, inviteNotice, habitNotice = '', onSignOut }
+       await deleteExpense(expense.id)
+       await refresh()
+       setHistoryReload((current) => current + 1)
+-      setToast('Expense deleted')
++      setToast({ title: 'Expense deleted', tone: 'neutral' })
+       setTimeout(() => setToast(''), 2200)
+       return true
+     } finally {
+@@ -550,7 +552,7 @@ export default function Home({ user, inviteNotice, habitNotice = '', onSignOut }
+             </svg>
+           </button>
+           <Notifications userId={user.id} onOpenModule={setActiveView} />
+-          {activeView !== 'habits' && <span className="streak-indicator" aria-label={`${streakDays} day expense logging streak`}>
++          {activeView === 'expenses' && <span className="streak-indicator" aria-label={`${streakDays} day expense logging streak`}>
+             <svg className={`streak-icon${streakDays > 0 ? ' lit' : ''}`} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+               <path d="M12.5 2s5.5 4.6 5.5 10.2A6 6 0 0 1 12 18a6 6 0 0 1-6-5.8c0-2.2 1.1-3.8 1.1-3.8s1.3 1.7 2.6 1.9C9.4 6.8 12.5 2 12.5 2Z" />
+             </svg>
+@@ -605,6 +607,8 @@ export default function Home({ user, inviteNotice, habitNotice = '', onSignOut }
+           </LongPressButton>
+         </div>
+ 
++        <DayEndReminder userId={user.id} activeView={activeView} onOpen={setActiveView} />
++
+         {activeView === 'expenses' && inviteNotice && <p className={inviteNotice.startsWith('Invite accepted') ? 'invite-message' : 'error'} role="status">{inviteNotice}</p>}
+         {activeView === 'expenses' && error && <p className="error">{error}</p>}
+ 
+@@ -882,7 +886,11 @@ export default function Home({ user, inviteNotice, habitNotice = '', onSignOut }
+               ? await updateExpense(editingExpense.id, values)
+               : await addExpense(values)
+             const budgetAlert = getBudgetAlert(savedExpense)
+-            setToast(budgetAlert || (wasEditing ? 'Expense updated' : 'Expense added'))
++            setToast({
++              title: wasEditing ? 'Expense updated' : 'Expense added',
++              detail: budgetAlert || `${fmt(Number(savedExpense.amount))} · ${name(lookups.categories, savedExpense.category_id)}`,
++              tone: budgetAlert ? 'warning' : 'success',
++            })
+             refresh()
+             window.setTimeout(() => setToast(''), budgetAlert ? 4000 : 2200)
+             if (historyOpen) setHistoryReload((current) => current + 1)
+@@ -892,7 +900,7 @@ export default function Home({ user, inviteNotice, habitNotice = '', onSignOut }
+             await deleteExpense(expenseId)
+             await refresh()
+             setHistoryReload((current) => current + 1)
+-            setToast('Expense deleted')
++            setToast({ title: 'Expense deleted', tone: 'neutral' })
+             window.setTimeout(() => setToast(''), 2200)
+           }}
+         />
+@@ -902,10 +910,10 @@ export default function Home({ user, inviteNotice, habitNotice = '', onSignOut }
+           user={user}
+           members={lookups.members}
+           onClose={() => setTaskAddOpen(false)}
+-          onSaved={() => {
++          onSaved={(savedTask) => {
+             setTaskAddOpen(false)
+             setTasksReload((current) => current + 1)
+-            setToast('Task added')
++            setToast({ title: 'Task added', detail: savedTask?.title })
+             setTimeout(() => setToast(''), 2200)
+           }}
+         />
+@@ -1104,7 +1112,7 @@ export default function Home({ user, inviteNotice, habitNotice = '', onSignOut }
+           </section>
+         </div>
+       )}
+-      {toast && <div className="toast" role="status">{toast}</div>}
++      <Toast toast={toast} />
+     </div>
+   )
+ }
+\ No newline at end of file
+diff --git a/src/expenses/AddExpense.css b/src/expenses/AddExpense.css
+index 9b01255..1827883 100644
+--- a/src/expenses/AddExpense.css
++++ b/src/expenses/AddExpense.css
+@@ -189,12 +189,6 @@
+   font-size: 12px; text-align: center; box-shadow: 0 4px 14px rgba(0,0,0,.2);
+ }
+ 
+-/* success */
+-.ax-done { padding: 56px 0 72px; text-align: center; }
+-.ax-check { width: 76px; height: 76px; margin: 0 auto 14px; border-radius: 50%; background: var(--down, #15803d); color: #fff; font-size: 40px; display: grid; place-items: center; animation: ax-pop .4s cubic-bezier(.2,1.4,.4,1); }
+-.ax-done p { font-size: 18px; font-weight: 650; margin: 0; }
+-@keyframes ax-pop { from { transform: scale(.3); opacity: 0; } to { transform: none; opacity: 1; } }
+-
+ /* Floating add button – drop this class on your home page button */
+ .ax-fab {
+   position: fixed; right: 20px; bottom: calc(20px + env(safe-area-inset-bottom)); z-index: 50;
+@@ -205,6 +199,6 @@
+ .ax-fab:active { transform: scale(.92); }
+ 
+ @media (prefers-reduced-motion: reduce) {
+-  .ax-overlay, .ax-sheet, .ax-check { animation: none; }
++  .ax-overlay, .ax-sheet { animation: none; }
+   .ax-chip, .ax-seg button, .ax-save, .ax-fab { transition: none; }
+ }
+diff --git a/src/expenses/AddExpense.jsx b/src/expenses/AddExpense.jsx
+index 8b84ec3..f066d5c 100644
+--- a/src/expenses/AddExpense.jsx
++++ b/src/expenses/AddExpense.jsx
+@@ -249,7 +249,6 @@ export default function AddExpense({
+   const [showAllBanks, setShowAllBanks] = useState(false)
+   const [datePickerOpen, setDatePickerOpen] = useState(false)
+   const [busy, setBusy] = useState(false)
+-  const [done, setDone] = useState(false)
+   const [error, setError] = useState('')
+   const [lookupNotice, setLookupNotice] = useState('')
+   const amountRef = useRef(null)
+@@ -259,7 +258,6 @@ export default function AddExpense({
+     if (!open) return
+     clearTimeout(lookupNoticeTimer.current)
+     const lastBank = readLastBank()
+-    setDone(false)
+     setError('')
+     setLookupNotice('')
+     setBusy(false)
+@@ -434,8 +432,7 @@ export default function AddExpense({
+         note: note.trim() || null,
+       })
+       saveLastBank(bank)
+-      setDone(true)
+-      setTimeout(onClose, 900)
++      onClose()
+       return saved
+     } catch (e) {
+       setError(e.message || "Couldn't save. Try again.")
+@@ -478,152 +475,143 @@ export default function AddExpense({
+           <button type="button" className="ax-x" onClick={onClose} aria-label="Close">✕</button>
+         </header>
+ 
+-        {done ? (
+-          <div className="ax-done" role="status">
+-            <div className="ax-check">✓</div>
+-            <p>{editing ? 'Updated' : 'Saved'}</p>
+-          </div>
+-        ) : (
+-          <>
+-            <div className="ax-body">
+-              <label className="ax-amount" onClick={() => amountRef.current?.focus()}>
+-                <span className="ax-rupee" aria-hidden="true">₹</span>
+-                <input
+-                  ref={amountRef}
+-                  inputMode="decimal"
+-                  placeholder="0"
+-                  value={amount}
+-                  onChange={(event) => onAmount(event.target.value)}
+-                  aria-label="Amount in rupees"
+-                />
+-              </label>
+-
+-              {showNotes && (
+-                <section className="ax-note-panel" id="ax-note-field">
+-                  <label htmlFor="ax-note-input">Notes <em>optional</em></label>
+-                  <NotesEditor
+-                    id="ax-note-input"
+-                    textareaClassName="ax-note"
+-                    value={note}
+-                    onChange={setNote}
+-                    maxLength={200}
+-                    placeholder="What was it for?"
+-                    ariaLabel="Expense notes"
+-                  />
+-                </section>
+-              )}
++        <div className="ax-body">
++          <label className="ax-amount" onClick={() => amountRef.current?.focus()}>
++            <span className="ax-rupee" aria-hidden="true">₹</span>
++            <input
++              ref={amountRef}
++              inputMode="decimal"
++              placeholder="0"
++              value={amount}
++              onChange={(event) => onAmount(event.target.value)}
++              aria-label="Amount in rupees"
++            />
++          </label>
+ 
+-              <LookupChoices
+-                label="Category"
+-                items={categories}
+-                value={category}
+-                onChange={setCategory}
+-                icon={categoryEmoji}
+-                adding={addingLookup === 'category'}
+-                draft={newLookup}
+-                setDraft={setNewLookup}
+-                onStart={() => { setAddingLookup('category'); setNewLookup('') }}
+-                onCommit={commitLookup}
+-                onCancel={() => { setAddingLookup(''); setNewLookup('') }}
+-                editingId={editingLookup?.table === 'categories' ? editingLookup.id : ''}
+-                onRename={(item) => handleLookupLongPress('categories', item)}
+-                onRenameCommit={commitRenameLookup}
+-                showColor
+-                colorDraft={renameColor}
+-                setColorDraft={(color) => { setRenameColor(color); setRenameColorDirty(true) }}
+-                emojiDraft={renameEmoji}
+-                setEmojiDraft={(emoji) => { setRenameEmoji(emoji); setRenameEmojiDirty(true) }}
+-                onDelete={(item) => removeLookup('categories', item)}
+-                onRenameCancel={cancelRenameLookup}
+-                busy={busy}
+-                usage={categoryUsage}
+-                showAll={showAllCategories}
+-                onToggleAll={() => setShowAllCategories((shown) => !shown)}
+-                currentUserId={currentUserId}
++          {showNotes && (
++            <section className="ax-note-panel" id="ax-note-field">
++              <label htmlFor="ax-note-input">Notes <em>optional</em></label>
++              <NotesEditor
++                id="ax-note-input"
++                textareaClassName="ax-note"
++                value={note}
++                onChange={setNote}
++                maxLength={200}
++                placeholder="What was it for?"
++                ariaLabel="Expense notes"
+               />
++            </section>
++          )}
+ 
+-              <section>
+-                <h3>Date</h3>
+-                <div className="ax-seg">
+-                  <button type="button" className={quick === 'today' ? 'on' : ''} onClick={() => setDate(today())}>Today</button>
+-                  <button type="button" className={quick === 'yesterday' ? 'on' : ''} onClick={() => setDate(yesterday())}>Yesterday</button>
+-                  <button
+-                    type="button"
+-                    className={`ax-date-picker ${quick === 'custom' ? 'on' : ''}`}
+-                    onClick={() => setDatePickerOpen(true)}
+-                  >
+-                    {quick === 'custom' ? fmtDate(date) : '📅 Pick'}
+-                  </button>
+-                </div>
+-                <DatePickerSheet
+-                  open={datePickerOpen}
+-                  value={date}
+-                  max={today()}
+-                  title="Choose expense date"
+-                  onChange={(value) => setDate(value)}
+-                  onClose={() => setDatePickerOpen(false)}
+-                />
+-              </section>
++          <LookupChoices
++            label="Category"
++            items={categories}
++            value={category}
++            onChange={setCategory}
++            icon={categoryEmoji}
++            adding={addingLookup === 'category'}
++            draft={newLookup}
++            setDraft={setNewLookup}
++            onStart={() => { setAddingLookup('category'); setNewLookup('') }}
++            onCommit={commitLookup}
++            onCancel={() => { setAddingLookup(''); setNewLookup('') }}
++            editingId={editingLookup?.table === 'categories' ? editingLookup.id : ''}
++            onRename={(item) => handleLookupLongPress('categories', item)}
++            onRenameCommit={commitRenameLookup}
++            showColor
++            colorDraft={renameColor}
++            setColorDraft={(color) => { setRenameColor(color); setRenameColorDirty(true) }}
++            emojiDraft={renameEmoji}
++            setEmojiDraft={(emoji) => { setRenameEmoji(emoji); setRenameEmojiDirty(true) }}
++            onDelete={(item) => removeLookup('categories', item)}
++            onRenameCancel={cancelRenameLookup}
++            busy={busy}
++            usage={categoryUsage}
++            showAll={showAllCategories}
++            onToggleAll={() => setShowAllCategories((shown) => !shown)}
++            currentUserId={currentUserId}
++          />
+ 
+-              <LookupChoices
+-                label="Paid from"
+-                items={banks}
+-                value={bank}
+-                onChange={setBank}
+-                icon={() => '🏦'}
+-                adding={addingLookup === 'bank'}
+-                draft={newLookup}
+-                setDraft={setNewLookup}
+-                onStart={() => { setAddingLookup('bank'); setNewLookup('') }}
+-                onCommit={commitLookup}
+-                onCancel={() => { setAddingLookup(''); setNewLookup('') }}
+-                editingId={editingLookup?.table === 'banks' ? editingLookup.id : ''}
+-                onRename={(item) => handleLookupLongPress('banks', item)}
+-                onRenameCommit={commitRenameLookup}
+-                onDelete={(item) => removeLookup('banks', item)}
+-                onRenameCancel={cancelRenameLookup}
+-                busy={busy}
+-                usage={bankUsage}
+-                showAll={showAllBanks}
+-                onToggleAll={() => setShowAllBanks((shown) => !shown)}
+-                currentUserId={currentUserId}
+-              />
++          <section>
++            <h3>Date</h3>
++            <div className="ax-seg">
++              <button type="button" className={quick === 'today' ? 'on' : ''} onClick={() => setDate(today())}>Today</button>
++              <button type="button" className={quick === 'yesterday' ? 'on' : ''} onClick={() => setDate(yesterday())}>Yesterday</button>
++              <button
++                type="button"
++                className={`ax-date-picker ${quick === 'custom' ? 'on' : ''}`}
++                onClick={() => setDatePickerOpen(true)}
++              >
++                {quick === 'custom' ? fmtDate(date) : '📅 Pick'}
++              </button>
++            </div>
++            <DatePickerSheet
++              open={datePickerOpen}
++              value={date}
++              max={today()}
++              title="Choose expense date"
++              onChange={(value) => setDate(value)}
++              onClose={() => setDatePickerOpen(false)}
++            />
++          </section>
+ 
+-              <section>
+-                <div className="ax-section-head">
+-                  <h3>Paid by</h3>
+-                  {onRefreshLookups && <button type="button" className="ax-refresh" onClick={onRefreshLookups}>Refresh members</button>}
+-                </div>
+-                <div className="ax-who" role="group" aria-label="Paid by">
+-                  {payers.map((payer) => (
+-                    <button
+-                      type="button"
+-                      key={payer.id}
+-                      className={paidBy === payer.id ? 'on' : ''}
+-                      aria-pressed={paidBy === payer.id}
+-                      onClick={() => setPaidBy(payer.id)}
+-                    >
+-                      <span className="ax-avatar">{initials(payer.name)}</span>{payer.name}
+-                    </button>
+-                  ))}
+-                </div>
+-              </section>
++          <LookupChoices
++            label="Paid from"
++            items={banks}
++            value={bank}
++            onChange={setBank}
++            icon={() => '🏦'}
++            adding={addingLookup === 'bank'}
++            draft={newLookup}
++            setDraft={setNewLookup}
++            onStart={() => { setAddingLookup('bank'); setNewLookup('') }}
++            onCommit={commitLookup}
++            onCancel={() => { setAddingLookup(''); setNewLookup('') }}
++            editingId={editingLookup?.table === 'banks' ? editingLookup.id : ''}
++            onRename={(item) => handleLookupLongPress('banks', item)}
++            onRenameCommit={commitRenameLookup}
++            onDelete={(item) => removeLookup('banks', item)}
++            onRenameCancel={cancelRenameLookup}
++            busy={busy}
++            usage={bankUsage}
++            showAll={showAllBanks}
++            onToggleAll={() => setShowAllBanks((shown) => !shown)}
++            currentUserId={currentUserId}
++          />
+ 
++          <section>
++            <div className="ax-section-head">
++              <h3>Paid by</h3>
++              {onRefreshLookups && <button type="button" className="ax-refresh" onClick={onRefreshLookups}>Refresh members</button>}
+             </div>
+-
+-            <footer className="ax-foot">
+-              {error && <div className="ax-err" role="alert">{error}</div>}
+-              <div className="ax-actions">
+-                {editing && onDelete && (
+-                  <button type="button" className="ax-del" onClick={remove} disabled={busy} aria-label="Delete expense">🗑</button>
+-                )}
+-                <button type="button" className={`ax-save ${valid ? 'ready' : ''}`} onClick={submit} disabled={busy}>
+-                  {busy ? 'Saving…' : editing ? 'Save changes' : amt > 0 ? `Add ${money(amt)}` : 'Add expense'}
++            <div className="ax-who" role="group" aria-label="Paid by">
++              {payers.map((payer) => (
++                <button
++                  type="button"
++                  key={payer.id}
++                  className={paidBy === payer.id ? 'on' : ''}
++                  aria-pressed={paidBy === payer.id}
++                  onClick={() => setPaidBy(payer.id)}
++                >
++                  <span className="ax-avatar">{initials(payer.name)}</span>{payer.name}
+                 </button>
+-              </div>
+-            </footer>
+-          </>
+-        )}
++              ))}
++            </div>
++          </section>
++
++        </div>
++
++        <footer className="ax-foot">
++          {error && <div className="ax-err" role="alert">{error}</div>}
++          <div className="ax-actions">
++            {editing && onDelete && (
++              <button type="button" className="ax-del" onClick={remove} disabled={busy} aria-label="Delete expense">🗑</button>
++            )}
++            <button type="button" className={`ax-save ${valid ? 'ready' : ''}`} onClick={submit} disabled={busy}>
++              {busy ? 'Saving…' : editing ? 'Save changes' : amt > 0 ? `Add ${money(amt)}` : 'Add expense'}
++            </button>
++          </div>
++        </footer>
+         {lookupNotice && <div className="ax-lookup-notice" role="status">{lookupNotice}</div>}
+       </div>
+     </div>
+diff --git a/src/habits/HabitSheets.jsx b/src/habits/HabitSheets.jsx
+index 971879a..0519c56 100644
+--- a/src/habits/HabitSheets.jsx
++++ b/src/habits/HabitSheets.jsx
+@@ -193,7 +193,7 @@ export function HabitDetailSheet({ habit, group, rows, names, userId, onClose, o
+     setBusy(true)
+     setError('')
+     try {
+-      if (value > 0) await saveHabitLog(habit.id, userId, date, value)
++      if (value !== null) await saveHabitLog(habit.id, userId, date, value)
+       else await clearHabitLog(habit.id, userId, date)
+       await Promise.all([loadLogs(), onChanged()])
+     } catch (e) {
+@@ -230,11 +230,18 @@ export function HabitDetailSheet({ habit, group, rows, names, userId, onClose, o
+           ))}
+         </div>
+         {habit.kind === 'check' ? (
+-          <button type="button" className={`mini hb-primary${mine ? ' hb-undo' : ''}`} disabled={busy} onClick={() => save(mine ? 0 : 1)}>
+-            {mine ? 'Undo check-in' : `Mark ${dayLabel(date, today).toLowerCase()} as done`}
+-          </button>
++          mine ? (
++            <button type="button" className="mini hb-primary hb-undo" disabled={busy} onClick={() => save(null)}>
++              {mine.value > 0 ? 'Undo check-in' : 'Undo missed'}
++            </button>
++          ) : (
++            <div className="hb-row">
++              <button type="button" className="mini hb-primary" disabled={busy} onClick={() => save(1)}>Mark {dayLabel(date, today).toLowerCase()} as done</button>
++              <button type="button" className="mini ghost hb-danger" disabled={busy} onClick={() => save(0)}>Missed</button>
++            </div>
++          )
+         ) : (
+-          <form className="hb-row" onSubmit={(event) => { event.preventDefault(); const value = Number(draft); if (draft !== '' && value >= 0) save(value) }}>
++          <form className="hb-row" onSubmit={(event) => { event.preventDefault(); const value = Number(draft); if (draft !== '' && value >= 0) save(value || null) }}>
+             <label className="field">
+               <span>{habit.unit || 'Amount'} · {dayLabel(date, today)}</span>
+               <input inputMode="decimal" value={draft} placeholder={formatValue(habit.target)} onChange={(event) => setDraft(event.target.value.replace(/[^0-9.]/g, ''))} />
+@@ -261,7 +268,7 @@ export function HabitDetailSheet({ habit, group, rows, names, userId, onClose, o
+             <LeaderRow key={row.member_id} row={row} name={names.get(row.member_id) || 'Someone'} isMe={row.member_id === userId} habit={habit} logs={logsByMember(row.member_id)} days={days} />
+           ))}
+         </ul>
+-        <p className="muted hb-note hb-legend">Dots show the last 14 days: green = target met, red = logged but goal missed, grey = no entry. Streak counts days with an entry. Points: 10 per day the target is met, +5 on each such day from the 7th in a row.</p>
++        <p className="muted hb-note hb-legend">Dots show the last 14 days: green = target met, red = logged but goal missed, grey = no entry. Streak counts days with an entry, and a missed day ends it. Points: 10 per day the target is met, +5 on each such day from the 7th in a row.</p>
+       </section>
+ 
+       {isOwner && (
+diff --git a/src/habits/Habits.css b/src/habits/Habits.css
+index 693dde7..222f851 100644
+--- a/src/habits/Habits.css
++++ b/src/habits/Habits.css
+@@ -53,8 +53,9 @@
+ .hb-day.done i { background:var(--down) }
+ .hb-day.today { color:var(--ink) }
+ .hb-day.today i { box-shadow:0 0 0 2px var(--card),0 0 0 3.5px var(--line) }
+-.hb-check { display:grid; place-items:center; flex:none; width:48px; height:48px; border:2px solid var(--line); border-radius:50%; background:var(--bg); color:var(--brand-ink); font-size:1.4rem; font-weight:800; cursor:pointer; transition:transform .15s, background-color .15s, border-color .15s }
++.hb-check { display:grid; place-items:center; flex:none; width:48px; height:48px; border:2px solid var(--line); border-radius:50%; background:var(--bg); color:var(--brand-ink); font-size:1.4rem; font-weight:800; cursor:pointer; touch-action:manipulation; user-select:none; transition:transform .15s, background-color .15s, border-color .15s }
+ .hb-check.on { border-color:var(--brand); background:var(--brand-gradient) }
++.hb-check.miss { border-color:var(--up); color:var(--up) }
+ .hb-check:active { transform:scale(.92) }
+ .hb-progress { height:8px; margin:0 }
+ .hb-progress.over i { background:var(--up) }
+diff --git a/src/habits/Habits.jsx b/src/habits/Habits.jsx
+index f4bcbd1..2a4c32b 100644
+--- a/src/habits/Habits.jsx
++++ b/src/habits/Habits.jsx
+@@ -7,6 +7,7 @@ import {
+   GROUP_KINDS, SORTS, addDays, combineStats, formatValue, initials, isDone, isLimit, lastDays, progressText, quickStep, rankRows, todayISO, weekdayLetter,
+ } from './habitUtils.js'
+ import './Habits.css'
++import Toast from '../shared/Toast.jsx'
+ 
+ // Keeps "today" correct if the app stays open past midnight.
+ function useToday() {
+@@ -101,25 +102,29 @@ export default function Habits({ user, addToken, onAddHandled, notice }) {
+     return (habitId, date) => map.get(`${habitId}|${date}`) ?? 0
+   }, [data.myLogs])
+ 
++  // A stored 0 means "missed"; no row at all means "not logged yet".
++  const missedDays = useMemo(() => new Set(data.myLogs.filter((log) => log.value === 0).map((log) => `${log.habit_id}|${log.log_date}`)), [data.myLogs])
++
+   async function refreshStats() {
+     try { const stats = await getHabitStats(today); setData((current) => ({ ...current, stats })) } catch (e) { setError(e.message || 'Could not refresh') }
+   }
+ 
+-  // Optimistic: update the card at once, then confirm with the server.
++  // Optimistic: update the card at once, then confirm with the server. null clears the day.
+   async function logToday(habit, value) {
+     const key = (log) => log.habit_id === habit.id && log.log_date === today
+     const previous = data.myLogs.find(key)
+     setData((current) => ({
+       ...current,
+-      myLogs: value > 0
++      myLogs: value !== null
+         ? [...current.myLogs.filter((log) => !key(log)), { habit_id: habit.id, member_id: user.id, log_date: today, value }]
+         : current.myLogs.filter((log) => !key(log)),
+     }))
+     try {
+-      if (value > 0) await saveHabitLog(habit.id, user.id, today, value)
++      if (value !== null) await saveHabitLog(habit.id, user.id, today, value)
+       else await clearHabitLog(habit.id, user.id, today)
+       await refreshStats()
+-      if (value > 0 && isDone(habit, value)) flash('Nice — logged ✓')
++      if (isDone(habit, value)) flash({ title: 'Nice, logged', detail: habit.title })
++      else if (value === 0) flash({ title: 'Logged as missed', detail: habit.title, tone: 'neutral' })
+     } catch (e) {
+       // Put the old value back even if the reload also fails (e.g. offline).
+       setData((current) => ({
+@@ -129,7 +134,7 @@ export default function Habits({ user, addToken, onAddHandled, notice }) {
+       await load() // load() clears the error, so report the failure after it
+       const message = `Not saved: ${e.message || 'please try again'}`
+       setError(message)
+-      flash(message)
++      flash({ title: message, tone: 'warning' })
+     }
+   }
+ 
+@@ -166,6 +171,7 @@ export default function Habits({ user, addToken, onAddHandled, notice }) {
+       <HabitCard
+         key={habit.id} habit={habit} stat={mine} value={value} today={today}
+         weekValue={(date) => logValue(habit.id, date)}
++        isMissed={(date) => missedDays.has(`${habit.id}|${date}`)}
+         standing={groupById.has(habit.group_id) && ranked.length > 1 && myRank
+           ? (myRank.rank === 1
+             ? (ranked.filter((row) => row.rank === 1).length === 1 ? 'You lead\u00a0🏁' : 'Tied for 1st')
+@@ -375,21 +381,39 @@ export default function Habits({ user, addToken, onAddHandled, notice }) {
+           onClose={() => setSheet({ type: 'group', groupId: sheet.groupId })}
+         />
+       )}
+-      {toast && <div className="toast" role="status">{toast}</div>}
++      <Toast toast={toast} />
+     </section>
+   )
+ }
+ 
+ // One habit on the Today tab --------------------------------------------------------------------------------------
+-function HabitCard({ habit, stat, value, today, weekValue, standing, onSave, onOpen }) {
++function HabitCard({ habit, stat, value, today, weekValue, isMissed, standing, onSave, onOpen }) {
+   const [draft, setDraft] = useState('') // a custom amount to add
+   const [custom, setCustom] = useState(false)
+   const done = isDone(habit, value)
++  const missed = habit.kind === 'check' && isMissed(today)
++  const tapTimer = useRef(0)
++  useEffect(() => () => window.clearTimeout(tapTimer.current), [])
++
++  // One tap marks done (or clears the day); two quick taps mark it missed. The single tap
++  // waits briefly so that a double tap doesn't save "done" first.
++  function tapCheck() {
++    if (tapTimer.current) {
++      window.clearTimeout(tapTimer.current)
++      tapTimer.current = 0
++      if (!missed) onSave(0)
++      return
++    }
++    tapTimer.current = window.setTimeout(() => {
++      tapTimer.current = 0
++      onSave(done || missed ? null : 1)
++    }, 300)
++  }
+   const streak = stat?.current_streak ?? 0
+   const days = lastDays(7, today)
+   const isNumber = habit.kind === 'number'
+   const step = isNumber ? quickStep(habit.target) : 1
+-  const add = (amount) => onSave(Math.max(0, Math.round((Number(value) + amount) * 100) / 100))
++  const add = (amount) => onSave(Math.max(0, Math.round((Number(value) + amount) * 100) / 100) || null)
+   const percent = Math.min(100, (Number(value) / habit.target) * 100)
+   const left = Math.max(0, habit.target - Number(value))
+ 
+@@ -401,7 +425,7 @@ function HabitCard({ habit, stat, value, today, weekValue, standing, onSave, onO
+           <strong>{habit.title}</strong>
+           <small>{habit.kind === 'number' ? `${progressText(habit, value)}${isLimit(habit)
+             ? (Number(value) > habit.target ? ` · ${formatValue(value - habit.target)} over` : ` · limit`)
+-            : left ? ` · ${left.toLocaleString('en-IN')} to go` : ''}` : done ? 'Done today' : 'Not done yet'}{standing ? ` · ${standing}` : ''}</small>
++            : left ? ` · ${left.toLocaleString('en-IN')} to go` : ''}` : done ? 'Done today' : missed ? 'Missed today' : 'Not done yet'}{standing ? ` · ${standing}` : ''}</small>
+         </span>
+         <span className={`hb-streak${streak > 0 ? ' lit' : ''}`} title="Current streak">🔥 {streak}</span>
+       </button>
+@@ -410,14 +434,18 @@ function HabitCard({ habit, stat, value, today, weekValue, standing, onSave, onO
+         <span className="hb-week" aria-label="Last 7 days">
+           {days.map((date) => {
+             const dayValue = weekValue(date)
+-            const state = dayValue > 0 ? (isDone(habit, dayValue) ? ' done' : ' part') : ''
++            const state = isDone(habit, dayValue) ? ' done' : dayValue > 0 || isMissed(date) ? ' part' : ''
+             return <span key={date} className={`hb-day${state}${date === today ? ' today' : ''}`}><i />{weekdayLetter(date)}</span>
+           })}
+         </span>
+ 
+         {!isNumber && (
+-          <button type="button" className={`hb-check${done ? ' on' : ''}`} aria-pressed={done} aria-label={done ? `Undo ${habit.title}` : `Mark ${habit.title} done`} onClick={() => onSave(done ? 0 : 1)}>
+-            {done ? '✓' : ''}
++          <button
++            type="button" className={`hb-check${done ? ' on' : ''}${missed ? ' miss' : ''}`} onClick={tapCheck}
++            aria-label={done || missed ? `Clear ${habit.title}` : `Mark ${habit.title} done. Double tap to mark missed`}
++            title="Tap: done. Double tap: missed."
++          >
++            {done ? '✓' : missed ? '✕' : ''}
+           </button>
+         )}
+       </div>
+diff --git a/src/habits/habitsDb.js b/src/habits/habitsDb.js
+index 2d287eb..bb53deb 100644
+--- a/src/habits/habitsDb.js
++++ b/src/habits/habitsDb.js
+@@ -1,4 +1,5 @@
+ import { supabase } from '../shared/db.js'
++import { announceActivity } from '../shared/dayActivity.js'
+ 
+ // Data access for the Habits module. Security lives in supabase-schema.sql (Row Level
+ // Security plus RPCs); nothing here is trusted to enforce who can see what.
+@@ -125,11 +126,13 @@ export async function saveHabitLog(habitId, memberId, date, value) {
+     { onConflict: 'habit_id,member_id,log_date' },
+   )
+   fail(error)
++  announceActivity()
+ }
+ 
+ export async function clearHabitLog(habitId, memberId, date) {
+   fail((await supabase.from('habit_logs').delete()
+     .eq('habit_id', habitId).eq('member_id', memberId).eq('log_date', date)).error)
++  announceActivity()
+ }
+ 
+ export async function getHabitStats(today) {
 diff --git a/src/notifications/activityDb.js b/src/notifications/activityDb.js
-index b455db3..a202235 100644
+index a202235..fde4410 100644
 --- a/src/notifications/activityDb.js
 +++ b/src/notifications/activityDb.js
-@@ -13,7 +13,7 @@ export async function getActivity() {
- 
-   const results = await Promise.all([
-     recent('expenses', 'id,amount,paid_by,created_by,created_at,categories(name)', 'created_at'),
--    recent('tasks', 'id,title,created_by,created_at', 'created_at'),
-+    recent('tasks', 'id,title,created_by,assignee_id,created_at', 'created_at'),
-     recent('tasks', 'id,title,created_by,assignee_id,completed_at', 'completed_at'),
-     recent('habits', 'id,title,owner_id,created_at', 'created_at'),
-     recent('habit_logs', 'habit_id,member_id,log_date,value,updated_at,habits(title,kind,unit)', 'updated_at'),
-@@ -27,11 +27,11 @@ export async function getActivity() {
- 
-   const items = [
-     ...expenses.map((row) => ({
--      key: `e-${row.id}`, module: 'expenses', actor: row.created_by || row.paid_by, at: row.created_at,
-+      key: `e-${row.id}`, module: 'expenses', actor: row.created_by || row.paid_by, forId: row.paid_by, at: row.created_at,
-       text: `added ₹${Number(row.amount).toLocaleString('en-IN')} · ${row.categories?.name || 'Expense'}`,
-     })),
-     ...added.map((row) => ({
--      key: `t-${row.id}`, module: 'tasks', actor: row.created_by, at: row.created_at,
-+      key: `t-${row.id}`, module: 'tasks', actor: row.created_by, forId: row.assignee_id, at: row.created_at,
-       text: `added task “${row.title}”`,
-     })),
-     // The schema does not record who ticked a task, so the wording does not claim it.
-@@ -51,6 +51,12 @@ export async function getActivity() {
+@@ -47,7 +47,7 @@ export async function getActivity() {
+       key: `l-${row.habit_id}-${row.member_id}-${row.log_date}`, module: 'habits', actor: row.member_id, at: row.updated_at,
+       text: row.habits?.kind === 'number'
+         ? `logged ${Number(row.value)} ${row.habits.unit || ''} · ${row.habits.title}`
+-        : `checked in · ${row.habits?.title || 'Habit'}`,
++        : `${Number(row.value) > 0 ? 'checked in' : 'missed'} · ${row.habits?.title || 'Habit'}`,
      })),
    ]
    return items
--    .map((item) => ({ ...item, name: names.get(item.actor) || 'Someone' }))
-+    .map((item) => ({
-+      ...item,
-+      name: names.get(item.actor) || 'Someone',
-+      // Only set when the entry was added on someone else's behalf.
-+      forId: item.forId && item.forId !== item.actor ? item.forId : null,
-+      forName: names.get(item.forId) || 'Someone',
-+    }))
-     .sort((a, b) => new Date(b.at) - new Date(a.at))
+diff --git a/src/shared/Toast.jsx b/src/shared/Toast.jsx
+new file mode 100644
+index 0000000..71ac73a
+--- /dev/null
++++ b/src/shared/Toast.jsx
+@@ -0,0 +1,16 @@
++// Confirmation shown after something is saved. Accepts a string or { title, detail, tone }.
++const ICONS = { success: '✓', warning: '!', neutral: '–' }
++
++export default function Toast({ toast }) {
++  if (!toast) return null
++  const { title, detail, tone = 'success' } = typeof toast === 'string' ? { title: toast } : toast
++  return (
++    <div className={`toast ${tone}`} role="status">
++      <span className="toast-icon" aria-hidden="true">{ICONS[tone]}</span>
++      <span className="toast-text">
++        <strong>{title}</strong>
++        {detail && <small>{detail}</small>}
++      </span>
++    </div>
++  )
++}
+diff --git a/src/shared/dayActivity.js b/src/shared/dayActivity.js
+new file mode 100644
+index 0000000..6514365
+--- /dev/null
++++ b/src/shared/dayActivity.js
+@@ -0,0 +1,3 @@
++// Lets the day-end reminder re-check as soon as a task or habit changes.
++export const DAY_ACTIVITY = 'day-activity'
++export const announceActivity = () => window.dispatchEvent(new Event(DAY_ACTIVITY))
+diff --git a/src/shared/db.js b/src/shared/db.js
+index ff26db1..ba4d376 100644
+--- a/src/shared/db.js
++++ b/src/shared/db.js
+@@ -1,3 +1,4 @@
++import { announceActivity } from './dayActivity.js'
+ import { createClient } from '@supabase/supabase-js'
+ 
+ // Same project as your login page. The anon/publishable key is safe in the browser;
+@@ -343,6 +344,7 @@ export async function getTaskCategories() {
+ export async function addTask(task) {
+   const { data, error } = await supabase.from('tasks').insert(task).select().single()
+   if (error) throw error
++  announceActivity()
+   return data
  }
+ 
+@@ -359,16 +361,19 @@ export async function getTasks() {
+ export async function updateTask(id, values) {
+   const { data, error } = await supabase.from('tasks').update(values).eq('id', id).select().single()
+   if (error) throw error
++  announceActivity()
+   return data
+ }
+ 
+ export async function reorderTasks(taskIds) {
+   const { data, error } = await supabase.rpc('reorder_tasks', { task_ids: taskIds })
+   if (error) throw error
++  announceActivity()
+   return data
+ }
+ 
+ export async function deleteTask(id) {
+   const { error } = await supabase.from('tasks').delete().eq('id', id)
+   if (error) throw error
++  announceActivity()
+ }
+diff --git a/src/shared/styles.css b/src/shared/styles.css
+index 67bf554..22479f0 100644
+--- a/src/shared/styles.css
++++ b/src/shared/styles.css
+@@ -188,7 +188,22 @@ input.big { font-size:1.6rem; font-weight:600 }
+ .chip.on .avatar { background:var(--brand); color:var(--brand-ink) }
+ .save { min-height:52px; border:0; border-radius:14px; background:var(--brand); color:var(--brand-ink); font-size:1.05rem; font-weight:600; cursor:pointer }
+ .save:disabled { opacity:.6 }
+-.toast { position:fixed; left:50%; bottom:24px; transform:translateX(-50%); background:var(--ink); color:var(--bg); padding:10px 18px; border-radius:99px; z-index:20 }
++.toast { position:fixed; left:50%; bottom:calc(92px + env(safe-area-inset-bottom)); z-index:120; display:flex; align-items:center; gap:12px; width:max-content; max-width:min(420px,calc(100vw - 32px)); padding:10px 18px 10px 10px; border-radius:18px; background:var(--brand-gradient); color:var(--brand-ink); box-shadow:0 10px 28px rgba(0,0,0,.24); transform:translateX(-50%); animation:toast-in .28s cubic-bezier(.2,1.2,.4,1) }
++.toast.warning { background:var(--warm); color:#fff }
++.toast.neutral { background:#33413d; color:#fff }
++.toast-icon { display:grid; place-items:center; flex:none; width:34px; height:34px; border-radius:50%; background:rgba(255,255,255,.22); font-weight:800 }
++.toast-text { display:grid; min-width:0 }
++.toast-text strong { font-size:.92rem }
++.toast-text small { overflow-wrap:anywhere; font-size:.78rem; opacity:.88 }
++@keyframes toast-in { from { opacity:0; transform:translate(-50%,14px) scale(.96) } to { opacity:1; transform:translate(-50%,0) } }
++.day-end { display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:start; gap:4px 12px; margin-bottom:14px; padding:14px; border:1px solid color-mix(in srgb,var(--warm) 45%,var(--line)); border-radius:18px; background:color-mix(in srgb,var(--warm) 11%,var(--card)) }
++.day-end-icon { font-size:1.5rem; line-height:1.2 }
++.day-end strong { display:block }
++.day-end p { margin:2px 0 0; color:var(--muted); font-size:.82rem }
++.day-end-close { width:32px; height:32px; border:0; border-radius:50%; background:transparent; color:var(--muted); font-size:1.3rem; cursor:pointer }
++.day-end-actions { grid-column:2 / -1; display:flex; gap:8px; margin-top:8px }
++.day-end-actions button { min-height:40px; padding:0 14px; border:0; border-radius:12px; background:var(--card); color:var(--ink); font:inherit; font-size:.84rem; font-weight:700; cursor:pointer }
++@media (prefers-reduced-motion:reduce) { .toast { animation:none } }
+ .invite-dialog { width:100%; max-width:520px; max-height:92dvh; overflow-y:auto; overscroll-behavior:contain; background:var(--card); border-radius:26px 26px 0 0; padding:16px 16px calc(20px + env(safe-area-inset-bottom)); display:grid; gap:16px; align-content:start }
+ /* History sheet: fixed search/filter bar on top, scrolling list below */
+ .history-dialog { width:100%; max-width:520px; height:min(88dvh,780px); display:flex; flex-direction:column; overflow:hidden; background:var(--card); border-radius:26px 26px 0 0; animation:history-sheet-enter .3s cubic-bezier(.2,.8,.2,1) both }
+diff --git a/supabase-schema.sql b/supabase-schema.sql
+index 1d4b52d..e63ce96 100644
+--- a/supabase-schema.sql
++++ b/supabase-schema.sql
+@@ -883,6 +883,18 @@ insert into categories (name) values ('Groceries'),('Rent'),('Salaries'),('Food'
+ insert into task_categories (name) values ('Household'),('Job'),('Others') on conflict do nothing;
+ insert into banks (name) values ('HDFC Debit'),('SBI Debit'),('AXIS Debit'),('Cash'),('Kiwi Credit'),('Flipkart Axis'),('Scapia') on conflict do nothing;
+ 
++-- When a task was last changed, for the day-end reminder.
++alter table public.tasks add column if not exists updated_at timestamptz;
++create or replace function public.touch_task() returns trigger
++language plpgsql set search_path = public, pg_temp as $$
++begin
++  new.updated_at := now();
++  return new;
++end $$;
++drop trigger if exists touch_task on public.tasks;
++create trigger touch_task before insert or update on public.tasks
++  for each row execute function public.touch_task();
++
+ -- 6) Habits module -----------------------------------------------------------
+ -- Habits module ---------------------------------------------------------------
+ -- Run once in the Supabase SQL editor AFTER supabase-schema.sql. Safe to re-run.
+@@ -1374,6 +1386,11 @@ language sql stable set search_path = public, pg_temp as $$
+       d.log_date - (row_number() over (partition by d.habit_id, d.member_id order by d.log_date))::integer as island
+     from logs d where d.value > 0
+   ),
++  -- A logged 0 is an explicit miss; it ends any streak before it.
++  misses as (
++    select x.habit_id, x.member_id, max(x.log_date) as last_miss
++    from logs x where x.value = 0 group by x.habit_id, x.member_id
++  ),
+   ranked as (
+     select r.habit_id, r.member_id, r.log_date, r.island,
+       row_number() over (partition by r.habit_id, r.member_id, r.island order by r.log_date) as run_pos
+@@ -1385,9 +1402,11 @@ language sql stable set search_path = public, pg_temp as $$
+   ),
+   streaks as (
+     select s.habit_id, s.member_id,
+-      coalesce(max(s.len) filter (where s.last_day >= p_today - 1), 0) as current_streak,
++      coalesce(max(s.len) filter (where s.last_day >= p_today - 1 and (m.last_miss is null or s.last_day > m.last_miss)), 0) as current_streak,
+       max(s.len) as best_streak
+-    from islands s group by s.habit_id, s.member_id
++    from islands s
++    left join misses m on m.habit_id = s.habit_id and m.member_id = s.member_id
++    group by s.habit_id, s.member_id
+   ),
+   agg as (
+     select a.habit_id, a.member_id,
+diff --git a/supabase/tests/habits_test.sql b/supabase/tests/habits_test.sql
+index 358cce6..70e50b7 100644
+--- a/supabase/tests/habits_test.sql
++++ b/supabase/tests/habits_test.sql
+@@ -148,6 +148,15 @@ select pg_temp.expect((select today_value from s where habit_id = current_settin
+ select pg_temp.expect((select total_value from s where habit_id = current_setting('t.steps')::uuid and member_id = :a) = 12000 + 8000 + 8500 + 9000 + 8000 + 7999, 'total measurable outcome sums every log');
+ select pg_temp.expect((select current_streak from s where habit_id = current_setting('t.steps')::uuid and member_id = :b) = 2, 'partner streak alive via grace day (2)');
+ select pg_temp.expect((select current_streak from s where habit_id = current_setting('t.steps')::uuid and member_id = :c) = 0, 'broken streak reads 0');
++
++-- An explicit miss (value 0) today ends the current streak but keeps the best one
++reset role;
++insert into habit_logs (habit_id, member_id, log_date, value) values (current_setting('t.solo')::uuid, :a, '2026-12-20', 0);
++select pg_temp.as_user(:a);
++select pg_temp.expect((select current_streak = 0 and best_streak = 8 and total_done = 8 from habit_stats_all('2026-12-20') where habit_id = current_setting('t.solo')::uuid and member_id = :a), 'a missed day ends the current streak');
++reset role;
++delete from habit_logs where habit_id = current_setting('t.solo')::uuid and log_date = '2026-12-20';
++select pg_temp.as_user(:a);
+ select pg_temp.expect((select best_streak from s where habit_id = current_setting('t.steps')::uuid and member_id = :c) = 1, 'broken streak still counts as best');
+ select pg_temp.expect((select count(*) from s where habit_id = current_setting('t.steps')::uuid) = 3, 'every group member has a row, even with no logs');
+ select pg_temp.expect((select current_streak from habit_stats_all('2026-12-21') where habit_id = current_setting('t.steps')::uuid and member_id = :b) = 0, 'a day later with no log the streak is gone');
  

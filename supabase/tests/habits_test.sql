@@ -148,6 +148,15 @@ select pg_temp.expect((select today_value from s where habit_id = current_settin
 select pg_temp.expect((select total_value from s where habit_id = current_setting('t.steps')::uuid and member_id = :a) = 12000 + 8000 + 8500 + 9000 + 8000 + 7999, 'total measurable outcome sums every log');
 select pg_temp.expect((select current_streak from s where habit_id = current_setting('t.steps')::uuid and member_id = :b) = 2, 'partner streak alive via grace day (2)');
 select pg_temp.expect((select current_streak from s where habit_id = current_setting('t.steps')::uuid and member_id = :c) = 0, 'broken streak reads 0');
+
+-- An explicit miss (value 0) today ends the current streak but keeps the best one
+reset role;
+insert into habit_logs (habit_id, member_id, log_date, value) values (current_setting('t.solo')::uuid, :a, '2026-12-20', 0);
+select pg_temp.as_user(:a);
+select pg_temp.expect((select current_streak = 0 and best_streak = 8 and total_done = 8 from habit_stats_all('2026-12-20') where habit_id = current_setting('t.solo')::uuid and member_id = :a), 'a missed day ends the current streak');
+reset role;
+delete from habit_logs where habit_id = current_setting('t.solo')::uuid and log_date = '2026-12-20';
+select pg_temp.as_user(:a);
 select pg_temp.expect((select best_streak from s where habit_id = current_setting('t.steps')::uuid and member_id = :c) = 1, 'broken streak still counts as best');
 select pg_temp.expect((select count(*) from s where habit_id = current_setting('t.steps')::uuid) = 3, 'every group member has a row, even with no logs');
 select pg_temp.expect((select current_streak from habit_stats_all('2026-12-21') where habit_id = current_setting('t.steps')::uuid and member_id = :b) = 0, 'a day later with no log the streak is gone');

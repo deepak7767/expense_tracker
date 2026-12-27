@@ -47,7 +47,7 @@ export async function getActivity() {
       key: `l-${row.habit_id}-${row.member_id}-${row.log_date}`, module: 'habits', actor: row.member_id, at: row.updated_at,
       text: row.habits?.kind === 'number'
         ? `logged ${Number(row.value)} ${row.habits.unit || ''} · ${row.habits.title}`
-        : `checked in · ${row.habits?.title || 'Habit'}`,
+        : `${Number(row.value) > 0 ? 'checked in' : 'missed'} · ${row.habits?.title || 'Habit'}`,
     })),
   ]
   return items

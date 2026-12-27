@@ -16,6 +16,7 @@ A fourth section of the app, next to Expenses and Tasks. Habits belong to a grou
 
 ## Rules
 
+- **Missed** (yes/no habits): double tap the check to log a miss. It is stored as a value of 0 and ends the current streak at once. Tap again to clear it.
 - **Streak**: consecutive done days. A streak stays alive until the end of the *next* day, so
   at 9am you still have today to keep it. Miss a whole day and it resets to 0 (your best streak is kept).
 - **Points**: 10 per done day, plus 5 bonus on every day that is the 7th or later of an unbroken run.

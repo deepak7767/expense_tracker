@@ -189,12 +189,6 @@
   font-size: 12px; text-align: center; box-shadow: 0 4px 14px rgba(0,0,0,.2);
 }
 
-/* success */
-.ax-done { padding: 56px 0 72px; text-align: center; }
-.ax-check { width: 76px; height: 76px; margin: 0 auto 14px; border-radius: 50%; background: var(--down, #15803d); color: #fff; font-size: 40px; display: grid; place-items: center; animation: ax-pop .4s cubic-bezier(.2,1.4,.4,1); }
-.ax-done p { font-size: 18px; font-weight: 650; margin: 0; }
-@keyframes ax-pop { from { transform: scale(.3); opacity: 0; } to { transform: none; opacity: 1; } }
-
 /* Floating add button – drop this class on your home page button */
 .ax-fab {
   position: fixed; right: 20px; bottom: calc(20px + env(safe-area-inset-bottom)); z-index: 50;
@@ -205,6 +199,6 @@
 .ax-fab:active { transform: scale(.92); }
 
 @media (prefers-reduced-motion: reduce) {
-  .ax-overlay, .ax-sheet, .ax-check { animation: none; }
+  .ax-overlay, .ax-sheet { animation: none; }
   .ax-chip, .ax-seg button, .ax-save, .ax-fab { transition: none; }
 }

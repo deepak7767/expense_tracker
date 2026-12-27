@@ -1,4 +1,5 @@
 import { supabase } from '../shared/db.js'
+import { announceActivity } from '../shared/dayActivity.js'
 
 // Data access for the Habits module. Security lives in supabase-schema.sql (Row Level
 // Security plus RPCs); nothing here is trusted to enforce who can see what.
@@ -125,11 +126,13 @@ export async function saveHabitLog(habitId, memberId, date, value) {
     { onConflict: 'habit_id,member_id,log_date' },
   )
   fail(error)
+  announceActivity()
 }
 
 export async function clearHabitLog(habitId, memberId, date) {
   fail((await supabase.from('habit_logs').delete()
     .eq('habit_id', habitId).eq('member_id', memberId).eq('log_date', date)).error)
+  announceActivity()
 }
 
 export async function getHabitStats(today) {
