@@ -4,10 +4,11 @@ import {
 } from './habitsDb.js'
 import { GroupInviteSheet, GroupSheet, HabitDetailSheet, HabitFormSheet, LeaderRow } from './HabitSheets.jsx'
 import {
-  GROUP_KINDS, SORTS, addDays, combineStats, formatValue, initials, isDone, isLimit, lastDays, progressText, quickStep, rankRows, todayISO, weekdayLetter,
+  GROUP_KINDS, SORTS, addDays, combineStats, formatValue, initials, isDone, isLimit, dayLabel, lastDays, progressText, quickStep, rankRows, todayISO, weekdayLetter,
 } from './habitUtils.js'
 import './Habits.css'
 import StreakFlame from './StreakFlame.jsx'
+import WeekStrip, { habitsOn } from './WeekStrip.jsx'
 import Toast from '../shared/Toast.jsx'
 import { tick } from '../shared/motion.js'
 
@@ -24,6 +25,8 @@ function useToday() {
 }
 
 const TABS = [['today', 'Today'], ['board', 'Leaderboard']]
+// The database accepts changes to logs this many days back.
+const EDITABLE_DAYS = 3
 
 // Last loaded data, so coming back to Habits shows it at once while it refreshes.
 let cache = null
@@ -31,6 +34,7 @@ let cache = null
 export default function Habits({ user, addToken, onAddHandled, notice }) {
   const today = useToday()
   const [tab, setTab] = useState('today')
+  const [pickedDate, setPickedDate] = useState('') // '' follows today
   const [data, setData] = useState(() => (cache?.key === `${user.id}|${today}` ? cache.data : { habits: [], groups: [], network: [], myLogs: [], stats: [] }))
   const [loading, setLoading] = useState(() => cache?.key !== `${user.id}|${today}`)
   const [direction, setDirection] = useState(0) // which way the next section slides in
@@ -47,7 +51,7 @@ export default function Habits({ user, addToken, onAddHandled, notice }) {
   // Swipe left or right to move between sections. Buttons are allowed as a starting point
   // because habit cards fill most of the screen; a drag does not fire their click.
   function startTabSwipe(event) {
-    if (event.pointerType !== 'touch' || event.target.closest('input, select, textarea, .hb-groups, .hb-sorts')) return
+    if (event.pointerType !== 'touch' || event.target.closest('input, select, textarea, .hb-weekstrip, .hb-groups, .hb-sorts')) return
     swipeOrigin.current = { x: event.clientX, y: event.clientY }
   }
 
@@ -118,23 +122,28 @@ export default function Habits({ user, addToken, onAddHandled, notice }) {
   // A stored 0 means "missed"; no row at all means "not logged yet".
   const missedDays = useMemo(() => new Set(data.myLogs.filter((log) => log.value === 0).map((log) => `${log.habit_id}|${log.log_date}`)), [data.myLogs])
 
+  const date = pickedDate && pickedDate < today ? pickedDate : today
+  const isToday = date === today
+  const readOnly = date < addDays(today, -EDITABLE_DAYS)
+  const hasLog = (habitId, day) => logValue(habitId, day) > 0 || missedDays.has(`${habitId}|${day}`)
+
   async function refreshStats() {
     try { const stats = await getHabitStats(today); setData((current) => ({ ...current, stats })) } catch (e) { setError(e.message || 'Could not refresh') }
   }
 
   // Optimistic: update the card at once, then confirm with the server. null clears the day.
-  async function logToday(habit, value) {
-    const key = (log) => log.habit_id === habit.id && log.log_date === today
+  async function logDay(habit, date, value) {
+    const key = (log) => log.habit_id === habit.id && log.log_date === date
     const previous = data.myLogs.find(key)
     setData((current) => ({
       ...current,
       myLogs: value !== null
-        ? [...current.myLogs.filter((log) => !key(log)), { habit_id: habit.id, member_id: user.id, log_date: today, value }]
+        ? [...current.myLogs.filter((log) => !key(log)), { habit_id: habit.id, member_id: user.id, log_date: date, value }]
         : current.myLogs.filter((log) => !key(log)),
     }))
     try {
-      if (value !== null) await saveHabitLog(habit.id, user.id, today, value)
-      else await clearHabitLog(habit.id, user.id, today)
+      if (value !== null) await saveHabitLog(habit.id, user.id, date, value)
+      else await clearHabitLog(habit.id, user.id, date)
       await refreshStats()
       if (isDone(habit, value)) flash({ title: 'Nice, logged', detail: habit.title })
       else if (value === 0) flash({ title: 'Logged as missed', detail: habit.title, tone: 'neutral' })
@@ -158,10 +167,11 @@ export default function Habits({ user, addToken, onAddHandled, notice }) {
     return grouped
   }, [data.habits, data.groups])
 
-  const personal = data.habits.filter((habit) => !habit.group_id)
+  const dayHabits = habitsOn(data.habits, date, hasLog)
+  const personal = dayHabits.filter((habit) => !habit.group_id)
   const todaySections = [
     ...(personal.length ? [{ id: 'me', label: 'Just me', habits: personal }] : []),
-    ...sections.map(({ group, habits }) => ({ id: group.id, label: group.name, habits })),
+    ...sections.map(({ group, habits }) => ({ id: group.id, label: group.name, habits: habits.filter((habit) => dayHabits.includes(habit)) })),
   ]
   const toggleSection = (id) => setCollapsedGroups((current) => {
     const next = new Set(current)
@@ -170,7 +180,7 @@ export default function Habits({ user, addToken, onAddHandled, notice }) {
     return next
   })
   const detailHabit = sheet?.type === 'detail' || sheet?.type === 'edit' ? data.habits.find((habit) => habit.id === sheet.habitId) : null
-  const doneToday = data.habits.filter((habit) => isDone(habit, logValue(habit.id, today))).length
+  const doneCount = dayHabits.filter((habit) => isDone(habit, logValue(habit.id, date))).length
 
   function card(habit) {
     const rows = statsByHabit.get(habit.id) || []
@@ -178,18 +188,18 @@ export default function Habits({ user, addToken, onAddHandled, notice }) {
     const ranked = rankRows(rows, 'streak')
     const myRank = ranked.find((row) => row.member_id === user.id)
     const leader = ranked[0]
-    const value = logValue(habit.id, today)
+    const value = logValue(habit.id, date)
     return (
       <HabitCard
-        key={habit.id} habit={habit} stat={mine} value={value} today={today}
-        weekValue={(date) => logValue(habit.id, date)}
-        isMissed={(date) => missedDays.has(`${habit.id}|${date}`)}
+        key={`${habit.id}|${date}`} habit={habit} stat={mine} value={value} today={today} date={date} readOnly={readOnly}
+        weekValue={(day) => logValue(habit.id, day)}
+        isMissed={(day) => missedDays.has(`${habit.id}|${day}`)}
         standing={groupById.has(habit.group_id) && ranked.length > 1 && myRank
           ? (myRank.rank === 1
             ? (ranked.filter((row) => row.rank === 1).length === 1 ? 'You lead\u00a0🏁' : 'Tied for 1st')
             : `#${myRank.rank} of ${ranked.length} · ${names.get(leader.member_id) || 'Someone'} leads`)
           : ''}
-        onSave={(next) => logToday(habit, next)}
+        onSave={(next) => logDay(habit, date, next)}
         onOpen={() => setSheet({ type: 'detail', habitId: habit.id })}
       />
     )
@@ -223,11 +233,14 @@ export default function Habits({ user, addToken, onAddHandled, notice }) {
           {tab === 'today' && (
             <div className="hb-today">
               {data.habits.length > 0 && (
-                <div className="hb-summary card">
-                  <strong>{doneToday} of {data.habits.length}</strong>
-                  <span>done today</span>
-                  <span className="hb-meter" aria-hidden="true"><i style={{ width: `${(doneToday / data.habits.length) * 100}%` }} /></span>
-                </div>
+                <>
+                  <WeekStrip habits={data.habits} today={today} selected={date} logValue={logValue} hasLog={hasLog} onSelect={setPickedDate} />
+                  <div className="hb-summary card">
+                    <strong>{doneCount} of {dayHabits.length}</strong>
+                    <span>done {isToday ? 'today' : `· ${dayLabel(date, today)}`}{readOnly ? ' · view only' : ''}</span>
+                    <span className="hb-meter" aria-hidden="true"><i style={{ width: `${dayHabits.length ? (doneCount / dayHabits.length) * 100 : 0}%` }} /></span>
+                  </div>
+                </>
               )}
               {data.habits.length === 0 && (
                 <div className="hb-empty card">
@@ -239,7 +252,7 @@ export default function Habits({ user, addToken, onAddHandled, notice }) {
               )}
               {todaySections.map(({ id, label, habits }) => {
                 const open = !collapsedGroups.has(id)
-                const complete = habits.filter((habit) => isDone(habit, logValue(habit.id, today))).length
+                const complete = habits.filter((habit) => isDone(habit, logValue(habit.id, date))).length
                 const group = groupById.get(id) // undefined for "Just me"
                 const count = <span className={`hb-section-count${habits.length && complete === habits.length ? ' all' : ''}`}>{complete}/{habits.length} done</span>
                 return (
@@ -394,11 +407,12 @@ export default function Habits({ user, addToken, onAddHandled, notice }) {
 }
 
 // One habit on the Today tab --------------------------------------------------------------------------------------
-function HabitCard({ habit, stat, value, today, weekValue, isMissed, standing, onSave, onOpen }) {
+function HabitCard({ habit, stat, value, today, date, readOnly, weekValue, isMissed, standing, onSave, onOpen }) {
   const [draft, setDraft] = useState('') // a custom amount to add
   const [custom, setCustom] = useState(false)
   const done = isDone(habit, value)
-  const missed = habit.kind === 'check' && isMissed(today)
+  const missed = habit.kind === 'check' && isMissed(date)
+  const onDay = date === today ? ' today' : ''
   const tapTimer = useRef(0)
   const [pressed, setPressed] = useState(false) // instant feedback while waiting for a second tap
   const [burst, setBurst] = useState(false) // celebrate only a change made just now
@@ -440,23 +454,23 @@ function HabitCard({ habit, stat, value, today, weekValue, isMissed, standing, o
           <strong>{habit.title}</strong>
           <small>{habit.kind === 'number' ? `${progressText(habit, value)}${isLimit(habit)
             ? (Number(value) > habit.target ? ` · ${formatValue(value - habit.target)} over` : ` · limit`)
-            : left ? ` · ${left.toLocaleString('en-IN')} to go` : ''}` : done ? 'Done today' : missed ? 'Missed today' : 'Not done yet'}{standing ? ` · ${standing}` : ''}</small>
+            : left ? ` · ${left.toLocaleString('en-IN')} to go` : ''}` : done ? `Done${onDay}` : missed ? `Missed${onDay}` : date === today ? 'Not done yet' : 'Not done'}{standing ? ` · ${standing}` : ''}</small>
         </span>
         <StreakFlame streak={streak} />
       </button>
 
       <div className="hb-card-body">
         <span className="hb-week" aria-label="Last 7 days">
-          {days.map((date) => {
-            const dayValue = weekValue(date)
-            const state = isDone(habit, dayValue) ? ' done' : dayValue > 0 || isMissed(date) ? ' part' : ''
-            return <span key={date} className={`hb-day${state}${date === today ? ' today' : ''}`}><i />{weekdayLetter(date)}</span>
+          {days.map((day) => {
+            const dayValue = weekValue(day)
+            const state = isDone(habit, dayValue) ? ' done' : dayValue > 0 || isMissed(day) ? ' part' : ''
+            return <span key={day} className={`hb-day${state}${day === date ? ' today' : ''}`}><i />{weekdayLetter(day)}</span>
           })}
         </span>
 
         {!isNumber && (
           <button
-            type="button" className={`hb-check${done ? ' on' : ''}${missed ? ' miss' : ''}${pressed ? ' pressed' : ''}${burst && done ? ' burst' : ''}`} onClick={tapCheck}
+            type="button" className={`hb-check${done ? ' on' : ''}${missed ? ' miss' : ''}${pressed ? ' pressed' : ''}${burst && done ? ' burst' : ''}`} onClick={tapCheck} disabled={readOnly}
             aria-label={done || missed ? `Clear ${habit.title}` : `Mark ${habit.title} done. Double tap to mark missed`}
             title="Tap: done. Double tap: missed."
           >
@@ -466,7 +480,7 @@ function HabitCard({ habit, stat, value, today, weekValue, isMissed, standing, o
       </div>
 
       {isNumber && (
-        <>
+        <fieldset className="hb-entry" disabled={readOnly}>
           <span className={`hb-meter hb-progress${isLimit(habit) && value > habit.target ? ' over' : ''}`} aria-hidden="true"><i style={{ width: `${percent}%` }} /></span>
           {custom ? (
             <form className="hb-custom" onSubmit={(event) => {
@@ -488,7 +502,7 @@ function HabitCard({ habit, stat, value, today, weekValue, isMissed, standing, o
               <button type="button" className="hb-quick" onClick={() => setCustom(true)}>Other</button>
             </div>
           )}
-        </>
+        </fieldset>
       )}
     </article>
   )

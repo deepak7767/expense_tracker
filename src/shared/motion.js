@@ -4,7 +4,7 @@ import './motion.css'
 
 const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
-export function tick(ms = 10) {
+export function tick(ms = 20) {
   navigator.vibrate?.(ms) // Android only; iOS has no vibration API
 }
 

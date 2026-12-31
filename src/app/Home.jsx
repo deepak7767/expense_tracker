@@ -6,6 +6,7 @@ import History from '../expenses/History.jsx'
 import BankBreakdown from '../expenses/BankBreakdown.jsx'
 import LongPressButton from '../shared/LongPressButton.jsx'
 import Toast from '../shared/Toast.jsx'
+import { tick } from '../shared/motion.js'
 import DayEndReminder from './DayEndReminder.jsx'
 import Notifications from '../notifications/Notifications.jsx'
 import Overview from '../expenses/Overview.jsx'
@@ -482,6 +483,7 @@ export default function Home({ user, inviteNotice, habitNotice = '', onSignOut }
       paidByLongPressTriggered.current = false
       return
     }
+    tick()
     setPaidByFilter((current) =>
       current.includes(memberId)
         ? current.filter((id) => id !== memberId)
@@ -499,6 +501,7 @@ export default function Home({ user, inviteNotice, habitNotice = '', onSignOut }
     setHeldPaidById('')
     paidByHoldOrigin.current = { x: event.clientX, y: event.clientY }
     paidByHoldTimer.current = window.setTimeout(() => {
+      tick(35)
       paidByLongPressTriggered.current = true
       pendingHistoryPaidById.current = memberId
       setHeldPaidById(memberId)

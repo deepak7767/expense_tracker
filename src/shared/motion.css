@@ -1,8 +1,10 @@
 /* Motion and touch feel shared by every screen. */
 :root { --ease-out:cubic-bezier(.2,.9,.25,1); --spring:cubic-bezier(.34,1.56,.64,1) }
 
-/* Controls behave like app controls: no text selection, callout or double-tap zoom. */
-button, .bottom-actions, .topbar, .card-head { -webkit-user-select:none; user-select:none; -webkit-touch-callout:none }
+/* Behave like an app: a long press never selects text or opens a callout. Fields stay selectable. */
+body { -webkit-user-select:none; user-select:none; -webkit-touch-callout:none }
+input, textarea, [contenteditable]:not([contenteditable="false"]) { -webkit-user-select:text; user-select:text; -webkit-touch-callout:default }
+/* Controls: no double-tap zoom. */
 button { touch-action:manipulation }
 
 .sheet, .invite-dialog { animation:sheet-in .36s var(--ease-out) backwards }

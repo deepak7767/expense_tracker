@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { categoryColor, categoryIcon, compactMoney, fmt, niceMax } from '../shared/dashboardUtils.jsx'
+import { tick } from '../shared/motion.js'
 
 export default function DailyChart({
   chartDays,
@@ -29,6 +30,7 @@ export default function DailyChart({
   }, [chartDays.length, endDate, filteredExpensesCount])
 
   function showDailyBreakdown(event, date) {
+    tick()
     if (selectedDay?.date === date) {
       setSelectedDay(null)
       return

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { categoryColor, categoryIcon, CategoryDonut, EmptyState, fmt, Progress } from '../shared/dashboardUtils.jsx'
 import DatePickerSheet from '../shared/DatePickerSheet.jsx'
+import { tick } from '../shared/motion.js'
 
 export default function Overview({
   period,
@@ -68,6 +69,7 @@ export default function Overview({
     setHeldCategoryId('')
     categoryHoldOrigin.current = { x: event.clientX, y: event.clientY }
     categoryHoldTimer.current = window.setTimeout(() => {
+      tick(35) // the hold has registered
       longPressTriggered.current = true
       pendingHistoryCategoryId.current = categoryId
       setHeldCategoryId(categoryId)
@@ -104,6 +106,7 @@ export default function Overview({
       longPressTriggered.current = false
       return
     }
+    tick()
     const clearing = categoryFilters.includes(id)
     setCategoryFilters((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id])
     if (clearing) setHoverCategory('')

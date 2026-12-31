@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
+import { tick } from '../shared/motion.js'
 import { dayLabel, formatValue, isoDate } from './habitUtils.js'
 import { habitSeries, summarise } from './habitHistory.js'
 
@@ -35,7 +36,7 @@ export default function HabitStats({ habit, stat, logs, today }) {
       <h3>Progress</h3>
       <div className="chips hb-ranges" role="radiogroup" aria-label="Period">
         {RANGES.map(([count, label]) => (
-          <button type="button" key={count} role="radio" aria-checked={range === count} className={`chip${range === count ? ' on' : ''}`} onClick={() => { setRange(count); setPicked('') }}>{label}</button>
+          <button type="button" key={count} role="radio" aria-checked={range === count} className={`chip${range === count ? ' on' : ''}`} onClick={() => { tick(); setRange(count); setPicked('') }}>{label}</button>
         ))}
       </div>
 
@@ -57,7 +58,7 @@ export default function HabitStats({ habit, stat, logs, today }) {
         : (
           <div className="hb-cal">
             {days.map((day) => (
-              <button type="button" key={day.date} aria-label={`${dateText(day.date)}: ${day.value === null ? 'no entry' : day.done ? 'done' : 'missed'}`} className={`${day.value === null ? '' : day.done ? 'done' : 'part'}${day === active ? ' picked' : ''}`} onClick={() => setPicked(day.date)} />
+              <button type="button" key={day.date} aria-label={`${dateText(day.date)}: ${day.value === null ? 'no entry' : day.done ? 'done' : 'missed'}`} className={`${day.value === null ? '' : day.done ? 'done' : 'part'}${day === active ? ' picked' : ''}`} onClick={() => { tick(); setPicked(day.date) }} />
             ))}
           </div>
         )}
@@ -74,12 +75,17 @@ function GoalChart({ habit, days, active, onPick }) {
   const at = days.indexOf(active)
   const goalName = habit.goal === 'at_most' ? 'Limit' : 'Goal'
 
+  const scrubbed = useRef('') // one tick per day crossed, not per pointer event
+
   function scrub(event) {
     if (event.type === 'pointermove' && event.pointerType === 'mouse' && !event.buttons) return
     const box = event.currentTarget.getBoundingClientRect()
     const position = ((event.clientX - box.left) / box.width) * W
     const index = Math.round(((position - LEFT) / (W - LEFT - RIGHT)) * (days.length - 1))
-    onPick(days[Math.max(0, Math.min(days.length - 1, index))].date)
+    const { date } = days[Math.max(0, Math.min(days.length - 1, index))]
+    if (event.type === 'pointerdown' || date !== scrubbed.current) tick()
+    scrubbed.current = date
+    onPick(date)
   }
 
   return (

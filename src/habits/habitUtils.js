@@ -13,6 +13,13 @@ export function lastDays(count, today = todayISO()) {
   return Array.from({ length: count }, (_, index) => addDays(today, index - (count - 1)))
 }
 
+// The calendar week holding `today`, Sunday to Saturday.
+export function weekDays(today = todayISO()) {
+  const [year, month, day] = today.split('-').map(Number)
+  const weekday = new Date(year, month - 1, day).getDay()
+  return Array.from({ length: 7 }, (_, index) => addDays(today, index - weekday))
+}
+
 export function weekdayLetter(iso) {
   const [year, month, day] = iso.split('-').map(Number)
   return new Intl.DateTimeFormat('en-IN', { weekday: 'narrow' }).format(new Date(year, month - 1, day))

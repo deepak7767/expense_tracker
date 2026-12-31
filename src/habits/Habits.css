@@ -151,6 +151,23 @@
   .hb-meter i, .hb-versus-bar i, .hb-check, .hb-chevron, .hb-quick { transition:none }
 }
 
+/* This week, one progress ring per day */
+.hb-weekstrip { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:2px }
+.hb-weekstrip button { display:grid; justify-items:center; gap:5px; min-width:0; padding:8px 0; border:0; border-radius:14px; background:transparent; color:var(--muted); font:inherit; font-size:.72rem; font-weight:700; cursor:pointer; transition:background-color .2s, transform .25s var(--spring) }
+.hb-weekstrip button:active:not(:disabled) { transform:scale(.92) }
+.hb-weekstrip button.today { color:var(--brand) }
+.hb-weekstrip button.on { background:color-mix(in srgb,var(--brand) 13%,var(--card)); color:var(--ink) }
+.hb-weekstrip button:disabled { opacity:.4; cursor:default }
+.hb-ring { display:grid; place-items:center; width:100%; max-width:38px; aspect-ratio:1 }
+.hb-ring > * { grid-area:1 / 1 }
+.hb-ring svg { width:100%; height:100%; transform:rotate(-90deg) }
+.hb-ring circle { fill:none; stroke:var(--line); stroke-width:4 }
+.hb-ring circle.fill { stroke:var(--brand); stroke-linecap:round; transition:stroke-dasharray .55s var(--ease-out) }
+.hb-weekstrip .full circle.fill { stroke:var(--down) }
+.hb-ring b { font-size:.74rem; font-variant-numeric:tabular-nums }
+.hb-entry { display:grid; gap:10px; min-width:0; margin:0; padding:0; border:0 }
+.hb-entry:disabled, .hb-check:disabled { opacity:.45 }
+
 /* Motion */
 .hb-tabs { position:relative; display:grid; grid-template-columns:repeat(2,1fr); gap:0; padding:4px; border-radius:16px; background:var(--line); overflow:hidden }
 .hb-tabs .chip { position:relative; border:0; background:transparent; color:var(--muted); box-shadow:none }

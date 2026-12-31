@@ -1,113 +1,462 @@
-diff --git a/README.md b/README.md
-index e079aa5..cc7fa2d 100644
---- a/README.md
-+++ b/README.md
-@@ -57,7 +57,7 @@
-    Starter expense categories and banks are shared read-only lookups. Custom expense categories
-    and banks belong to their creator; connected members can see them only when sharing expenses or tasks
-    is enabled. Each user can rename or delete their own custom entries; entries referenced by expenses or goals cannot be
--   deleted. Long-press your custom categories to rename them, choose a personal chart color, or delete them. Long-press a task category to rename it. Swipe
-+   deleted. Long-press your custom categories to rename them, choose a personal chart color, or delete them. Long-press a task category you created to rename it. Swipe
-    across the task list
-    to switch between To do, All and Completed. Add task categories as needed.
- 13. Set monthly spending limits with Goals in the Spent this month section. Goals can cover all monthly expenses
-diff --git a/src/shared/db.js b/src/shared/db.js
-index ba4d376..56c589a 100644
---- a/src/shared/db.js
-+++ b/src/shared/db.js
-@@ -131,7 +131,7 @@ export async function addLookup(table, name, ownerId) {
-   const isUserOwned = table === 'categories' || table === 'banks'
-   if (isUserOwned && !ownerId) throw new Error('A signed-in user is required to add a custom lookup')
-   const values = { name: name.trim(), ...(isUserOwned ? { owner_id: ownerId } : {}) }
--  const columns = isUserOwned ? 'id,name,owner_id' : 'id,name'
-+  const columns = 'id,name,owner_id'
-   let existingQuery = supabase.from(table).select(columns).ilike('name', name.trim()).limit(1)
-   if (isUserOwned) existingQuery = existingQuery.or(`owner_id.is.null,owner_id.eq.${ownerId}`)
-   const { data: existingRows, error: existingError } = await existingQuery
-@@ -154,7 +154,7 @@ export async function addLookup(table, name, ownerId) {
- }
+diff --git a/src/app/Home.jsx b/src/app/Home.jsx
+index 4a27006..10b02d5 100644
+--- a/src/app/Home.jsx
++++ b/src/app/Home.jsx
+@@ -6,6 +6,7 @@ import History from '../expenses/History.jsx'
+ import BankBreakdown from '../expenses/BankBreakdown.jsx'
+ import LongPressButton from '../shared/LongPressButton.jsx'
+ import Toast from '../shared/Toast.jsx'
++import { tick } from '../shared/motion.js'
+ import DayEndReminder from './DayEndReminder.jsx'
+ import Notifications from '../notifications/Notifications.jsx'
+ import Overview from '../expenses/Overview.jsx'
+@@ -482,6 +483,7 @@ export default function Home({ user, inviteNotice, habitNotice = '', onSignOut }
+       paidByLongPressTriggered.current = false
+       return
+     }
++    tick()
+     setPaidByFilter((current) =>
+       current.includes(memberId)
+         ? current.filter((id) => id !== memberId)
+@@ -499,6 +501,7 @@ export default function Home({ user, inviteNotice, habitNotice = '', onSignOut }
+     setHeldPaidById('')
+     paidByHoldOrigin.current = { x: event.clientX, y: event.clientY }
+     paidByHoldTimer.current = window.setTimeout(() => {
++      tick(35)
+       paidByLongPressTriggered.current = true
+       pendingHistoryPaidById.current = memberId
+       setHeldPaidById(memberId)
+diff --git a/src/expenses/DailyChart.jsx b/src/expenses/DailyChart.jsx
+index cf22b8c..5b00e65 100644
+--- a/src/expenses/DailyChart.jsx
++++ b/src/expenses/DailyChart.jsx
+@@ -1,5 +1,6 @@
+ import { useEffect, useRef, useState } from 'react'
+ import { categoryColor, categoryIcon, compactMoney, fmt, niceMax } from '../shared/dashboardUtils.jsx'
++import { tick } from '../shared/motion.js'
  
- export async function updateLookup(table, id, name) {
--  const columns = table === 'categories' || table === 'banks' ? 'id,name,owner_id' : 'id,name'
-+  const columns = 'id,name,owner_id'
-   const { data, error } = await supabase.from(table).update({ name: name.trim() }).eq('id', id).select(columns).single()
-   if (error) throw error
-   if (table === 'categories' || table === 'banks') invalidateLookupCache()
-@@ -336,7 +336,7 @@ export async function deleteGoal(id) {
- }
+ export default function DailyChart({
+   chartDays,
+@@ -29,6 +30,7 @@ export default function DailyChart({
+   }, [chartDays.length, endDate, filteredExpensesCount])
  
- export async function getTaskCategories() {
--  const { data, error } = await supabase.from('task_categories').select('id,name').order('name')
-+  const { data, error } = await supabase.from('task_categories').select('id,name,owner_id').order('name')
-   if (error) throw error
-   return data
- }
-diff --git a/src/tasks/TaskSheet.jsx b/src/tasks/TaskSheet.jsx
-index 357d9e0..2658230 100644
---- a/src/tasks/TaskSheet.jsx
-+++ b/src/tasks/TaskSheet.jsx
-@@ -219,9 +219,9 @@ export default function TaskSheet({ task, user, members = [], onClose, onSaved }
-                     key={item.id}
-                     className={`tx-chip${category === item.id ? ' on' : ''}`}
-                     aria-pressed={category === item.id}
--                    title={`Select ${item.name}; long press or press F2 to rename`}
-+                    title={item.owner_id === user?.id ? `Select ${item.name}; long press or press F2 to rename` : `Select ${item.name}`}
-                     onClick={() => setCategory(item.id)}
--                    onLongPress={() => startRenameCategory(item)}
-+                    onLongPress={item.owner_id === user?.id ? () => startRenameCategory(item) : undefined}
-                   >
-                     {item.name}
-                   </LongPressButton>
-diff --git a/supabase-schema.sql b/supabase-schema.sql
-index 8a8dc99..2521c73 100644
---- a/supabase-schema.sql
-+++ b/supabase-schema.sql
-@@ -292,14 +292,36 @@ drop policy if exists "goals delete own" on goals;
- create policy "goals delete own" on goals for delete to authenticated
-   using (created_by = auth.uid());
+   function showDailyBreakdown(event, date) {
++    tick()
+     if (selectedDay?.date === date) {
+       setSelectedDay(null)
+       return
+diff --git a/src/expenses/Overview.jsx b/src/expenses/Overview.jsx
+index 503c6a1..ad801bb 100644
+--- a/src/expenses/Overview.jsx
++++ b/src/expenses/Overview.jsx
+@@ -1,6 +1,7 @@
+ import { useEffect, useRef, useState } from 'react'
+ import { categoryColor, categoryIcon, CategoryDonut, EmptyState, fmt, Progress } from '../shared/dashboardUtils.jsx'
+ import DatePickerSheet from '../shared/DatePickerSheet.jsx'
++import { tick } from '../shared/motion.js'
  
-+-- Task categories belong to their creator; the starter ones have no owner and cannot be renamed.
-+do $$
-+begin
-+  if not exists (
-+    select 1 from information_schema.columns
-+    where table_schema = 'public' and table_name = 'task_categories' and column_name = 'owner_id'
-+  ) then
-+    alter table public.task_categories
-+      add column owner_id uuid references auth.users(id) on delete set null;
-+    -- Once only: give an existing custom category to whoever first used it.
-+    update public.task_categories c
-+    set owner_id = (
-+      select t.created_by from public.tasks t
-+      where t.category_id = c.id
-+      order by t.created_at limit 1
-+    )
-+    where c.name not in ('Household', 'Job', 'Others');
-+  end if;
-+end $$;
-+alter table public.task_categories alter column owner_id set default auth.uid();
+ export default function Overview({
+   period,
+@@ -68,6 +69,7 @@ export default function Overview({
+     setHeldCategoryId('')
+     categoryHoldOrigin.current = { x: event.clientX, y: event.clientY }
+     categoryHoldTimer.current = window.setTimeout(() => {
++      tick(35) // the hold has registered
+       longPressTriggered.current = true
+       pendingHistoryCategoryId.current = categoryId
+       setHeldCategoryId(categoryId)
+@@ -104,6 +106,7 @@ export default function Overview({
+       longPressTriggered.current = false
+       return
+     }
++    tick()
+     const clearing = categoryFilters.includes(id)
+     setCategoryFilters((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id])
+     if (clearing) setHoverCategory('')
+diff --git a/src/habits/HabitStats.jsx b/src/habits/HabitStats.jsx
+index 941f907..6832bde 100644
+--- a/src/habits/HabitStats.jsx
++++ b/src/habits/HabitStats.jsx
+@@ -1,4 +1,5 @@
+-import { useState } from 'react'
++import { useRef, useState } from 'react'
++import { tick } from '../shared/motion.js'
+ import { dayLabel, formatValue, isoDate } from './habitUtils.js'
+ import { habitSeries, summarise } from './habitHistory.js'
+ 
+@@ -35,7 +36,7 @@ export default function HabitStats({ habit, stat, logs, today }) {
+       <h3>Progress</h3>
+       <div className="chips hb-ranges" role="radiogroup" aria-label="Period">
+         {RANGES.map(([count, label]) => (
+-          <button type="button" key={count} role="radio" aria-checked={range === count} className={`chip${range === count ? ' on' : ''}`} onClick={() => { setRange(count); setPicked('') }}>{label}</button>
++          <button type="button" key={count} role="radio" aria-checked={range === count} className={`chip${range === count ? ' on' : ''}`} onClick={() => { tick(); setRange(count); setPicked('') }}>{label}</button>
+         ))}
+       </div>
+ 
+@@ -57,7 +58,7 @@ export default function HabitStats({ habit, stat, logs, today }) {
+         : (
+           <div className="hb-cal">
+             {days.map((day) => (
+-              <button type="button" key={day.date} aria-label={`${dateText(day.date)}: ${day.value === null ? 'no entry' : day.done ? 'done' : 'missed'}`} className={`${day.value === null ? '' : day.done ? 'done' : 'part'}${day === active ? ' picked' : ''}`} onClick={() => setPicked(day.date)} />
++              <button type="button" key={day.date} aria-label={`${dateText(day.date)}: ${day.value === null ? 'no entry' : day.done ? 'done' : 'missed'}`} className={`${day.value === null ? '' : day.done ? 'done' : 'part'}${day === active ? ' picked' : ''}`} onClick={() => { tick(); setPicked(day.date) }} />
+             ))}
+           </div>
+         )}
+@@ -74,12 +75,17 @@ function GoalChart({ habit, days, active, onPick }) {
+   const at = days.indexOf(active)
+   const goalName = habit.goal === 'at_most' ? 'Limit' : 'Goal'
+ 
++  const scrubbed = useRef('') // one tick per day crossed, not per pointer event
 +
- drop policy if exists "task categories read" on task_categories;
- create policy "task categories read" on task_categories for select to authenticated using (true);
- drop policy if exists "task categories insert" on task_categories;
- create policy "task categories insert" on task_categories for insert to authenticated
--  with check (name = btrim(name) and char_length(name) between 1 and 80);
-+  with check (owner_id = auth.uid() and name = btrim(name) and char_length(name) between 1 and 80);
- drop policy if exists "task categories update" on task_categories;
- create policy "task categories update" on task_categories for update to authenticated
--  using (true) with check (name = btrim(name) and char_length(name) between 1 and 80);
-+  using (owner_id = auth.uid())
-+  with check (owner_id = auth.uid() and name = btrim(name) and char_length(name) between 1 and 80);
+   function scrub(event) {
+     if (event.type === 'pointermove' && event.pointerType === 'mouse' && !event.buttons) return
+     const box = event.currentTarget.getBoundingClientRect()
+     const position = ((event.clientX - box.left) / box.width) * W
+     const index = Math.round(((position - LEFT) / (W - LEFT - RIGHT)) * (days.length - 1))
+-    onPick(days[Math.max(0, Math.min(days.length - 1, index))].date)
++    const { date } = days[Math.max(0, Math.min(days.length - 1, index))]
++    if (event.type === 'pointerdown' || date !== scrubbed.current) tick()
++    scrubbed.current = date
++    onPick(date)
+   }
  
- drop policy if exists "tasks read own and shared" on tasks;
- create policy "tasks read own and shared" on tasks for select to authenticated
-@@ -434,7 +456,7 @@ begin
-   if exists (
-     select 1
-     from public.member_invite_acceptances
--    where invite_token = v_invite.token and member_id = v_user
-+    where member_invite_acceptances.invite_token = v_invite.token and member_id = v_user
-   ) then
-     return v_invite.inviter_id;
-   end if;
-   
+   return (
+diff --git a/src/habits/Habits.css b/src/habits/Habits.css
+index ec35489..1679b3b 100644
+--- a/src/habits/Habits.css
++++ b/src/habits/Habits.css
+@@ -151,6 +151,23 @@
+   .hb-meter i, .hb-versus-bar i, .hb-check, .hb-chevron, .hb-quick { transition:none }
+ }
+ 
++/* This week, one progress ring per day */
++.hb-weekstrip { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:2px }
++.hb-weekstrip button { display:grid; justify-items:center; gap:5px; min-width:0; padding:8px 0; border:0; border-radius:14px; background:transparent; color:var(--muted); font:inherit; font-size:.72rem; font-weight:700; cursor:pointer; transition:background-color .2s, transform .25s var(--spring) }
++.hb-weekstrip button:active:not(:disabled) { transform:scale(.92) }
++.hb-weekstrip button.today { color:var(--brand) }
++.hb-weekstrip button.on { background:color-mix(in srgb,var(--brand) 13%,var(--card)); color:var(--ink) }
++.hb-weekstrip button:disabled { opacity:.4; cursor:default }
++.hb-ring { display:grid; place-items:center; width:100%; max-width:38px; aspect-ratio:1 }
++.hb-ring > * { grid-area:1 / 1 }
++.hb-ring svg { width:100%; height:100%; transform:rotate(-90deg) }
++.hb-ring circle { fill:none; stroke:var(--line); stroke-width:4 }
++.hb-ring circle.fill { stroke:var(--brand); stroke-linecap:round; transition:stroke-dasharray .55s var(--ease-out) }
++.hb-weekstrip .full circle.fill { stroke:var(--down) }
++.hb-ring b { font-size:.74rem; font-variant-numeric:tabular-nums }
++.hb-entry { display:grid; gap:10px; min-width:0; margin:0; padding:0; border:0 }
++.hb-entry:disabled, .hb-check:disabled { opacity:.45 }
++
+ /* Motion */
+ .hb-tabs { position:relative; display:grid; grid-template-columns:repeat(2,1fr); gap:0; padding:4px; border-radius:16px; background:var(--line); overflow:hidden }
+ .hb-tabs .chip { position:relative; border:0; background:transparent; color:var(--muted); box-shadow:none }
+diff --git a/src/habits/Habits.jsx b/src/habits/Habits.jsx
+index 27ac5ce..da9d1c9 100644
+--- a/src/habits/Habits.jsx
++++ b/src/habits/Habits.jsx
+@@ -4,10 +4,11 @@ import {
+ } from './habitsDb.js'
+ import { GroupInviteSheet, GroupSheet, HabitDetailSheet, HabitFormSheet, LeaderRow } from './HabitSheets.jsx'
+ import {
+-  GROUP_KINDS, SORTS, addDays, combineStats, formatValue, initials, isDone, isLimit, lastDays, progressText, quickStep, rankRows, todayISO, weekdayLetter,
++  GROUP_KINDS, SORTS, addDays, combineStats, formatValue, initials, isDone, isLimit, dayLabel, lastDays, progressText, quickStep, rankRows, todayISO, weekdayLetter,
+ } from './habitUtils.js'
+ import './Habits.css'
+ import StreakFlame from './StreakFlame.jsx'
++import WeekStrip, { habitsOn } from './WeekStrip.jsx'
+ import Toast from '../shared/Toast.jsx'
+ import { tick } from '../shared/motion.js'
+ 
+@@ -24,6 +25,8 @@ function useToday() {
+ }
+ 
+ const TABS = [['today', 'Today'], ['board', 'Leaderboard']]
++// The database accepts changes to logs this many days back.
++const EDITABLE_DAYS = 3
+ 
+ // Last loaded data, so coming back to Habits shows it at once while it refreshes.
+ let cache = null
+@@ -31,6 +34,7 @@ let cache = null
+ export default function Habits({ user, addToken, onAddHandled, notice }) {
+   const today = useToday()
+   const [tab, setTab] = useState('today')
++  const [pickedDate, setPickedDate] = useState('') // '' follows today
+   const [data, setData] = useState(() => (cache?.key === `${user.id}|${today}` ? cache.data : { habits: [], groups: [], network: [], myLogs: [], stats: [] }))
+   const [loading, setLoading] = useState(() => cache?.key !== `${user.id}|${today}`)
+   const [direction, setDirection] = useState(0) // which way the next section slides in
+@@ -47,7 +51,7 @@ export default function Habits({ user, addToken, onAddHandled, notice }) {
+   // Swipe left or right to move between sections. Buttons are allowed as a starting point
+   // because habit cards fill most of the screen; a drag does not fire their click.
+   function startTabSwipe(event) {
+-    if (event.pointerType !== 'touch' || event.target.closest('input, select, textarea, .hb-groups, .hb-sorts')) return
++    if (event.pointerType !== 'touch' || event.target.closest('input, select, textarea, .hb-weekstrip, .hb-groups, .hb-sorts')) return
+     swipeOrigin.current = { x: event.clientX, y: event.clientY }
+   }
+ 
+@@ -118,23 +122,28 @@ export default function Habits({ user, addToken, onAddHandled, notice }) {
+   // A stored 0 means "missed"; no row at all means "not logged yet".
+   const missedDays = useMemo(() => new Set(data.myLogs.filter((log) => log.value === 0).map((log) => `${log.habit_id}|${log.log_date}`)), [data.myLogs])
+ 
++  const date = pickedDate && pickedDate < today ? pickedDate : today
++  const isToday = date === today
++  const readOnly = date < addDays(today, -EDITABLE_DAYS)
++  const hasLog = (habitId, day) => logValue(habitId, day) > 0 || missedDays.has(`${habitId}|${day}`)
++
+   async function refreshStats() {
+     try { const stats = await getHabitStats(today); setData((current) => ({ ...current, stats })) } catch (e) { setError(e.message || 'Could not refresh') }
+   }
+ 
+   // Optimistic: update the card at once, then confirm with the server. null clears the day.
+-  async function logToday(habit, value) {
+-    const key = (log) => log.habit_id === habit.id && log.log_date === today
++  async function logDay(habit, date, value) {
++    const key = (log) => log.habit_id === habit.id && log.log_date === date
+     const previous = data.myLogs.find(key)
+     setData((current) => ({
+       ...current,
+       myLogs: value !== null
+-        ? [...current.myLogs.filter((log) => !key(log)), { habit_id: habit.id, member_id: user.id, log_date: today, value }]
++        ? [...current.myLogs.filter((log) => !key(log)), { habit_id: habit.id, member_id: user.id, log_date: date, value }]
+         : current.myLogs.filter((log) => !key(log)),
+     }))
+     try {
+-      if (value !== null) await saveHabitLog(habit.id, user.id, today, value)
+-      else await clearHabitLog(habit.id, user.id, today)
++      if (value !== null) await saveHabitLog(habit.id, user.id, date, value)
++      else await clearHabitLog(habit.id, user.id, date)
+       await refreshStats()
+       if (isDone(habit, value)) flash({ title: 'Nice, logged', detail: habit.title })
+       else if (value === 0) flash({ title: 'Logged as missed', detail: habit.title, tone: 'neutral' })
+@@ -158,10 +167,11 @@ export default function Habits({ user, addToken, onAddHandled, notice }) {
+     return grouped
+   }, [data.habits, data.groups])
+ 
+-  const personal = data.habits.filter((habit) => !habit.group_id)
++  const dayHabits = habitsOn(data.habits, date, hasLog)
++  const personal = dayHabits.filter((habit) => !habit.group_id)
+   const todaySections = [
+     ...(personal.length ? [{ id: 'me', label: 'Just me', habits: personal }] : []),
+-    ...sections.map(({ group, habits }) => ({ id: group.id, label: group.name, habits })),
++    ...sections.map(({ group, habits }) => ({ id: group.id, label: group.name, habits: habits.filter((habit) => dayHabits.includes(habit)) })),
+   ]
+   const toggleSection = (id) => setCollapsedGroups((current) => {
+     const next = new Set(current)
+@@ -170,7 +180,7 @@ export default function Habits({ user, addToken, onAddHandled, notice }) {
+     return next
+   })
+   const detailHabit = sheet?.type === 'detail' || sheet?.type === 'edit' ? data.habits.find((habit) => habit.id === sheet.habitId) : null
+-  const doneToday = data.habits.filter((habit) => isDone(habit, logValue(habit.id, today))).length
++  const doneCount = dayHabits.filter((habit) => isDone(habit, logValue(habit.id, date))).length
+ 
+   function card(habit) {
+     const rows = statsByHabit.get(habit.id) || []
+@@ -178,18 +188,18 @@ export default function Habits({ user, addToken, onAddHandled, notice }) {
+     const ranked = rankRows(rows, 'streak')
+     const myRank = ranked.find((row) => row.member_id === user.id)
+     const leader = ranked[0]
+-    const value = logValue(habit.id, today)
++    const value = logValue(habit.id, date)
+     return (
+       <HabitCard
+-        key={habit.id} habit={habit} stat={mine} value={value} today={today}
+-        weekValue={(date) => logValue(habit.id, date)}
+-        isMissed={(date) => missedDays.has(`${habit.id}|${date}`)}
++        key={`${habit.id}|${date}`} habit={habit} stat={mine} value={value} today={today} date={date} readOnly={readOnly}
++        weekValue={(day) => logValue(habit.id, day)}
++        isMissed={(day) => missedDays.has(`${habit.id}|${day}`)}
+         standing={groupById.has(habit.group_id) && ranked.length > 1 && myRank
+           ? (myRank.rank === 1
+             ? (ranked.filter((row) => row.rank === 1).length === 1 ? 'You lead\u00a0🏁' : 'Tied for 1st')
+             : `#${myRank.rank} of ${ranked.length} · ${names.get(leader.member_id) || 'Someone'} leads`)
+           : ''}
+-        onSave={(next) => logToday(habit, next)}
++        onSave={(next) => logDay(habit, date, next)}
+         onOpen={() => setSheet({ type: 'detail', habitId: habit.id })}
+       />
+     )
+@@ -223,11 +233,14 @@ export default function Habits({ user, addToken, onAddHandled, notice }) {
+           {tab === 'today' && (
+             <div className="hb-today">
+               {data.habits.length > 0 && (
+-                <div className="hb-summary card">
+-                  <strong>{doneToday} of {data.habits.length}</strong>
+-                  <span>done today</span>
+-                  <span className="hb-meter" aria-hidden="true"><i style={{ width: `${(doneToday / data.habits.length) * 100}%` }} /></span>
+-                </div>
++                <>
++                  <WeekStrip habits={data.habits} today={today} selected={date} logValue={logValue} hasLog={hasLog} onSelect={setPickedDate} />
++                  <div className="hb-summary card">
++                    <strong>{doneCount} of {dayHabits.length}</strong>
++                    <span>done {isToday ? 'today' : `· ${dayLabel(date, today)}`}{readOnly ? ' · view only' : ''}</span>
++                    <span className="hb-meter" aria-hidden="true"><i style={{ width: `${dayHabits.length ? (doneCount / dayHabits.length) * 100 : 0}%` }} /></span>
++                  </div>
++                </>
+               )}
+               {data.habits.length === 0 && (
+                 <div className="hb-empty card">
+@@ -239,7 +252,7 @@ export default function Habits({ user, addToken, onAddHandled, notice }) {
+               )}
+               {todaySections.map(({ id, label, habits }) => {
+                 const open = !collapsedGroups.has(id)
+-                const complete = habits.filter((habit) => isDone(habit, logValue(habit.id, today))).length
++                const complete = habits.filter((habit) => isDone(habit, logValue(habit.id, date))).length
+                 const group = groupById.get(id) // undefined for "Just me"
+                 const count = <span className={`hb-section-count${habits.length && complete === habits.length ? ' all' : ''}`}>{complete}/{habits.length} done</span>
+                 return (
+@@ -394,11 +407,12 @@ export default function Habits({ user, addToken, onAddHandled, notice }) {
+ }
+ 
+ // One habit on the Today tab --------------------------------------------------------------------------------------
+-function HabitCard({ habit, stat, value, today, weekValue, isMissed, standing, onSave, onOpen }) {
++function HabitCard({ habit, stat, value, today, date, readOnly, weekValue, isMissed, standing, onSave, onOpen }) {
+   const [draft, setDraft] = useState('') // a custom amount to add
+   const [custom, setCustom] = useState(false)
+   const done = isDone(habit, value)
+-  const missed = habit.kind === 'check' && isMissed(today)
++  const missed = habit.kind === 'check' && isMissed(date)
++  const onDay = date === today ? ' today' : ''
+   const tapTimer = useRef(0)
+   const [pressed, setPressed] = useState(false) // instant feedback while waiting for a second tap
+   const [burst, setBurst] = useState(false) // celebrate only a change made just now
+@@ -440,23 +454,23 @@ function HabitCard({ habit, stat, value, today, weekValue, isMissed, standing, o
+           <strong>{habit.title}</strong>
+           <small>{habit.kind === 'number' ? `${progressText(habit, value)}${isLimit(habit)
+             ? (Number(value) > habit.target ? ` · ${formatValue(value - habit.target)} over` : ` · limit`)
+-            : left ? ` · ${left.toLocaleString('en-IN')} to go` : ''}` : done ? 'Done today' : missed ? 'Missed today' : 'Not done yet'}{standing ? ` · ${standing}` : ''}</small>
++            : left ? ` · ${left.toLocaleString('en-IN')} to go` : ''}` : done ? `Done${onDay}` : missed ? `Missed${onDay}` : date === today ? 'Not done yet' : 'Not done'}{standing ? ` · ${standing}` : ''}</small>
+         </span>
+         <StreakFlame streak={streak} />
+       </button>
+ 
+       <div className="hb-card-body">
+         <span className="hb-week" aria-label="Last 7 days">
+-          {days.map((date) => {
+-            const dayValue = weekValue(date)
+-            const state = isDone(habit, dayValue) ? ' done' : dayValue > 0 || isMissed(date) ? ' part' : ''
+-            return <span key={date} className={`hb-day${state}${date === today ? ' today' : ''}`}><i />{weekdayLetter(date)}</span>
++          {days.map((day) => {
++            const dayValue = weekValue(day)
++            const state = isDone(habit, dayValue) ? ' done' : dayValue > 0 || isMissed(day) ? ' part' : ''
++            return <span key={day} className={`hb-day${state}${day === date ? ' today' : ''}`}><i />{weekdayLetter(day)}</span>
+           })}
+         </span>
+ 
+         {!isNumber && (
+           <button
+-            type="button" className={`hb-check${done ? ' on' : ''}${missed ? ' miss' : ''}${pressed ? ' pressed' : ''}${burst && done ? ' burst' : ''}`} onClick={tapCheck}
++            type="button" className={`hb-check${done ? ' on' : ''}${missed ? ' miss' : ''}${pressed ? ' pressed' : ''}${burst && done ? ' burst' : ''}`} onClick={tapCheck} disabled={readOnly}
+             aria-label={done || missed ? `Clear ${habit.title}` : `Mark ${habit.title} done. Double tap to mark missed`}
+             title="Tap: done. Double tap: missed."
+           >
+@@ -466,7 +480,7 @@ function HabitCard({ habit, stat, value, today, weekValue, isMissed, standing, o
+       </div>
+ 
+       {isNumber && (
+-        <>
++        <fieldset className="hb-entry" disabled={readOnly}>
+           <span className={`hb-meter hb-progress${isLimit(habit) && value > habit.target ? ' over' : ''}`} aria-hidden="true"><i style={{ width: `${percent}%` }} /></span>
+           {custom ? (
+             <form className="hb-custom" onSubmit={(event) => {
+@@ -488,7 +502,7 @@ function HabitCard({ habit, stat, value, today, weekValue, isMissed, standing, o
+               <button type="button" className="hb-quick" onClick={() => setCustom(true)}>Other</button>
+             </div>
+           )}
+-        </>
++        </fieldset>
+       )}
+     </article>
+   )
+diff --git a/src/habits/WeekStrip.jsx b/src/habits/WeekStrip.jsx
+new file mode 100644
+index 0000000..ebc9a64
+--- /dev/null
++++ b/src/habits/WeekStrip.jsx
+@@ -0,0 +1,41 @@
++import { isDone, isoDate, weekDays, weekdayLetter } from './habitUtils.js'
++import { tick } from '../shared/motion.js'
++
++const CIRCUMFERENCE = 2 * Math.PI * 15
++
++// The habits that already existed on a date, plus any with an entry for it.
++export function habitsOn(habits, date, hasLog) {
++  return habits.filter((habit) => !habit.created_at || isoDate(new Date(habit.created_at)) <= date || hasLog(habit.id, date))
++}
++
++// This week, Sunday to Saturday. Each ring fills with the share of habits done that day.
++export default function WeekStrip({ habits, today, selected, logValue, hasLog, onSelect }) {
++  return (
++    <div className="hb-weekstrip" role="group" aria-label="This week">
++      {weekDays(today).map((date) => {
++        const future = date > today
++        const due = future ? [] : habitsOn(habits, date, hasLog)
++        const done = due.filter((habit) => isDone(habit, logValue(habit.id, date))).length
++        const share = due.length ? done / due.length : 0
++        const day = Number(date.slice(8))
++        return (
++          <button
++            type="button" key={date} disabled={future} aria-pressed={date === selected}
++            aria-label={future ? `${date}, upcoming` : `${date}, ${done} of ${due.length} done`}
++            className={`${date === selected ? 'on' : ''}${date === today ? ' today' : ''}${share === 1 ? ' full' : ''}`}
++            onClick={() => { tick(); onSelect(date) }}
++          >
++            <span>{weekdayLetter(date)}</span>
++            <span className="hb-ring">
++              <svg viewBox="0 0 36 36" aria-hidden="true">
++                <circle cx="18" cy="18" r="15" />
++                {share > 0 && <circle className="fill" cx="18" cy="18" r="15" style={{ strokeDasharray: `${share * CIRCUMFERENCE} ${CIRCUMFERENCE}` }} />}
++              </svg>
++              <b>{day}</b>
++            </span>
++          </button>
++        )
++      })}
++    </div>
++  )
++}
+diff --git a/src/habits/habitUtils.js b/src/habits/habitUtils.js
+index 24c32cd..743fbdc 100644
+--- a/src/habits/habitUtils.js
++++ b/src/habits/habitUtils.js
+@@ -13,6 +13,13 @@ export function lastDays(count, today = todayISO()) {
+   return Array.from({ length: count }, (_, index) => addDays(today, index - (count - 1)))
+ }
+ 
++// The calendar week holding `today`, Sunday to Saturday.
++export function weekDays(today = todayISO()) {
++  const [year, month, day] = today.split('-').map(Number)
++  const weekday = new Date(year, month - 1, day).getDay()
++  return Array.from({ length: 7 }, (_, index) => addDays(today, index - weekday))
++}
++
+ export function weekdayLetter(iso) {
+   const [year, month, day] = iso.split('-').map(Number)
+   return new Intl.DateTimeFormat('en-IN', { weekday: 'narrow' }).format(new Date(year, month - 1, day))
+diff --git a/src/shared/motion.css b/src/shared/motion.css
+index 8b05d12..6431fda 100644
+--- a/src/shared/motion.css
++++ b/src/shared/motion.css
+@@ -1,8 +1,10 @@
+ /* Motion and touch feel shared by every screen. */
+ :root { --ease-out:cubic-bezier(.2,.9,.25,1); --spring:cubic-bezier(.34,1.56,.64,1) }
+ 
+-/* Controls behave like app controls: no text selection, callout or double-tap zoom. */
+-button, .bottom-actions, .topbar, .card-head { -webkit-user-select:none; user-select:none; -webkit-touch-callout:none }
++/* Behave like an app: a long press never selects text or opens a callout. Fields stay selectable. */
++body { -webkit-user-select:none; user-select:none; -webkit-touch-callout:none }
++input, textarea, [contenteditable]:not([contenteditable="false"]) { -webkit-user-select:text; user-select:text; -webkit-touch-callout:default }
++/* Controls: no double-tap zoom. */
+ button { touch-action:manipulation }
+ 
+ .sheet, .invite-dialog { animation:sheet-in .36s var(--ease-out) backwards }
+diff --git a/src/shared/motion.js b/src/shared/motion.js
+index d4e74c0..7f765cc 100644
+--- a/src/shared/motion.js
++++ b/src/shared/motion.js
+@@ -4,7 +4,7 @@ import './motion.css'
+ 
+ const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
+ 
+-export function tick(ms = 10) {
++export function tick(ms = 20) {
+   navigator.vibrate?.(ms) // Android only; iOS has no vibration API
+ }
+  
