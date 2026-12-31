@@ -21,7 +21,7 @@ export default function HabitStats({ habit, stat, logs, today }) {
   const active = days.find((day) => day.date === picked) || days[days.length - 1]
 
   const tiles = [
-    ['Current streak', `🔥 ${stat?.current_streak ?? 0}`],
+    ['Logging streak', `🔥 ${stat?.current_streak ?? 0}`],
     ['Best streak', `${stat?.best_streak ?? 0}`],
     ['Goal met', sum.rate === null ? '–' : `${sum.rate}%`, `${sum.met} of ${sum.counted} days`],
     ...(isNumber ? [

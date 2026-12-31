@@ -62,6 +62,14 @@ export function progressText(habit, value) {
   return `${Number(value || 0).toLocaleString('en-IN')} / ${Number(habit.target).toLocaleString('en-IN')}${unit}`
 }
 
+// The database accepts changes to logs this many days back.
+export const EDITABLE_DAYS = 7
+
+// Share of logged days (last 30) on which the goal was met. null until something is logged.
+export const successRate = (row) => (row?.logged_30 ? Math.round((row.done_30 / row.logged_30) * 100) : null)
+
+export const daysText = (count) => `${count} day${count === 1 ? '' : 's'}`
+
 // Badges are derived from stats, so they can never drift out of sync with the logs.
 export const BADGES = [
   { id: 'first', emoji: '🌱', label: 'First check-in', earned: (s) => s.total_done >= 1 },
@@ -97,13 +105,14 @@ export function combineStats(statRows) {
   const byMember = new Map()
   for (const row of statRows) {
     const total = byMember.get(row.member_id) || {
-      member_id: row.member_id, current_streak: 0, best_streak: 0, total_done: 0, done_7: 0, done_30: 0, points: 0,
+      member_id: row.member_id, current_streak: 0, best_streak: 0, total_done: 0, done_7: 0, done_30: 0, logged_30: 0, points: 0,
     }
     total.current_streak = Math.max(total.current_streak, row.current_streak)
     total.best_streak = Math.max(total.best_streak, row.best_streak)
     total.total_done += row.total_done
     total.done_7 += row.done_7
     total.done_30 += row.done_30
+    total.logged_30 += row.logged_30 || 0
     total.points += row.points
     byMember.set(row.member_id, total)
   }

@@ -264,3 +264,25 @@
 .hb-cal button.done { background:var(--down) }
 .hb-cal button.part { background:var(--up) }
 .hb-cal button.picked { outline:2px solid var(--ink); outline-offset:1px }
+
+/* Logging streak: waiting state, missed-day banner and explainer */
+.hb-streak.waiting { color:var(--muted); box-shadow:inset 0 0 0 1.5px var(--line) }
+.waiting .hb-fire path { opacity:.6 }
+.hb-day.going i { background:var(--warm) }
+.hb-rate { margin:0; color:var(--muted); font-size:.74rem; font-variant-numeric:tabular-nums }
+.hb-banner { display:grid; gap:10px; padding:14px; border:1px solid color-mix(in srgb,var(--warm) 40%,var(--line)); background:color-mix(in srgb,var(--warm) 8%,var(--card)) }
+.hb-banner h3 { margin:0; font-size:1rem }
+.hb-banner p { margin:0; color:var(--muted); font-size:.82rem }
+.hb-banner ul { display:grid; gap:10px; margin:0; padding:0; list-style:none }
+.hb-banner li { display:grid; grid-template-columns:minmax(0,1fr) auto auto; align-items:center; gap:8px }
+.hb-banner li span { display:grid; min-width:0 }
+.hb-banner li strong { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:.9rem }
+.hb-banner li small { color:var(--muted); font-size:.76rem }
+.hb-banner .hb-quick { padding:0 12px; font-size:.82rem }
+.hb-banner .hb-quick.miss { background:color-mix(in srgb,var(--up) 12%,var(--card)); color:var(--up) }
+.hb-help { color:var(--muted); font-size:.8rem }
+.hb-help summary { min-height:40px; display:flex; align-items:center; justify-content:center; font-weight:700; color:var(--brand); cursor:pointer }
+.hb-help ul { display:grid; gap:8px; margin:0; padding:14px 16px; list-style:none }
+.hb-help i { display:inline-block; width:10px; height:10px; margin-right:8px; border-radius:50%; background:var(--line) }
+.hb-help i.done { background:var(--down) }
+.hb-help i.part { background:var(--up) }

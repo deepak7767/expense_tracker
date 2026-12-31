@@ -16,14 +16,17 @@ A fourth section of the app, next to Expenses and Tasks. Habits belong to a grou
 
 ## Rules
 
-- **Missed** (yes/no habits): double tap the check to log a miss. It is stored as a value of 0 and ends the current streak at once. Tap again to clear it.
-- **Streak**: consecutive done days. A streak stays alive until the end of the *next* day, so
-  at 9am you still have today to keep it. Miss a whole day and it resets to 0 (your best streak is kept).
+- **Missed**: double tap a yes/no check, or choose "Missed it" in the banner. It is stored as 0,
+  shows red, earns no points and keeps the logging streak.
+- **Logging streak**: consecutive logged days, achieved or not. An unlogged past day greys the
+  flame and shows a banner; the streak breaks only once that day is more than 7 days old.
+- **Success rate**: share of logged days in the last 30 on which the goal was met.
+- **Editing**: entries can be added or changed for today and the previous 7 days.
 - **Points**: 10 per done day, plus 5 bonus on every day that is the 7th or later of an unbroken run.
   Example: an 8-day run is 8 x 10 + 2 x 5 = 90.
 - **Badges** (derived, never stored): First check-in, 7 / 30 / 100 / 365-day streak, 50 and 100 days done.
-- **Back-filling**: you can log today and the previous 3 days, never further and never the future.
-  This is enforced in the database, not just the UI.
+- **Back-filling**: never further than 7 days and never the future. This is enforced in the database,
+  not just the UI.
 - **Time zones**: the app sends your local date, so streaks follow your calendar, not the server's.
 - **Ties** share a rank. Nobody is crowned by an arbitrary tiebreak.
 - You only ever write your own logs. Nobody can log on someone else's behalf.

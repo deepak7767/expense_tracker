@@ -931,7 +931,7 @@ create trigger touch_task before insert or update on public.tasks
 --   kind          'check'  = yes/no each day (target is 1)
 --                 'number' = measurable daily target, e.g. 8000 steps, 2 litres
 --   done day      a day whose logged value is >= the habit's target
---   streak        consecutive done days. A streak stays alive until the end of the
+--   streak        consecutive logged days, achieved or not. A streak stays alive until the end of the
 --                 following day, so it is not lost before you have had your chance today.
 --   points        10 per done day, plus 5 bonus for each day that is the 7th or later
 --                 day of an unbroken run. Badges are derived from streaks and totals.
@@ -1167,19 +1167,19 @@ create policy "habit logs insert own" on public.habit_logs for insert to authent
   with check (
     member_id = auth.uid()
     and public.is_habit_participant(habit_id, auth.uid())
-    and log_date between current_date - 3 and current_date + 1
+    and log_date between current_date - 7 and current_date + 1
   );
 drop policy if exists "habit logs update own" on public.habit_logs;
 create policy "habit logs update own" on public.habit_logs for update to authenticated
-  using (member_id = auth.uid() and log_date between current_date - 3 and current_date + 1)
+  using (member_id = auth.uid() and log_date between current_date - 7 and current_date + 1)
   with check (
     member_id = auth.uid()
     and public.is_habit_participant(habit_id, auth.uid())
-    and log_date between current_date - 3 and current_date + 1
+    and log_date between current_date - 7 and current_date + 1
   );
 drop policy if exists "habit logs delete own" on public.habit_logs;
 create policy "habit logs delete own" on public.habit_logs for delete to authenticated
-  using (member_id = auth.uid() and log_date between current_date - 3 and current_date + 1);
+  using (member_id = auth.uid() and log_date between current_date - 7 and current_date + 1);
 
 -- Names come from this function, not a broader members policy.
 create or replace function public.habit_network_names() returns table (id uuid, name text)
@@ -1369,6 +1369,8 @@ grant execute on function public.remove_habit_group_member(uuid, uuid) to authen
 -- One row per (habit, participant) for every habit the caller can see. p_today is the
 -- caller's local date, so streaks follow their calendar rather than the server's.
 -- Runs as the caller, so Row Level Security decides which habits and logs are counted.
+-- The result columns changed, which "create or replace" cannot do.
+drop function if exists public.habit_stats_all(date);
 create or replace function public.habit_stats_all(p_today date)
 returns table (
   habit_id uuid,
@@ -1380,7 +1382,9 @@ returns table (
   done_30 integer,
   total_value numeric,
   today_value numeric,
-  points integer
+  points integer,
+  logged_30 integer,
+  missing_days date[]
 )
 language sql stable set search_path = public, pg_temp as $$
   with parts as (
@@ -1402,39 +1406,62 @@ language sql stable set search_path = public, pg_temp as $$
       d.log_date - (row_number() over (partition by d.habit_id, d.member_id order by d.log_date))::integer as island
     from logs d where d.is_done
   ),
-  -- A streak counts days with an entry, whether or not the target was met.
-  entry_days as (
-    select d.habit_id, d.member_id, d.log_date,
-      d.log_date - (row_number() over (partition by d.habit_id, d.member_id order by d.log_date))::integer as island
-    from logs d where d.value > 0
-  ),
-  -- A logged 0 is an explicit miss; it ends any streak before it.
-  misses as (
-    select x.habit_id, x.member_id, max(x.log_date) as last_miss
-    from logs x where x.value = 0 group by x.habit_id, x.member_id
-  ),
   ranked as (
     select r.habit_id, r.member_id, r.log_date, r.island,
       row_number() over (partition by r.habit_id, r.member_id, r.island order by r.log_date) as run_pos
     from done_days r
   ),
-  islands as (
-    select i.habit_id, i.member_id, max(i.log_date) as last_day, count(*)::integer as len
-    from entry_days i group by i.habit_id, i.member_id, i.island
+  -- The logging streak counts days with any entry, achieved or missed (value 0).
+  -- Strict runs of consecutive days give the best streak.
+  entry_days as (
+    select d.habit_id, d.member_id, d.log_date,
+      d.log_date - (row_number() over (partition by d.habit_id, d.member_id order by d.log_date))::integer as island,
+      lag(d.log_date) over (partition by d.habit_id, d.member_id order by d.log_date) as prev_date
+    from logs d
+  ),
+  bests as (
+    select b.habit_id, b.member_id, max(b.len)::integer as best_streak
+    from (
+      select habit_id, member_id, count(*) as len from entry_days group by habit_id, member_id, island
+    ) b group by b.habit_id, b.member_id
+  ),
+  -- A gap breaks the current streak only once one of its days is too old to fill in
+  -- (more than 7 days back). Until then the streak waits and the gap is not counted.
+  marked as (
+    select e.habit_id, e.member_id, e.log_date,
+      count(*) filter (where e.log_date - e.prev_date > 1 and e.prev_date + 1 < p_today - 7)
+        over (partition by e.habit_id, e.member_id order by e.log_date) as chain
+    from entry_days e
+  ),
+  chains as (
+    select distinct on (c.habit_id, c.member_id)
+      c.habit_id, c.member_id, min(c.log_date) as first_day, max(c.log_date) as last_day, count(*)::integer as len
+    from marked c
+    group by c.habit_id, c.member_id, c.chain
+    order by c.habit_id, c.member_id, c.chain desc
   ),
   streaks as (
-    select s.habit_id, s.member_id,
-      coalesce(max(s.len) filter (where s.last_day >= p_today - 1 and (m.last_miss is null or s.last_day > m.last_miss)), 0) as current_streak,
-      max(s.len) as best_streak
-    from islands s
-    left join misses m on m.habit_id = s.habit_id and m.member_id = s.member_id
-    group by s.habit_id, s.member_id
+    select b.habit_id, b.member_id,
+      case when c.last_day >= p_today - 8 then c.len else 0 end as current_streak,
+      b.best_streak,
+      case when c.last_day >= p_today - 8 then array(
+        select day::date
+        from generate_series(greatest(c.first_day + 1, p_today - 7)::timestamp, (p_today - 1)::timestamp, interval '1 day') day
+        where not exists (
+          select 1 from logs l where l.habit_id = c.habit_id and l.member_id = c.member_id and l.log_date = day::date
+        )
+        order by day desc
+      ) else '{}'::date[] end as missing_days
+    from bests b
+    join chains c on c.habit_id = b.habit_id and c.member_id = b.member_id
   ),
   agg as (
     select a.habit_id, a.member_id,
       (count(*) filter (where a.is_done))::integer as total_done,
       (count(*) filter (where a.is_done and a.log_date > p_today - 7))::integer as done_7,
       (count(*) filter (where a.is_done and a.log_date > p_today - 30))::integer as done_30,
+      -- Today counts towards the success rate only once it is achieved or marked missed.
+      (count(*) filter (where a.log_date > p_today - 30 and (a.log_date < p_today or a.is_done or a.value = 0)))::integer as logged_30,
       sum(a.value) as total_value,
       coalesce(sum(a.value) filter (where a.log_date = p_today), 0) as today_value
     from logs a group by a.habit_id, a.member_id
@@ -1452,7 +1479,9 @@ language sql stable set search_path = public, pg_temp as $$
     coalesce(a.done_30, 0),
     coalesce(a.total_value, 0),
     coalesce(a.today_value, 0),
-    coalesce(t.points, 0)
+    coalesce(t.points, 0),
+    coalesce(a.logged_30, 0),
+    coalesce(s.missing_days, '{}'::date[])
   from parts p
   left join streaks s on s.habit_id = p.habit_id and s.member_id = p.member_id
   left join agg a on a.habit_id = p.habit_id and a.member_id = p.member_id

@@ -5,6 +5,7 @@ import {
   revokeHabitGroupInvite, saveHabitLog, updateHabit,
 } from './habitsDb.js'
 import {
+  EDITABLE_DAYS, successRate,
   GROUP_KINDS, HABIT_EMOJIS, SORTS, addDays, badgesFor, dayLabel, formatValue, initials, isDone, lastDays, rankRows, todayISO,
 } from './habitUtils.js'
 import HabitStats from './HabitStats.jsx'
@@ -152,7 +153,7 @@ export function LeaderRow({ row, name, isMe, habit, logs = [], days, weekMax = 7
       <div className="hb-leader-main">
         <strong>{isMe ? 'You' : name}</strong>
         <small>
-          🔥 {row.current_streak} · {row.points} pts · {row.done_7}/{weekMax} this week
+          🔥 {row.current_streak} · {row.points} pts{successRate(row) === null ? '' : ` · ${successRate(row)}% achieved`} · {row.done_7}/{weekMax} this week
           {habit?.kind === 'number' && ` · ${Number(row.total_value).toLocaleString('en-IN')}${habit.unit ? ` ${habit.unit}` : ''} total`}
         </small>
         {days && (
@@ -174,7 +175,7 @@ export function LeaderRow({ row, name, isMe, habit, logs = [], days, weekMax = 7
 export function HabitDetailSheet({ habit, group, rows, names, userId, onClose, onChanged, onEdit, onDeleted }) {
   const today = todayISO()
   const days = useMemo(() => lastDays(14, today), [today])
-  const loggable = useMemo(() => lastDays(4, today).reverse(), [today])
+  const loggable = useMemo(() => lastDays(EDITABLE_DAYS + 1, today).reverse(), [today])
   const [logs, setLogs] = useState([])
   const [date, setDate] = useState(today)
   const [history, setHistory] = useState(null) // my own logs, for the progress stats
