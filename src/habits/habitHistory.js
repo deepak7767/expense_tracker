@@ -21,7 +21,8 @@ export function habitSeries(habit, logs, range, today, createdOn) {
 export function summarise(habit, days, today) {
   const counted = days.filter((day) => day.date !== today || day.value !== null)
   const logged = days.filter((day) => day.value !== null)
-  const values = logged.map((day) => day.value)
+  // 0 means "couldn't count", so it must not pull the average or lowest day down.
+  const values = logged.map((day) => day.value).filter((value) => value > 0)
   const met = counted.filter((day) => day.done).length
   const total = values.reduce((sum, value) => sum + value, 0)
   return {
@@ -29,7 +30,7 @@ export function summarise(habit, days, today) {
     counted: counted.length,
     rate: counted.length ? Math.round((met / counted.length) * 100) : null,
     total,
-    average: logged.length ? total / logged.length : null,
+    average: values.length ? total / values.length : null,
     best: values.length ? (habit.goal === 'at_most' ? Math.min(...values) : Math.max(...values)) : null,
   }
 }

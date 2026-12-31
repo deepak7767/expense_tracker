@@ -286,3 +286,5 @@
 .hb-help i { display:inline-block; width:10px; height:10px; margin-right:8px; border-radius:50%; background:var(--line) }
 .hb-help i.done { background:var(--down) }
 .hb-help i.part { background:var(--up) }
+.hb-skip { min-height:40px; border:0; background:transparent; color:var(--muted); font:inherit; font-size:.82rem; font-weight:700; text-decoration:underline; cursor:pointer }
+.hb-skip.on { color:var(--up); text-decoration:none }

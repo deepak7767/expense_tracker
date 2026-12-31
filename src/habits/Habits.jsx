@@ -428,6 +428,7 @@ function HabitCard({ habit, stat, waiting, value, today, date, readOnly, weekVal
   const [custom, setCustom] = useState(false)
   const done = isDone(habit, value)
   const missed = habit.kind === 'check' && isMissed(date)
+  const skipped = habit.kind === 'number' && isMissed(date) // logged, but no count
   const onDay = date === today ? ' today' : ''
   const tapTimer = useRef(0)
   const [pressed, setPressed] = useState(false) // instant feedback while waiting for a second tap
@@ -469,7 +470,7 @@ function HabitCard({ habit, stat, waiting, value, today, date, readOnly, weekVal
         <span className="hb-emoji-lg" aria-hidden="true">{habit.emoji || '🎯'}</span>
         <span className="hb-card-title">
           <strong>{habit.title}</strong>
-          <small>{habit.kind === 'number' ? `${progressText(habit, value)}${isLimit(habit)
+          <small>{skipped ? `Couldn’t count${onDay}` : habit.kind === 'number' ? `${progressText(habit, value)}${isLimit(habit)
             ? (Number(value) > habit.target ? ` · ${formatValue(value - habit.target)} over` : ` · limit`)
             : left ? ` · ${left.toLocaleString('en-IN')} to go` : ''}` : done ? `Done${onDay}` : missed ? `Missed${onDay}` : date === today ? 'Not done yet' : 'Not done'}{standing ? ` · ${standing}` : ''}</small>
         </span>
@@ -523,6 +524,11 @@ function HabitCard({ habit, stat, waiting, value, today, date, readOnly, weekVal
               <button type="button" className="hb-quick" onClick={() => add(step * 2)}>+{(step * 2).toLocaleString('en-IN')}</button>
               <button type="button" className="hb-quick" onClick={() => setCustom(true)}>Other</button>
             </div>
+          )}
+          {(skipped || !value) && !custom && (
+            <button type="button" className={`hb-skip${skipped ? ' on' : ''}`} aria-pressed={skipped} onClick={() => { tick(); onSave(skipped ? null : 0) }}>
+              {skipped ? '✕ Marked as couldn’t count · Undo' : `Couldn’t count ${date === today ? 'today' : 'this day'}`}
+            </button>
           )}
         </fieldset>
       )}

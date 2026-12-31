@@ -25,7 +25,7 @@ export default function StreakBanner({ items, today, onLog, onOpenDay }) {
             <button type="button" className="hb-quick" onClick={() => { tick(); if (habit.kind === 'check') onLog(habit, day, 1); else onOpenDay(habit, day) }}>
               {habit.kind === 'check' ? 'Did it' : 'Add amount'}
             </button>
-            <button type="button" className="hb-quick miss" onClick={() => { tick(); onLog(habit, day, 0) }}>Missed it</button>
+            <button type="button" className="hb-quick miss" onClick={() => { tick(); onLog(habit, day, 0) }}>{habit.kind === 'check' ? 'Missed it' : 'Couldn’t count'}</button>
           </li>
         ))}
       </ul>

@@ -25,7 +25,7 @@ export default function HabitStats({ habit, stat, logs, today }) {
     ['Best streak', `${stat?.best_streak ?? 0}`],
     ['Goal met', sum.rate === null ? '–' : `${sum.rate}%`, `${sum.met} of ${sum.counted} days`],
     ...(isNumber ? [
-      ['Daily average', sum.average === null ? '–' : short(sum.average), 'on logged days'],
+      ['Daily average', sum.average === null ? '–' : short(sum.average), 'on counted days'],
       [habit.goal === 'at_most' ? 'Lowest day' : 'Best day', sum.best === null ? '–' : short(sum.best)],
       ['Total', short(sum.total)],
     ] : [['Days done', `${stat?.total_done ?? 0}`, 'all time']]),
@@ -49,7 +49,7 @@ export default function HabitStats({ habit, stat, logs, today }) {
       <p className="hb-readout" aria-live="polite">
         <strong>{dayLabel(active.date, today)}</strong>
         <span className={active.value === null ? '' : active.done ? 'met' : 'short'}>
-          {active.value === null ? 'No entry' : isNumber ? `${full(active.value)} / ${full(habit.target)}${unit}` : active.done ? 'Done' : 'Missed'}
+          {active.value === null ? 'No entry' : isNumber && active.value === 0 ? 'Couldn’t count' : isNumber ? `${full(active.value)} / ${full(habit.target)}${unit}` : active.done ? 'Done' : 'Missed'}
         </span>
       </p>
 
@@ -71,7 +71,7 @@ function GoalChart({ habit, days, active, onPick }) {
   const max = Math.max(habit.target, ...days.map((day) => day.value ?? 0)) * 1.12
   const x = (index) => days.length === 1 ? (LEFT + W - RIGHT) / 2 : LEFT + (index / (days.length - 1)) * (W - LEFT - RIGHT)
   const y = (value) => TOP + (1 - value / max) * (H - TOP - BOTTOM)
-  const path = days.map((day, index) => day.value === null ? '' : `${index && days[index - 1].value !== null ? 'L' : 'M'}${x(index)} ${y(day.value)}`).join(' ')
+  const path = days.map((day, index) => !day.value ? '' : `${index && days[index - 1].value ? 'L' : 'M'}${x(index)} ${y(day.value)}`).join(' ')
   const at = days.indexOf(active)
   const goalName = habit.goal === 'at_most' ? 'Limit' : 'Goal'
 

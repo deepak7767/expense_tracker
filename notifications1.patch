@@ -1,592 +1,111 @@
-diff --git a/docs/HABITS.md b/docs/HABITS.md
-index 8a11e49..8275727 100644
---- a/docs/HABITS.md
-+++ b/docs/HABITS.md
-@@ -16,14 +16,17 @@ A fourth section of the app, next to Expenses and Tasks. Habits belong to a grou
- 
- ## Rules
- 
--- **Missed** (yes/no habits): double tap the check to log a miss. It is stored as a value of 0 and ends the current streak at once. Tap again to clear it.
--- **Streak**: consecutive done days. A streak stays alive until the end of the *next* day, so
--  at 9am you still have today to keep it. Miss a whole day and it resets to 0 (your best streak is kept).
-+- **Missed**: double tap a yes/no check, or choose "Missed it" in the banner. It is stored as 0,
-+  shows red, earns no points and keeps the logging streak.
-+- **Logging streak**: consecutive logged days, achieved or not. An unlogged past day greys the
-+  flame and shows a banner; the streak breaks only once that day is more than 7 days old.
-+- **Success rate**: share of logged days in the last 30 on which the goal was met.
-+- **Editing**: entries can be added or changed for today and the previous 7 days.
- - **Points**: 10 per done day, plus 5 bonus on every day that is the 7th or later of an unbroken run.
-   Example: an 8-day run is 8 x 10 + 2 x 5 = 90.
- - **Badges** (derived, never stored): First check-in, 7 / 30 / 100 / 365-day streak, 50 and 100 days done.
--- **Back-filling**: you can log today and the previous 3 days, never further and never the future.
--  This is enforced in the database, not just the UI.
-+- **Back-filling**: never further than 7 days and never the future. This is enforced in the database,
-+  not just the UI.
- - **Time zones**: the app sends your local date, so streaks follow your calendar, not the server's.
- - **Ties** share a rank. Nobody is crowned by an arbitrary tiebreak.
- - You only ever write your own logs. Nobody can log on someone else's behalf.
-diff --git a/src/habits/HabitSheets.jsx b/src/habits/HabitSheets.jsx
-index 2198dcf..8eba594 100644
---- a/src/habits/HabitSheets.jsx
-+++ b/src/habits/HabitSheets.jsx
-@@ -5,6 +5,7 @@ import {
-   revokeHabitGroupInvite, saveHabitLog, updateHabit,
- } from './habitsDb.js'
- import {
-+  EDITABLE_DAYS, successRate,
-   GROUP_KINDS, HABIT_EMOJIS, SORTS, addDays, badgesFor, dayLabel, formatValue, initials, isDone, lastDays, rankRows, todayISO,
- } from './habitUtils.js'
- import HabitStats from './HabitStats.jsx'
-@@ -152,7 +153,7 @@ export function LeaderRow({ row, name, isMe, habit, logs = [], days, weekMax = 7
-       <div className="hb-leader-main">
-         <strong>{isMe ? 'You' : name}</strong>
-         <small>
--          🔥 {row.current_streak} · {row.points} pts · {row.done_7}/{weekMax} this week
-+          🔥 {row.current_streak} · {row.points} pts{successRate(row) === null ? '' : ` · ${successRate(row)}% achieved`} · {row.done_7}/{weekMax} this week
-           {habit?.kind === 'number' && ` · ${Number(row.total_value).toLocaleString('en-IN')}${habit.unit ? ` ${habit.unit}` : ''} total`}
-         </small>
-         {days && (
-@@ -174,7 +175,7 @@ export function LeaderRow({ row, name, isMe, habit, logs = [], days, weekMax = 7
- export function HabitDetailSheet({ habit, group, rows, names, userId, onClose, onChanged, onEdit, onDeleted }) {
-   const today = todayISO()
-   const days = useMemo(() => lastDays(14, today), [today])
--  const loggable = useMemo(() => lastDays(4, today).reverse(), [today])
-+  const loggable = useMemo(() => lastDays(EDITABLE_DAYS + 1, today).reverse(), [today])
-   const [logs, setLogs] = useState([])
-   const [date, setDate] = useState(today)
-   const [history, setHistory] = useState(null) // my own logs, for the progress stats
 diff --git a/src/habits/HabitStats.jsx b/src/habits/HabitStats.jsx
-index 6832bde..580728b 100644
+index 580728b..38c3619 100644
 --- a/src/habits/HabitStats.jsx
 +++ b/src/habits/HabitStats.jsx
-@@ -21,7 +21,7 @@ export default function HabitStats({ habit, stat, logs, today }) {
-   const active = days.find((day) => day.date === picked) || days[days.length - 1]
- 
-   const tiles = [
--    ['Current streak', `🔥 ${stat?.current_streak ?? 0}`],
-+    ['Logging streak', `🔥 ${stat?.current_streak ?? 0}`],
+@@ -25,7 +25,7 @@ export default function HabitStats({ habit, stat, logs, today }) {
      ['Best streak', `${stat?.best_streak ?? 0}`],
      ['Goal met', sum.rate === null ? '–' : `${sum.rate}%`, `${sum.met} of ${sum.counted} days`],
      ...(isNumber ? [
+-      ['Daily average', sum.average === null ? '–' : short(sum.average), 'on logged days'],
++      ['Daily average', sum.average === null ? '–' : short(sum.average), 'on counted days'],
+       [habit.goal === 'at_most' ? 'Lowest day' : 'Best day', sum.best === null ? '–' : short(sum.best)],
+       ['Total', short(sum.total)],
+     ] : [['Days done', `${stat?.total_done ?? 0}`, 'all time']]),
+@@ -49,7 +49,7 @@ export default function HabitStats({ habit, stat, logs, today }) {
+       <p className="hb-readout" aria-live="polite">
+         <strong>{dayLabel(active.date, today)}</strong>
+         <span className={active.value === null ? '' : active.done ? 'met' : 'short'}>
+-          {active.value === null ? 'No entry' : isNumber ? `${full(active.value)} / ${full(habit.target)}${unit}` : active.done ? 'Done' : 'Missed'}
++          {active.value === null ? 'No entry' : isNumber && active.value === 0 ? 'Couldn’t count' : isNumber ? `${full(active.value)} / ${full(habit.target)}${unit}` : active.done ? 'Done' : 'Missed'}
+         </span>
+       </p>
+ 
+@@ -71,7 +71,7 @@ function GoalChart({ habit, days, active, onPick }) {
+   const max = Math.max(habit.target, ...days.map((day) => day.value ?? 0)) * 1.12
+   const x = (index) => days.length === 1 ? (LEFT + W - RIGHT) / 2 : LEFT + (index / (days.length - 1)) * (W - LEFT - RIGHT)
+   const y = (value) => TOP + (1 - value / max) * (H - TOP - BOTTOM)
+-  const path = days.map((day, index) => day.value === null ? '' : `${index && days[index - 1].value !== null ? 'L' : 'M'}${x(index)} ${y(day.value)}`).join(' ')
++  const path = days.map((day, index) => !day.value ? '' : `${index && days[index - 1].value ? 'L' : 'M'}${x(index)} ${y(day.value)}`).join(' ')
+   const at = days.indexOf(active)
+   const goalName = habit.goal === 'at_most' ? 'Limit' : 'Goal'
+ 
 diff --git a/src/habits/Habits.css b/src/habits/Habits.css
-index 1679b3b..5f31db2 100644
+index 5f31db2..f3c5a1d 100644
 --- a/src/habits/Habits.css
 +++ b/src/habits/Habits.css
-@@ -264,3 +264,25 @@
- .hb-cal button.done { background:var(--down) }
- .hb-cal button.part { background:var(--up) }
- .hb-cal button.picked { outline:2px solid var(--ink); outline-offset:1px }
-+
-+/* Logging streak: waiting state, missed-day banner and explainer */
-+.hb-streak.waiting { color:var(--muted); box-shadow:inset 0 0 0 1.5px var(--line) }
-+.waiting .hb-fire path { opacity:.6 }
-+.hb-day.going i { background:var(--warm) }
-+.hb-rate { margin:0; color:var(--muted); font-size:.74rem; font-variant-numeric:tabular-nums }
-+.hb-banner { display:grid; gap:10px; padding:14px; border:1px solid color-mix(in srgb,var(--warm) 40%,var(--line)); background:color-mix(in srgb,var(--warm) 8%,var(--card)) }
-+.hb-banner h3 { margin:0; font-size:1rem }
-+.hb-banner p { margin:0; color:var(--muted); font-size:.82rem }
-+.hb-banner ul { display:grid; gap:10px; margin:0; padding:0; list-style:none }
-+.hb-banner li { display:grid; grid-template-columns:minmax(0,1fr) auto auto; align-items:center; gap:8px }
-+.hb-banner li span { display:grid; min-width:0 }
-+.hb-banner li strong { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:.9rem }
-+.hb-banner li small { color:var(--muted); font-size:.76rem }
-+.hb-banner .hb-quick { padding:0 12px; font-size:.82rem }
-+.hb-banner .hb-quick.miss { background:color-mix(in srgb,var(--up) 12%,var(--card)); color:var(--up) }
-+.hb-help { color:var(--muted); font-size:.8rem }
-+.hb-help summary { min-height:40px; display:flex; align-items:center; justify-content:center; font-weight:700; color:var(--brand); cursor:pointer }
-+.hb-help ul { display:grid; gap:8px; margin:0; padding:14px 16px; list-style:none }
-+.hb-help i { display:inline-block; width:10px; height:10px; margin-right:8px; border-radius:50%; background:var(--line) }
-+.hb-help i.done { background:var(--down) }
-+.hb-help i.part { background:var(--up) }
+@@ -286,3 +286,5 @@
+ .hb-help i { display:inline-block; width:10px; height:10px; margin-right:8px; border-radius:50%; background:var(--line) }
+ .hb-help i.done { background:var(--down) }
+ .hb-help i.part { background:var(--up) }
++.hb-skip { min-height:40px; border:0; background:transparent; color:var(--muted); font:inherit; font-size:.82rem; font-weight:700; text-decoration:underline; cursor:pointer }
++.hb-skip.on { color:var(--up); text-decoration:none }
 diff --git a/src/habits/Habits.jsx b/src/habits/Habits.jsx
-index da9d1c9..b311b21 100644
+index b311b21..b48291e 100644
 --- a/src/habits/Habits.jsx
 +++ b/src/habits/Habits.jsx
-@@ -4,11 +4,13 @@ import {
- } from './habitsDb.js'
- import { GroupInviteSheet, GroupSheet, HabitDetailSheet, HabitFormSheet, LeaderRow } from './HabitSheets.jsx'
- import {
--  GROUP_KINDS, SORTS, addDays, combineStats, formatValue, initials, isDone, isLimit, dayLabel, lastDays, progressText, quickStep, rankRows, todayISO, weekdayLetter,
-+  EDITABLE_DAYS, GROUP_KINDS, SORTS, addDays, daysText, successRate, combineStats, formatValue, initials, isDone, isLimit, dayLabel, lastDays, progressText, quickStep, rankRows, todayISO, weekdayLetter,
- } from './habitUtils.js'
- import './Habits.css'
- import StreakFlame from './StreakFlame.jsx'
- import WeekStrip, { habitsOn } from './WeekStrip.jsx'
-+import StreakBanner from './StreakBanner.jsx'
-+import StreakHelp from './StreakHelp.jsx'
- import Toast from '../shared/Toast.jsx'
- import { tick } from '../shared/motion.js'
- 
-@@ -25,9 +27,6 @@ function useToday() {
- }
- 
- const TABS = [['today', 'Today'], ['board', 'Leaderboard']]
--// The database accepts changes to logs this many days back.
--const EDITABLE_DAYS = 3
--
- // Last loaded data, so coming back to Habits shows it at once while it refreshes.
- let cache = null
- 
-@@ -86,7 +85,7 @@ export default function Habits({ user, addToken, onAddHandled, notice }) {
-     try {
-       const [habits, groups, network, myLogs, stats] = await Promise.all([
-         getHabits(), getHabitGroups(), getHabitNetwork(),
--        getHabitLogs({ since: addDays(today, -6), memberId: user.id }), getHabitStats(today),
-+        getHabitLogs({ since: addDays(today, -EDITABLE_DAYS), memberId: user.id }), getHabitStats(today),
-       ])
-       if (run !== loadCount.current) return
-       setData({ habits, groups, network, myLogs, stats })
-@@ -146,7 +145,7 @@ export default function Habits({ user, addToken, onAddHandled, notice }) {
-       else await clearHabitLog(habit.id, user.id, date)
-       await refreshStats()
-       if (isDone(habit, value)) flash({ title: 'Nice, logged', detail: habit.title })
--      else if (value === 0) flash({ title: 'Logged as missed', detail: habit.title, tone: 'neutral' })
-+      else if (value === 0) flash({ title: 'Logged. Honesty keeps your streak alive.', detail: habit.title, tone: 'neutral' })
-     } catch (e) {
-       // Put the old value back even if the reload also fails (e.g. offline).
-       setData((current) => ({
-@@ -182,6 +181,20 @@ export default function Habits({ user, addToken, onAddHandled, notice }) {
-   const detailHabit = sheet?.type === 'detail' || sheet?.type === 'edit' ? data.habits.find((habit) => habit.id === sheet.habitId) : null
-   const doneCount = dayHabits.filter((habit) => isDone(habit, logValue(habit.id, date))).length
- 
-+  // My streaks that have unlogged past days which can still be filled in.
-+  const waiting = data.habits.flatMap((habit) => {
-+    const stat = myStat(habit.id)
-+    const days = (stat?.missing_days || []).filter((day) => day >= addDays(today, -EDITABLE_DAYS) && !hasLog(habit.id, day))
-+    return stat?.current_streak && days.length ? [{ habit, streak: stat.current_streak, days }] : []
-+  })
-+
-+  // A number habit needs an amount, so show its card on that day.
-+  function openDay(habit, day) {
-+    setPickedDate(day)
-+    setCollapsedGroups((current) => new Set([...current].filter((id) => id !== (habit.group_id || 'me'))))
-+    window.setTimeout(() => document.getElementById(`hb-habit-${habit.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 60)
-+  }
-+
-   function card(habit) {
-     const rows = statsByHabit.get(habit.id) || []
-     const mine = myStat(habit.id)
-@@ -191,7 +204,7 @@ export default function Habits({ user, addToken, onAddHandled, notice }) {
-     const value = logValue(habit.id, date)
-     return (
-       <HabitCard
--        key={`${habit.id}|${date}`} habit={habit} stat={mine} value={value} today={today} date={date} readOnly={readOnly}
-+        key={`${habit.id}|${date}`} habit={habit} stat={mine} waiting={waiting.some((item) => item.habit.id === habit.id)} value={value} today={today} date={date} readOnly={readOnly}
-         weekValue={(day) => logValue(habit.id, day)}
-         isMissed={(day) => missedDays.has(`${habit.id}|${day}`)}
-         standing={groupById.has(habit.group_id) && ranked.length > 1 && myRank
-@@ -232,6 +245,7 @@ export default function Habits({ user, addToken, onAddHandled, notice }) {
-           <div key={tab} className={`hb-pane${direction > 0 ? ' from-right' : direction < 0 ? ' from-left' : ''}`}>
-           {tab === 'today' && (
-             <div className="hb-today">
-+              <StreakBanner items={waiting} today={today} onLog={(habit, day, value) => logDay(habit, day, value)} onOpenDay={openDay} />
-               {data.habits.length > 0 && (
-                 <>
-                   <WeekStrip habits={data.habits} today={today} selected={date} logValue={logValue} hasLog={hasLog} onSelect={setPickedDate} />
-@@ -240,6 +254,7 @@ export default function Habits({ user, addToken, onAddHandled, notice }) {
-                     <span>done {isToday ? 'today' : `· ${dayLabel(date, today)}`}{readOnly ? ' · view only' : ''}</span>
-                     <span className="hb-meter" aria-hidden="true"><i style={{ width: `${dayHabits.length ? (doneCount / dayHabits.length) * 100 : 0}%` }} /></span>
-                   </div>
-+                  <StreakHelp />
-                 </>
-               )}
-               {data.habits.length === 0 && (
-@@ -342,7 +357,8 @@ export default function Habits({ user, addToken, onAddHandled, notice }) {
-                           <LeaderRow key={row.member_id} row={row} weekMax={boardHabits.length * 7} name={names.get(row.member_id) || 'Someone'} isMe={row.member_id === user.id} />
-                         ))}
-                       </ul>
--                      <p className="muted hb-note">Streak is the longest current streak across the group's habits. “This week” counts completed habit-days out of {boardHabits.length * 7}.</p>
-+                      <p className="muted hb-note">Streak counts days logged (longest across the group's habits). Points come only from days achieved. “This week” ranks completed habit-days out of {boardHabits.length * 7}.</p>
-+                      <StreakHelp />
- 
-                       <h3 className="hb-h3">Habit by habit</h3>
-                       {boardHabits.map((habit) => {
-@@ -407,7 +423,7 @@ export default function Habits({ user, addToken, onAddHandled, notice }) {
- }
- 
- // One habit on the Today tab --------------------------------------------------------------------------------------
--function HabitCard({ habit, stat, value, today, date, readOnly, weekValue, isMissed, standing, onSave, onOpen }) {
-+function HabitCard({ habit, stat, waiting, value, today, date, readOnly, weekValue, isMissed, standing, onSave, onOpen }) {
-   const [draft, setDraft] = useState('') // a custom amount to add
+@@ -428,6 +428,7 @@ function HabitCard({ habit, stat, waiting, value, today, date, readOnly, weekVal
    const [custom, setCustom] = useState(false)
    const done = isDone(habit, value)
-@@ -441,13 +457,14 @@ function HabitCard({ habit, stat, value, today, date, readOnly, weekValue, isMis
-   const streak = stat?.current_streak ?? 0
-   const days = lastDays(7, today)
-   const isNumber = habit.kind === 'number'
-+  const rate = successRate(stat)
-   const step = isNumber ? quickStep(habit.target) : 1
-   const add = (amount) => onSave(Math.max(0, Math.round((Number(value) + amount) * 100) / 100) || null)
-   const percent = Math.min(100, (Number(value) / habit.target) * 100)
-   const left = Math.max(0, habit.target - Number(value))
- 
-   return (
--    <article className={`hb-card card${done ? ' is-done' : ''}`}>
-+    <article id={`hb-habit-${habit.id}`} className={`hb-card card${done ? ' is-done' : ''}`}>
-       <button type="button" className="hb-card-head" onClick={onOpen} aria-label={`${habit.title}, open details`}>
+   const missed = habit.kind === 'check' && isMissed(date)
++  const skipped = habit.kind === 'number' && isMissed(date) // logged, but no count
+   const onDay = date === today ? ' today' : ''
+   const tapTimer = useRef(0)
+   const [pressed, setPressed] = useState(false) // instant feedback while waiting for a second tap
+@@ -469,7 +470,7 @@ function HabitCard({ habit, stat, waiting, value, today, date, readOnly, weekVal
          <span className="hb-emoji-lg" aria-hidden="true">{habit.emoji || '🎯'}</span>
          <span className="hb-card-title">
-@@ -456,14 +473,15 @@ function HabitCard({ habit, stat, value, today, date, readOnly, weekValue, isMis
+           <strong>{habit.title}</strong>
+-          <small>{habit.kind === 'number' ? `${progressText(habit, value)}${isLimit(habit)
++          <small>{skipped ? `Couldn’t count${onDay}` : habit.kind === 'number' ? `${progressText(habit, value)}${isLimit(habit)
              ? (Number(value) > habit.target ? ` · ${formatValue(value - habit.target)} over` : ` · limit`)
              : left ? ` · ${left.toLocaleString('en-IN')} to go` : ''}` : done ? `Done${onDay}` : missed ? `Missed${onDay}` : date === today ? 'Not done yet' : 'Not done'}{standing ? ` · ${standing}` : ''}</small>
          </span>
--        <StreakFlame streak={streak} />
-+        <StreakFlame streak={streak} waiting={waiting} />
-       </button>
- 
-       <div className="hb-card-body">
-         <span className="hb-week" aria-label="Last 7 days">
-           {days.map((day) => {
-             const dayValue = weekValue(day)
--            const state = isDone(habit, dayValue) ? ' done' : dayValue > 0 || isMissed(day) ? ' part' : ''
-+            // Green: achieved. Red: missed. Amber: today, still in progress.
-+            const state = isDone(habit, dayValue) ? ' done' : isMissed(day) ? ' part' : dayValue > 0 ? (day === today ? ' going' : ' part') : ''
-             return <span key={day} className={`hb-day${state}${day === date ? ' today' : ''}`}><i />{weekdayLetter(day)}</span>
-           })}
-         </span>
-@@ -479,6 +497,10 @@ function HabitCard({ habit, stat, value, today, date, readOnly, weekValue, isMis
-         )}
-       </div>
- 
-+      {streak > 0 && (
-+        <p className="hb-rate">{daysText(streak)} logged{rate === null ? '' : ` · ${rate}% achieved (30 days)`}</p>
-+      )}
-+
-       {isNumber && (
-         <fieldset className="hb-entry" disabled={readOnly}>
-           <span className={`hb-meter hb-progress${isLimit(habit) && value > habit.target ? ' over' : ''}`} aria-hidden="true"><i style={{ width: `${percent}%` }} /></span>
-diff --git a/src/habits/StreakBanner.jsx b/src/habits/StreakBanner.jsx
-new file mode 100644
-index 0000000..73c56d5
---- /dev/null
-+++ b/src/habits/StreakBanner.jsx
-@@ -0,0 +1,37 @@
-+import { useState } from 'react'
-+import { dayLabel } from './habitUtils.js'
-+import { tick } from '../shared/motion.js'
-+
-+const PREVIEW = 3
-+
-+// Past days still open to fill in, so a forgotten entry doesn't cost the streak.
-+export default function StreakBanner({ items, today, onLog, onOpenDay }) {
-+  const [all, setAll] = useState(false)
-+  const rows = items.flatMap(({ habit, streak, days }) => days.map((day) => ({ habit, streak, day })))
-+  if (!rows.length) return null
-+  const title = items.length === 1 ? `Your ${items[0].streak}-day streak is waiting` : `${items.length} streaks are waiting`
-+
-+  return (
-+    <section className="hb-banner card" aria-label="Unlogged days">
-+      <h3><span aria-hidden="true">🔥 </span>{title}</h3>
-+      <p>That’s fine. Log what happened, done or missed, and your streak stays intact.</p>
-+      <ul>
-+        {rows.slice(0, all ? rows.length : PREVIEW).map(({ habit, day }) => (
-+          <li key={`${habit.id}|${day}`}>
-+            <span>
-+              <strong>{habit.emoji || '🎯'} {habit.title}</strong>
-+              <small>{dayLabel(day, today)}</small>
-+            </span>
-+            <button type="button" className="hb-quick" onClick={() => { tick(); if (habit.kind === 'check') onLog(habit, day, 1); else onOpenDay(habit, day) }}>
-+              {habit.kind === 'check' ? 'Did it' : 'Add amount'}
+@@ -524,6 +525,11 @@ function HabitCard({ habit, stat, waiting, value, today, date, readOnly, weekVal
+               <button type="button" className="hb-quick" onClick={() => setCustom(true)}>Other</button>
+             </div>
+           )}
++          {(skipped || !value) && !custom && (
++            <button type="button" className={`hb-skip${skipped ? ' on' : ''}`} aria-pressed={skipped} onClick={() => { tick(); onSave(skipped ? null : 0) }}>
++              {skipped ? '✕ Marked as couldn’t count · Undo' : `Couldn’t count ${date === today ? 'today' : 'this day'}`}
 +            </button>
-+            <button type="button" className="hb-quick miss" onClick={() => { tick(); onLog(habit, day, 0) }}>Missed it</button>
-+          </li>
-+        ))}
-+      </ul>
-+      {rows.length > PREVIEW && (
-+        <button type="button" className="hb-quick" onClick={() => setAll(!all)}>{all ? 'Show less' : `Show ${rows.length - PREVIEW} more`}</button>
-+      )}
-+    </section>
-+  )
-+}
-diff --git a/src/habits/StreakFlame.jsx b/src/habits/StreakFlame.jsx
-index 1ce502e..ad4910a 100644
---- a/src/habits/StreakFlame.jsx
-+++ b/src/habits/StreakFlame.jsx
-@@ -1,21 +1,24 @@
- import { useEffect, useRef, useState } from 'react'
- 
- // Streak badge: the flame flickers while a streak is alive and flares when it grows.
--export default function StreakFlame({ streak }) {
-+export default function StreakFlame({ streak, waiting = false }) {
-   const previous = useRef(streak)
-+  const wasWaiting = useRef(waiting)
-   const [flare, setFlare] = useState(false)
- 
-   useEffect(() => {
--    const grew = streak > previous.current
-+    // Flare when the streak grows, or relights after a gap is filled in.
-+    const grew = streak > previous.current || (wasWaiting.current && !waiting && streak > 0)
-+    wasWaiting.current = waiting
-     previous.current = streak
-     setFlare(grew)
-     if (!grew) return undefined
-     const timer = window.setTimeout(() => setFlare(false), 1100)
-     return () => window.clearTimeout(timer)
--  }, [streak])
-+  }, [streak, waiting])
- 
-   return (
--    <span className={`hb-streak${streak > 0 ? ' lit' : ''}${flare ? ' flare' : ''}`} title="Current streak" aria-label={`Current streak ${streak}`}>
-+    <span className={`hb-streak${streak > 0 ? (waiting ? ' waiting' : ' lit') : ''}${flare ? ' flare' : ''}`} title={waiting ? 'Logging streak, waiting for missed entries' : 'Logging streak'} aria-label={`Logging streak ${streak}${waiting ? ', waiting for missed entries' : ''}`}>
-       <span className="hb-fire" aria-hidden="true">
-         <svg viewBox="0 0 24 24">
-           <path className="hb-fire-outer" d="M12 2c1 4 7 6.500 7 13a7 7 0 0 1-14 0c0-3 1.500-5 3-6.500 0 2 1 3 2 3.500C9.500 8 10.500 4.500 12 2z" />
-diff --git a/src/habits/StreakHelp.jsx b/src/habits/StreakHelp.jsx
-new file mode 100644
-index 0000000..08ec73e
---- /dev/null
-+++ b/src/habits/StreakHelp.jsx
-@@ -0,0 +1,16 @@
-+import { EDITABLE_DAYS } from './habitUtils.js'
-+
-+export default function StreakHelp() {
-+  return (
-+    <details className="hb-help">
-+      <summary>How streaks and points work</summary>
-+      <ul className="card">
-+        <li><strong>🔥 Streak = showing up.</strong> Every day you log counts, even a miss.</li>
-+        <li><strong>⭐ Points = achieving.</strong> Only days you meet the goal earn points.</li>
-+        <li><i className="done" />Green: achieved</li>
-+        <li><i className="part" />Red: missed</li>
-+        <li><i />Grey: not logged yet. Fill it in within {EDITABLE_DAYS} days to keep your streak.</li>
-+      </ul>
-+    </details>
-+  )
-+}
-diff --git a/src/habits/habitUtils.js b/src/habits/habitUtils.js
-index 743fbdc..f6dc84a 100644
---- a/src/habits/habitUtils.js
-+++ b/src/habits/habitUtils.js
-@@ -62,6 +62,14 @@ export function progressText(habit, value) {
-   return `${Number(value || 0).toLocaleString('en-IN')} / ${Number(habit.target).toLocaleString('en-IN')}${unit}`
++          )}
+         </fieldset>
+       )}
+     </article>
+diff --git a/src/habits/StreakBanner.jsx b/src/habits/StreakBanner.jsx
+index 73c56d5..039d146 100644
+--- a/src/habits/StreakBanner.jsx
++++ b/src/habits/StreakBanner.jsx
+@@ -25,7 +25,7 @@ export default function StreakBanner({ items, today, onLog, onOpenDay }) {
+             <button type="button" className="hb-quick" onClick={() => { tick(); if (habit.kind === 'check') onLog(habit, day, 1); else onOpenDay(habit, day) }}>
+               {habit.kind === 'check' ? 'Did it' : 'Add amount'}
+             </button>
+-            <button type="button" className="hb-quick miss" onClick={() => { tick(); onLog(habit, day, 0) }}>Missed it</button>
++            <button type="button" className="hb-quick miss" onClick={() => { tick(); onLog(habit, day, 0) }}>{habit.kind === 'check' ? 'Missed it' : 'Couldn’t count'}</button>
+           </li>
+         ))}
+       </ul>
+diff --git a/src/habits/habitHistory.js b/src/habits/habitHistory.js
+index d86ed71..fab4b06 100644
+--- a/src/habits/habitHistory.js
++++ b/src/habits/habitHistory.js
+@@ -21,7 +21,8 @@ export function habitSeries(habit, logs, range, today, createdOn) {
+ export function summarise(habit, days, today) {
+   const counted = days.filter((day) => day.date !== today || day.value !== null)
+   const logged = days.filter((day) => day.value !== null)
+-  const values = logged.map((day) => day.value)
++  // 0 means "couldn't count", so it must not pull the average or lowest day down.
++  const values = logged.map((day) => day.value).filter((value) => value > 0)
+   const met = counted.filter((day) => day.done).length
+   const total = values.reduce((sum, value) => sum + value, 0)
+   return {
+@@ -29,7 +30,7 @@ export function summarise(habit, days, today) {
+     counted: counted.length,
+     rate: counted.length ? Math.round((met / counted.length) * 100) : null,
+     total,
+-    average: logged.length ? total / logged.length : null,
++    average: values.length ? total / values.length : null,
+     best: values.length ? (habit.goal === 'at_most' ? Math.min(...values) : Math.max(...values)) : null,
+   }
  }
  
-+// The database accepts changes to logs this many days back.
-+export const EDITABLE_DAYS = 7
-+
-+// Share of logged days (last 30) on which the goal was met. null until something is logged.
-+export const successRate = (row) => (row?.logged_30 ? Math.round((row.done_30 / row.logged_30) * 100) : null)
-+
-+export const daysText = (count) => `${count} day${count === 1 ? '' : 's'}`
-+
- // Badges are derived from stats, so they can never drift out of sync with the logs.
- export const BADGES = [
-   { id: 'first', emoji: '🌱', label: 'First check-in', earned: (s) => s.total_done >= 1 },
-@@ -97,13 +105,14 @@ export function combineStats(statRows) {
-   const byMember = new Map()
-   for (const row of statRows) {
-     const total = byMember.get(row.member_id) || {
--      member_id: row.member_id, current_streak: 0, best_streak: 0, total_done: 0, done_7: 0, done_30: 0, points: 0,
-+      member_id: row.member_id, current_streak: 0, best_streak: 0, total_done: 0, done_7: 0, done_30: 0, logged_30: 0, points: 0,
-     }
-     total.current_streak = Math.max(total.current_streak, row.current_streak)
-     total.best_streak = Math.max(total.best_streak, row.best_streak)
-     total.total_done += row.total_done
-     total.done_7 += row.done_7
-     total.done_30 += row.done_30
-+    total.logged_30 += row.logged_30 || 0
-     total.points += row.points
-     byMember.set(row.member_id, total)
-   }
-diff --git a/supabase-schema.sql b/supabase-schema.sql
-index 2521c73..073a372 100644
---- a/supabase-schema.sql
-+++ b/supabase-schema.sql
-@@ -931,7 +931,7 @@ create trigger touch_task before insert or update on public.tasks
- --   kind          'check'  = yes/no each day (target is 1)
- --                 'number' = measurable daily target, e.g. 8000 steps, 2 litres
- --   done day      a day whose logged value is >= the habit's target
----   streak        consecutive done days. A streak stays alive until the end of the
-+--   streak        consecutive logged days, achieved or not. A streak stays alive until the end of the
- --                 following day, so it is not lost before you have had your chance today.
- --   points        10 per done day, plus 5 bonus for each day that is the 7th or later
- --                 day of an unbroken run. Badges are derived from streaks and totals.
-@@ -1167,19 +1167,19 @@ create policy "habit logs insert own" on public.habit_logs for insert to authent
-   with check (
-     member_id = auth.uid()
-     and public.is_habit_participant(habit_id, auth.uid())
--    and log_date between current_date - 3 and current_date + 1
-+    and log_date between current_date - 7 and current_date + 1
-   );
- drop policy if exists "habit logs update own" on public.habit_logs;
- create policy "habit logs update own" on public.habit_logs for update to authenticated
--  using (member_id = auth.uid() and log_date between current_date - 3 and current_date + 1)
-+  using (member_id = auth.uid() and log_date between current_date - 7 and current_date + 1)
-   with check (
-     member_id = auth.uid()
-     and public.is_habit_participant(habit_id, auth.uid())
--    and log_date between current_date - 3 and current_date + 1
-+    and log_date between current_date - 7 and current_date + 1
-   );
- drop policy if exists "habit logs delete own" on public.habit_logs;
- create policy "habit logs delete own" on public.habit_logs for delete to authenticated
--  using (member_id = auth.uid() and log_date between current_date - 3 and current_date + 1);
-+  using (member_id = auth.uid() and log_date between current_date - 7 and current_date + 1);
- 
- -- Names come from this function, not a broader members policy.
- create or replace function public.habit_network_names() returns table (id uuid, name text)
-@@ -1369,6 +1369,8 @@ grant execute on function public.remove_habit_group_member(uuid, uuid) to authen
- -- One row per (habit, participant) for every habit the caller can see. p_today is the
- -- caller's local date, so streaks follow their calendar rather than the server's.
- -- Runs as the caller, so Row Level Security decides which habits and logs are counted.
-+-- The result columns changed, which "create or replace" cannot do.
-+drop function if exists public.habit_stats_all(date);
- create or replace function public.habit_stats_all(p_today date)
- returns table (
-   habit_id uuid,
-@@ -1380,7 +1382,9 @@ returns table (
-   done_30 integer,
-   total_value numeric,
-   today_value numeric,
--  points integer
-+  points integer,
-+  logged_30 integer,
-+  missing_days date[]
- )
- language sql stable set search_path = public, pg_temp as $$
-   with parts as (
-@@ -1402,39 +1406,62 @@ language sql stable set search_path = public, pg_temp as $$
-       d.log_date - (row_number() over (partition by d.habit_id, d.member_id order by d.log_date))::integer as island
-     from logs d where d.is_done
-   ),
--  -- A streak counts days with an entry, whether or not the target was met.
--  entry_days as (
--    select d.habit_id, d.member_id, d.log_date,
--      d.log_date - (row_number() over (partition by d.habit_id, d.member_id order by d.log_date))::integer as island
--    from logs d where d.value > 0
--  ),
--  -- A logged 0 is an explicit miss; it ends any streak before it.
--  misses as (
--    select x.habit_id, x.member_id, max(x.log_date) as last_miss
--    from logs x where x.value = 0 group by x.habit_id, x.member_id
--  ),
-   ranked as (
-     select r.habit_id, r.member_id, r.log_date, r.island,
-       row_number() over (partition by r.habit_id, r.member_id, r.island order by r.log_date) as run_pos
-     from done_days r
-   ),
--  islands as (
--    select i.habit_id, i.member_id, max(i.log_date) as last_day, count(*)::integer as len
--    from entry_days i group by i.habit_id, i.member_id, i.island
-+  -- The logging streak counts days with any entry, achieved or missed (value 0).
-+  -- Strict runs of consecutive days give the best streak.
-+  entry_days as (
-+    select d.habit_id, d.member_id, d.log_date,
-+      d.log_date - (row_number() over (partition by d.habit_id, d.member_id order by d.log_date))::integer as island,
-+      lag(d.log_date) over (partition by d.habit_id, d.member_id order by d.log_date) as prev_date
-+    from logs d
-+  ),
-+  bests as (
-+    select b.habit_id, b.member_id, max(b.len)::integer as best_streak
-+    from (
-+      select habit_id, member_id, count(*) as len from entry_days group by habit_id, member_id, island
-+    ) b group by b.habit_id, b.member_id
-+  ),
-+  -- A gap breaks the current streak only once one of its days is too old to fill in
-+  -- (more than 7 days back). Until then the streak waits and the gap is not counted.
-+  marked as (
-+    select e.habit_id, e.member_id, e.log_date,
-+      count(*) filter (where e.log_date - e.prev_date > 1 and e.prev_date + 1 < p_today - 7)
-+        over (partition by e.habit_id, e.member_id order by e.log_date) as chain
-+    from entry_days e
-+  ),
-+  chains as (
-+    select distinct on (c.habit_id, c.member_id)
-+      c.habit_id, c.member_id, min(c.log_date) as first_day, max(c.log_date) as last_day, count(*)::integer as len
-+    from marked c
-+    group by c.habit_id, c.member_id, c.chain
-+    order by c.habit_id, c.member_id, c.chain desc
-   ),
-   streaks as (
--    select s.habit_id, s.member_id,
--      coalesce(max(s.len) filter (where s.last_day >= p_today - 1 and (m.last_miss is null or s.last_day > m.last_miss)), 0) as current_streak,
--      max(s.len) as best_streak
--    from islands s
--    left join misses m on m.habit_id = s.habit_id and m.member_id = s.member_id
--    group by s.habit_id, s.member_id
-+    select b.habit_id, b.member_id,
-+      case when c.last_day >= p_today - 8 then c.len else 0 end as current_streak,
-+      b.best_streak,
-+      case when c.last_day >= p_today - 8 then array(
-+        select day::date
-+        from generate_series(greatest(c.first_day + 1, p_today - 7)::timestamp, (p_today - 1)::timestamp, interval '1 day') day
-+        where not exists (
-+          select 1 from logs l where l.habit_id = c.habit_id and l.member_id = c.member_id and l.log_date = day::date
-+        )
-+        order by day desc
-+      ) else '{}'::date[] end as missing_days
-+    from bests b
-+    join chains c on c.habit_id = b.habit_id and c.member_id = b.member_id
-   ),
-   agg as (
-     select a.habit_id, a.member_id,
-       (count(*) filter (where a.is_done))::integer as total_done,
-       (count(*) filter (where a.is_done and a.log_date > p_today - 7))::integer as done_7,
-       (count(*) filter (where a.is_done and a.log_date > p_today - 30))::integer as done_30,
-+      -- Today counts towards the success rate only once it is achieved or marked missed.
-+      (count(*) filter (where a.log_date > p_today - 30 and (a.log_date < p_today or a.is_done or a.value = 0)))::integer as logged_30,
-       sum(a.value) as total_value,
-       coalesce(sum(a.value) filter (where a.log_date = p_today), 0) as today_value
-     from logs a group by a.habit_id, a.member_id
-@@ -1452,7 +1479,9 @@ language sql stable set search_path = public, pg_temp as $$
-     coalesce(a.done_30, 0),
-     coalesce(a.total_value, 0),
-     coalesce(a.today_value, 0),
--    coalesce(t.points, 0)
-+    coalesce(t.points, 0),
-+    coalesce(a.logged_30, 0),
-+    coalesce(s.missing_days, '{}'::date[])
-   from parts p
-   left join streaks s on s.habit_id = p.habit_id and s.member_id = p.member_id
-   left join agg a on a.habit_id = p.habit_id and a.member_id = p.member_id
-diff --git a/supabase/tests/habits_test.sql b/supabase/tests/habits_test.sql
-index 70e50b7..a4f4d4d 100644
---- a/supabase/tests/habits_test.sql
-+++ b/supabase/tests/habits_test.sql
-@@ -101,7 +101,7 @@ select pg_temp.expect((select count(*) from habits) = 2, 'partner sees only habi
- insert into habit_logs (habit_id, log_date, value) values (current_setting('t.steps')::uuid, current_date, 9000);
- select pg_temp.expect(pg_temp.fails(format($q$insert into habit_logs (habit_id, member_id, log_date, value) values (%L, %L, current_date, 1)$q$, current_setting('t.steps'), :a)), 'cannot log on behalf of someone else');
- select pg_temp.expect(pg_temp.fails(format($q$insert into habit_logs (habit_id, log_date, value) values (%L, current_date, 1)$q$, current_setting('t.solo'))), 'cannot log on a habit outside their groups');
--select pg_temp.expect(pg_temp.fails(format($q$insert into habit_logs (habit_id, log_date, value) values (%L, current_date - 10, 9000)$q$, current_setting('t.steps'))), 'cannot back-date more than 3 days');
-+select pg_temp.expect(pg_temp.fails(format($q$insert into habit_logs (habit_id, log_date, value) values (%L, current_date - 10, 9000)$q$, current_setting('t.steps'))), 'cannot back-date more than 7 days');
- select pg_temp.expect(pg_temp.fails(format($q$insert into habit_logs (habit_id, log_date, value) values (%L, current_date + 5, 9000)$q$, current_setting('t.steps'))), 'cannot log in the future');
- select pg_temp.expect(pg_temp.fails(format($q$update habits set title = 'Hacked' where id = %L$q$, current_setting('t.steps'))) = false, 'update by non-owner silently affects nothing');
- select pg_temp.expect((select title from habits where id = current_setting('t.steps')::uuid) = 'Steps', 'non-owner cannot rename a habit');
-@@ -147,19 +147,20 @@ select pg_temp.expect((select total_done from s where habit_id = current_setting
- select pg_temp.expect((select today_value from s where habit_id = current_setting('t.steps')::uuid and member_id = :a) = 12000, 'today value reported');
- select pg_temp.expect((select total_value from s where habit_id = current_setting('t.steps')::uuid and member_id = :a) = 12000 + 8000 + 8500 + 9000 + 8000 + 7999, 'total measurable outcome sums every log');
- select pg_temp.expect((select current_streak from s where habit_id = current_setting('t.steps')::uuid and member_id = :b) = 2, 'partner streak alive via grace day (2)');
--select pg_temp.expect((select current_streak from s where habit_id = current_setting('t.steps')::uuid and member_id = :c) = 0, 'broken streak reads 0');
-+select pg_temp.expect((select current_streak from s where habit_id = current_setting('t.steps')::uuid and member_id = :c) = 1, 'a gap still within 7 days keeps the streak waiting');
- 
- -- An explicit miss (value 0) today ends the current streak but keeps the best one
- reset role;
- insert into habit_logs (habit_id, member_id, log_date, value) values (current_setting('t.solo')::uuid, :a, '2026-12-20', 0);
- select pg_temp.as_user(:a);
--select pg_temp.expect((select current_streak = 0 and best_streak = 8 and total_done = 8 from habit_stats_all('2026-12-20') where habit_id = current_setting('t.solo')::uuid and member_id = :a), 'a missed day ends the current streak');
-+select pg_temp.expect((select current_streak = 9 and best_streak = 9 and total_done = 8 and points = 90 from habit_stats_all('2026-12-20') where habit_id = current_setting('t.solo')::uuid and member_id = :a), 'a missed day keeps the logging streak and earns nothing');
- reset role;
- delete from habit_logs where habit_id = current_setting('t.solo')::uuid and log_date = '2026-12-20';
- select pg_temp.as_user(:a);
- select pg_temp.expect((select best_streak from s where habit_id = current_setting('t.steps')::uuid and member_id = :c) = 1, 'broken streak still counts as best');
- select pg_temp.expect((select count(*) from s where habit_id = current_setting('t.steps')::uuid) = 3, 'every group member has a row, even with no logs');
--select pg_temp.expect((select current_streak from habit_stats_all('2026-12-21') where habit_id = current_setting('t.steps')::uuid and member_id = :b) = 0, 'a day later with no log the streak is gone');
-+select pg_temp.expect((select current_streak = 2 and cardinality(missing_days) > 0 from habit_stats_all('2026-12-22') where habit_id = current_setting('t.steps')::uuid and member_id = :b), 'an unlogged day that can still be filled keeps the streak waiting');
-+select pg_temp.expect((select current_streak = 0 and missing_days = '{}' from habit_stats_all('2027-01-05') where habit_id = current_setting('t.steps')::uuid and member_id = :b), 'the streak breaks once the gap is too old to fill');
- select pg_temp.expect((select done_7 from s where habit_id = current_setting('t.solo')::uuid and member_id = :a) = 6, 'last-7-days window includes today, so 6 of the 8 logged days fall inside it');
- select pg_temp.as_user(:d);
- select pg_temp.expect((select count(*) from habit_stats_all('2026-12-20')) = 1, 'group member gets stats only for their joined group');
-diff --git a/supabase/tests/stubs.sql b/supabase/tests/stubs.sql
-index 399a259..b87b8c2 100644
---- a/supabase/tests/stubs.sql
-+++ b/supabase/tests/stubs.sql
-@@ -5,7 +5,7 @@ do $$ begin
-   if not exists (select 1 from pg_roles where rolname = 'authenticated') then create role authenticated nologin; end if;
- end $$;
- create schema if not exists auth;
--create table if not exists auth.users (id uuid primary key);
-+create table if not exists auth.users (id uuid primary key, email text default 'user@test', raw_user_meta_data jsonb);
- create or replace function auth.uid() returns uuid language sql stable as
-   $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
- create table if not exists public.members (
-   
