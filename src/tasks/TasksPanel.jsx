@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { NoteContent } from '../shared/NotesEditor.jsx'
+import { NoteContent, toggleChecklistLine } from '../shared/NotesEditor.jsx'
 import { deleteTask, getTaskCategories, getTasks, reorderTasks, updateTask } from '../shared/db.js'
 import TaskSheet from './TaskSheet.jsx'
 
@@ -150,6 +150,23 @@ export default function TasksPanel({ user, members, reloadToken, onAdd }) {
     }
   }
 
+  // Ticks a checklist item straight from the list: show it at once, undo if saving fails.
+  async function toggleNoteItem(task, lineIndex) {
+    const description = toggleChecklistLine(task.description, lineIndex)
+    const show = (value) => setTasks((current) => current.map((item) => item.id === task.id ? { ...item, description: value } : item))
+    setBusyId(task.id)
+    setError('')
+    show(description)
+    try {
+      await updateTask(task.id, { description })
+    } catch (e) {
+      show(task.description)
+      setError(e.message || 'Could not update the checklist')
+    } finally {
+      setBusyId('')
+    }
+  }
+
   async function reorderTask(taskId, targetTaskId, after) {
     const task = tasks.find((item) => item.id === taskId)
     if (!task || task.is_done || reorderingDate || taskId === targetTaskId) return
@@ -280,7 +297,7 @@ export default function TasksPanel({ user, members, reloadToken, onAdd }) {
   }
 
   function startFilterSwipe(event) {
-    if (event.pointerType !== 'touch' || event.target.closest('button, input, select, a, [role="button"]')) return
+    if (event.pointerType !== 'touch' || event.target.closest('button, input, select, a, label, [role="button"]')) return
     swipeOrigin.current = { x: event.clientX, y: event.clientY }
   }
 
@@ -462,7 +479,7 @@ export default function TasksPanel({ user, members, reloadToken, onAdd }) {
                         </button>
                         <div className="task-copy">
                           <strong>{task.title}</strong>
-                          {task.description && <NoteContent value={task.description} className="task-note-rich" />}
+                          {task.description && <NoteContent value={task.description} className="task-note-rich" disabled={busyId === task.id} onToggle={(line) => toggleNoteItem(task, line)} />}
                           <div className="task-meta">
                             <span className={`task-tag due ${bucket}`}>
                               <Icon><rect x="3.5" y="5" width="17" height="15" rx="3" /><path d="M8 3v4M16 3v4M3.5 10h17" /></Icon>

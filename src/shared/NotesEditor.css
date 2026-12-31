@@ -26,5 +26,7 @@
 .note-line { display: block; min-height: 1em; }
 .note-list-item, .note-checklist { display: flex; align-items: baseline; gap: 6px; }
 .note-marker { flex: none; min-width: 1em; }
-.note-checklist input { width: .9em; height: .9em; min-height: 0; flex: none; margin: 0; accent-color: var(--brand, #0f766e); }
+.note-checklist.tappable { min-height: 32px; align-items: center; cursor: pointer; }
+.note-checklist.checked > span { text-decoration: line-through; opacity: .6; }
+.note-checklist input { width: 1.15em; height: 1.15em; min-height: 0; flex: none; margin: 0; accent-color: var(--brand, #0f766e); }
 @media (prefers-reduced-motion: reduce) { .notes-toolbar button { transition: none; } }

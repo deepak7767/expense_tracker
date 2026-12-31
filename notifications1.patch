@@ -1,111 +1,172 @@
-diff --git a/src/habits/HabitStats.jsx b/src/habits/HabitStats.jsx
-index 580728b..38c3619 100644
---- a/src/habits/HabitStats.jsx
-+++ b/src/habits/HabitStats.jsx
-@@ -25,7 +25,7 @@ export default function HabitStats({ habit, stat, logs, today }) {
-     ['Best streak', `${stat?.best_streak ?? 0}`],
-     ['Goal met', sum.rate === null ? '–' : `${sum.rate}%`, `${sum.met} of ${sum.counted} days`],
-     ...(isNumber ? [
--      ['Daily average', sum.average === null ? '–' : short(sum.average), 'on logged days'],
-+      ['Daily average', sum.average === null ? '–' : short(sum.average), 'on counted days'],
-       [habit.goal === 'at_most' ? 'Lowest day' : 'Best day', sum.best === null ? '–' : short(sum.best)],
-       ['Total', short(sum.total)],
-     ] : [['Days done', `${stat?.total_done ?? 0}`, 'all time']]),
-@@ -49,7 +49,7 @@ export default function HabitStats({ habit, stat, logs, today }) {
-       <p className="hb-readout" aria-live="polite">
-         <strong>{dayLabel(active.date, today)}</strong>
-         <span className={active.value === null ? '' : active.done ? 'met' : 'short'}>
--          {active.value === null ? 'No entry' : isNumber ? `${full(active.value)} / ${full(habit.target)}${unit}` : active.done ? 'Done' : 'Missed'}
-+          {active.value === null ? 'No entry' : isNumber && active.value === 0 ? 'Couldn’t count' : isNumber ? `${full(active.value)} / ${full(habit.target)}${unit}` : active.done ? 'Done' : 'Missed'}
-         </span>
-       </p>
- 
-@@ -71,7 +71,7 @@ function GoalChart({ habit, days, active, onPick }) {
-   const max = Math.max(habit.target, ...days.map((day) => day.value ?? 0)) * 1.12
-   const x = (index) => days.length === 1 ? (LEFT + W - RIGHT) / 2 : LEFT + (index / (days.length - 1)) * (W - LEFT - RIGHT)
-   const y = (value) => TOP + (1 - value / max) * (H - TOP - BOTTOM)
--  const path = days.map((day, index) => day.value === null ? '' : `${index && days[index - 1].value !== null ? 'L' : 'M'}${x(index)} ${y(day.value)}`).join(' ')
-+  const path = days.map((day, index) => !day.value ? '' : `${index && days[index - 1].value ? 'L' : 'M'}${x(index)} ${y(day.value)}`).join(' ')
-   const at = days.indexOf(active)
-   const goalName = habit.goal === 'at_most' ? 'Limit' : 'Goal'
- 
-diff --git a/src/habits/Habits.css b/src/habits/Habits.css
-index 5f31db2..f3c5a1d 100644
---- a/src/habits/Habits.css
-+++ b/src/habits/Habits.css
-@@ -286,3 +286,5 @@
- .hb-help i { display:inline-block; width:10px; height:10px; margin-right:8px; border-radius:50%; background:var(--line) }
- .hb-help i.done { background:var(--down) }
- .hb-help i.part { background:var(--up) }
-+.hb-skip { min-height:40px; border:0; background:transparent; color:var(--muted); font:inherit; font-size:.82rem; font-weight:700; text-decoration:underline; cursor:pointer }
-+.hb-skip.on { color:var(--up); text-decoration:none }
-diff --git a/src/habits/Habits.jsx b/src/habits/Habits.jsx
-index b311b21..b48291e 100644
---- a/src/habits/Habits.jsx
-+++ b/src/habits/Habits.jsx
-@@ -428,6 +428,7 @@ function HabitCard({ habit, stat, waiting, value, today, date, readOnly, weekVal
-   const [custom, setCustom] = useState(false)
-   const done = isDone(habit, value)
-   const missed = habit.kind === 'check' && isMissed(date)
-+  const skipped = habit.kind === 'number' && isMissed(date) // logged, but no count
-   const onDay = date === today ? ' today' : ''
-   const tapTimer = useRef(0)
-   const [pressed, setPressed] = useState(false) // instant feedback while waiting for a second tap
-@@ -469,7 +470,7 @@ function HabitCard({ habit, stat, waiting, value, today, date, readOnly, weekVal
-         <span className="hb-emoji-lg" aria-hidden="true">{habit.emoji || '🎯'}</span>
-         <span className="hb-card-title">
-           <strong>{habit.title}</strong>
--          <small>{habit.kind === 'number' ? `${progressText(habit, value)}${isLimit(habit)
-+          <small>{skipped ? `Couldn’t count${onDay}` : habit.kind === 'number' ? `${progressText(habit, value)}${isLimit(habit)
-             ? (Number(value) > habit.target ? ` · ${formatValue(value - habit.target)} over` : ` · limit`)
-             : left ? ` · ${left.toLocaleString('en-IN')} to go` : ''}` : done ? `Done${onDay}` : missed ? `Missed${onDay}` : date === today ? 'Not done yet' : 'Not done'}{standing ? ` · ${standing}` : ''}</small>
-         </span>
-@@ -524,6 +525,11 @@ function HabitCard({ habit, stat, waiting, value, today, date, readOnly, weekVal
-               <button type="button" className="hb-quick" onClick={() => setCustom(true)}>Other</button>
-             </div>
-           )}
-+          {(skipped || !value) && !custom && (
-+            <button type="button" className={`hb-skip${skipped ? ' on' : ''}`} aria-pressed={skipped} onClick={() => { tick(); onSave(skipped ? null : 0) }}>
-+              {skipped ? '✕ Marked as couldn’t count · Undo' : `Couldn’t count ${date === today ? 'today' : 'this day'}`}
-+            </button>
-+          )}
-         </fieldset>
-       )}
-     </article>
-diff --git a/src/habits/StreakBanner.jsx b/src/habits/StreakBanner.jsx
-index 73c56d5..039d146 100644
---- a/src/habits/StreakBanner.jsx
-+++ b/src/habits/StreakBanner.jsx
-@@ -25,7 +25,7 @@ export default function StreakBanner({ items, today, onLog, onOpenDay }) {
-             <button type="button" className="hb-quick" onClick={() => { tick(); if (habit.kind === 'check') onLog(habit, day, 1); else onOpenDay(habit, day) }}>
-               {habit.kind === 'check' ? 'Did it' : 'Add amount'}
-             </button>
--            <button type="button" className="hb-quick miss" onClick={() => { tick(); onLog(habit, day, 0) }}>Missed it</button>
-+            <button type="button" className="hb-quick miss" onClick={() => { tick(); onLog(habit, day, 0) }}>{habit.kind === 'check' ? 'Missed it' : 'Couldn’t count'}</button>
-           </li>
-         ))}
-       </ul>
-diff --git a/src/habits/habitHistory.js b/src/habits/habitHistory.js
-index d86ed71..fab4b06 100644
---- a/src/habits/habitHistory.js
-+++ b/src/habits/habitHistory.js
-@@ -21,7 +21,8 @@ export function habitSeries(habit, logs, range, today, createdOn) {
- export function summarise(habit, days, today) {
-   const counted = days.filter((day) => day.date !== today || day.value !== null)
-   const logged = days.filter((day) => day.value !== null)
--  const values = logged.map((day) => day.value)
-+  // 0 means "couldn't count", so it must not pull the average or lowest day down.
-+  const values = logged.map((day) => day.value).filter((value) => value > 0)
-   const met = counted.filter((day) => day.done).length
-   const total = values.reduce((sum, value) => sum + value, 0)
-   return {
-@@ -29,7 +30,7 @@ export function summarise(habit, days, today) {
-     counted: counted.length,
-     rate: counted.length ? Math.round((met / counted.length) * 100) : null,
-     total,
--    average: logged.length ? total / logged.length : null,
-+    average: values.length ? total / values.length : null,
-     best: values.length ? (habit.goal === 'at_most' ? Math.min(...values) : Math.max(...values)) : null,
-   }
+diff --git a/src/shared/NotesEditor.css b/src/shared/NotesEditor.css
+index 2c75f66..d7118aa 100644
+--- a/src/shared/NotesEditor.css
++++ b/src/shared/NotesEditor.css
+@@ -26,5 +26,7 @@
+ .note-line { display: block; min-height: 1em; }
+ .note-list-item, .note-checklist { display: flex; align-items: baseline; gap: 6px; }
+ .note-marker { flex: none; min-width: 1em; }
+-.note-checklist input { width: .9em; height: .9em; min-height: 0; flex: none; margin: 0; accent-color: var(--brand, #0f766e); }
++.note-checklist.tappable { min-height: 32px; align-items: center; cursor: pointer; }
++.note-checklist.checked > span { text-decoration: line-through; opacity: .6; }
++.note-checklist input { width: 1.15em; height: 1.15em; min-height: 0; flex: none; margin: 0; accent-color: var(--brand, #0f766e); }
+ @media (prefers-reduced-motion: reduce) { .notes-toolbar button { transition: none; } }
+diff --git a/src/shared/NotesEditor.jsx b/src/shared/NotesEditor.jsx
+index 713a6e0..7c922b1 100644
+--- a/src/shared/NotesEditor.jsx
++++ b/src/shared/NotesEditor.jsx
+@@ -22,7 +22,32 @@ function formatInline(value) {
+   })
  }
  
+-export function NoteContent({ value, className = '' }) {
++const LIST_PREFIX = /^(\s*)(?:(☐|☑)\s*|(\d+)\.\s+|(•|-)\s+)/
++
++// Ticks or unticks the checklist item on one line of a note.
++export function toggleChecklistLine(value, lineIndex) {
++  const lines = value.split('\n')
++  lines[lineIndex] = lines[lineIndex].replace(/^(\s*)(☐|☑)/, (match, space, box) => `${space}${box === '☐' ? '☑' : '☐'}`)
++  return lines.join('\n')
++}
++
++// Enter on a list item starts the next one; Enter on an empty item ends the list.
++// Works from the changed text, because phone keyboards don't reliably report the Enter key.
++function continueList(previous, next, caret) {
++  if (next.length !== previous.length + 1 || next[caret - 1] !== '\n') return null
++  const lineStart = next.lastIndexOf('\n', caret - 2) + 1
++  const line = next.slice(lineStart, caret - 1)
++  const match = line.match(LIST_PREFIX)
++  if (!match) return null
++  if (!line.slice(match[0].length).trim()) {
++    return { value: next.slice(0, lineStart) + next.slice(caret), caret: lineStart }
++  }
++  const [, space, box, number, bullet] = match
++  const prefix = `${space}${box ? '☐' : number ? `${Number(number) + 1}.` : bullet} `
++  return { value: next.slice(0, caret) + prefix + next.slice(caret), caret: caret + prefix.length }
++}
++
++export function NoteContent({ value, className = '', onToggle, disabled = false }) {
+   if (!value) return null
+ 
+   return (
+@@ -37,10 +62,10 @@ export function NoteContent({ value, className = '' }) {
+ 
+         if (checklist) {
+           return (
+-            <span className="note-line note-checklist" key={index} style={{ marginInlineStart: `${depth * 14}px` }}>
+-              <input type="checkbox" checked={checklist[2] === '☑'} disabled aria-label={checklist[2] === '☑' ? 'Completed note item' : 'Incomplete note item'} />
++            <label className={`note-line note-checklist${checklist[2] === '☑' ? ' checked' : ''}${onToggle ? ' tappable' : ''}`} key={index} style={{ marginInlineStart: `${depth * 14}px` }}>
++              <input type="checkbox" checked={checklist[2] === '☑'} disabled={!onToggle || disabled} onChange={() => onToggle(index)} />
+               <span>{formatInline(content)}</span>
+-            </span>
++            </label>
+           )
+         }
+ 
+@@ -92,10 +117,10 @@ export default function NotesEditor({
+     const lines = block.split('\n')
+     const updatedLines = lines.map((line, index) => {
+       if (format.type === 'numbered') return `${index + 1}. ${line.replace(/^\d+\.\s*/, '')}`
++      // The button adds or removes boxes. Ticking is done by tapping the box itself.
+       if (format.type === 'checklist') {
+-        if (line.startsWith('☐ ')) return `☑ ${line.slice(2)}`
+-        if (line.startsWith('☑ ')) return `☐ ${line.slice(2)}`
+-        return `☐ ${line}`
++        if (/^\s*(☐|☑)/.test(line)) return line.replace(/^(\s*)(☐|☑)\s*/, '$1')
++        return `☐ ${line.replace(LIST_PREFIX, '')}`
+       }
+       return line.startsWith(format.value)
+         ? line.slice(format.value.length)
+@@ -112,6 +137,28 @@ export default function NotesEditor({
+     })
+   }
+ 
++  function handleChange(event) {
++    const input = event.target
++    const result = continueList(value, input.value, input.selectionStart)
++    if (!result || (maxLength && result.value.length > maxLength)) {
++      onChange(input.value)
++      return
++    }
++    onChange(result.value)
++    requestAnimationFrame(() => input.setSelectionRange(result.caret, result.caret))
++  }
++
++  function tapBox(event) {
++    const input = event.target
++    const caret = input.selectionStart
++    if (caret !== input.selectionEnd) return
++    const lineStart = value.lastIndexOf('\n', caret - 1) + 1
++    const start = caret === 0 ? 0 : lineStart
++    if (caret - start > 1 || !/^(☐|☑)/.test(value.slice(start))) return
++    onChange(toggleChecklistLine(value, value.slice(0, start).split('\n').length - 1))
++    requestAnimationFrame(() => input.setSelectionRange(start + 2, start + 2))
++  }
++
+   return (
+     <div className={`notes-editor ${className}`.trim()}>
+       <div className="notes-toolbar" role="toolbar" aria-label="Note formatting">
+@@ -129,7 +176,8 @@ export default function NotesEditor({
+         maxLength={maxLength}
+         placeholder={placeholder}
+         aria-label={ariaLabel}
+-        onChange={(event) => onChange(event.target.value)}
++        onChange={handleChange}
++        onClick={tapBox}
+       />
+     </div>
+   )
+diff --git a/src/tasks/TasksPanel.jsx b/src/tasks/TasksPanel.jsx
+index b3c1f76..f0d6327 100644
+--- a/src/tasks/TasksPanel.jsx
++++ b/src/tasks/TasksPanel.jsx
+@@ -1,5 +1,5 @@
+ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+-import { NoteContent } from '../shared/NotesEditor.jsx'
++import { NoteContent, toggleChecklistLine } from '../shared/NotesEditor.jsx'
+ import { deleteTask, getTaskCategories, getTasks, reorderTasks, updateTask } from '../shared/db.js'
+ import TaskSheet from './TaskSheet.jsx'
+ 
+@@ -150,6 +150,23 @@ export default function TasksPanel({ user, members, reloadToken, onAdd }) {
+     }
+   }
+ 
++  // Ticks a checklist item straight from the list: show it at once, undo if saving fails.
++  async function toggleNoteItem(task, lineIndex) {
++    const description = toggleChecklistLine(task.description, lineIndex)
++    const show = (value) => setTasks((current) => current.map((item) => item.id === task.id ? { ...item, description: value } : item))
++    setBusyId(task.id)
++    setError('')
++    show(description)
++    try {
++      await updateTask(task.id, { description })
++    } catch (e) {
++      show(task.description)
++      setError(e.message || 'Could not update the checklist')
++    } finally {
++      setBusyId('')
++    }
++  }
++
+   async function reorderTask(taskId, targetTaskId, after) {
+     const task = tasks.find((item) => item.id === taskId)
+     if (!task || task.is_done || reorderingDate || taskId === targetTaskId) return
+@@ -280,7 +297,7 @@ export default function TasksPanel({ user, members, reloadToken, onAdd }) {
+   }
+ 
+   function startFilterSwipe(event) {
+-    if (event.pointerType !== 'touch' || event.target.closest('button, input, select, a, [role="button"]')) return
++    if (event.pointerType !== 'touch' || event.target.closest('button, input, select, a, label, [role="button"]')) return
+     swipeOrigin.current = { x: event.clientX, y: event.clientY }
+   }
+ 
+@@ -462,7 +479,7 @@ export default function TasksPanel({ user, members, reloadToken, onAdd }) {
+                         </button>
+                         <div className="task-copy">
+                           <strong>{task.title}</strong>
+-                          {task.description && <NoteContent value={task.description} className="task-note-rich" />}
++                          {task.description && <NoteContent value={task.description} className="task-note-rich" disabled={busyId === task.id} onToggle={(line) => toggleNoteItem(task, line)} />}
+                           <div className="task-meta">
+                             <span className={`task-tag due ${bucket}`}>
+                               <Icon><rect x="3.5" y="5" width="17" height="15" rx="3" /><path d="M8 3v4M16 3v4M3.5 10h17" /></Icon>
+                               

@@ -22,7 +22,32 @@ function formatInline(value) {
   })
 }
 
-export function NoteContent({ value, className = '' }) {
+const LIST_PREFIX = /^(\s*)(?:(☐|☑)\s*|(\d+)\.\s+|(•|-)\s+)/
+
+// Ticks or unticks the checklist item on one line of a note.
+export function toggleChecklistLine(value, lineIndex) {
+  const lines = value.split('\n')
+  lines[lineIndex] = lines[lineIndex].replace(/^(\s*)(☐|☑)/, (match, space, box) => `${space}${box === '☐' ? '☑' : '☐'}`)
+  return lines.join('\n')
+}
+
+// Enter on a list item starts the next one; Enter on an empty item ends the list.
+// Works from the changed text, because phone keyboards don't reliably report the Enter key.
+function continueList(previous, next, caret) {
+  if (next.length !== previous.length + 1 || next[caret - 1] !== '\n') return null
+  const lineStart = next.lastIndexOf('\n', caret - 2) + 1
+  const line = next.slice(lineStart, caret - 1)
+  const match = line.match(LIST_PREFIX)
+  if (!match) return null
+  if (!line.slice(match[0].length).trim()) {
+    return { value: next.slice(0, lineStart) + next.slice(caret), caret: lineStart }
+  }
+  const [, space, box, number, bullet] = match
+  const prefix = `${space}${box ? '☐' : number ? `${Number(number) + 1}.` : bullet} `
+  return { value: next.slice(0, caret) + prefix + next.slice(caret), caret: caret + prefix.length }
+}
+
+export function NoteContent({ value, className = '', onToggle, disabled = false }) {
   if (!value) return null
 
   return (
@@ -37,10 +62,10 @@ export function NoteContent({ value, className = '' }) {
 
         if (checklist) {
           return (
-            <span className="note-line note-checklist" key={index} style={{ marginInlineStart: `${depth * 14}px` }}>
-              <input type="checkbox" checked={checklist[2] === '☑'} disabled aria-label={checklist[2] === '☑' ? 'Completed note item' : 'Incomplete note item'} />
+            <label className={`note-line note-checklist${checklist[2] === '☑' ? ' checked' : ''}${onToggle ? ' tappable' : ''}`} key={index} style={{ marginInlineStart: `${depth * 14}px` }}>
+              <input type="checkbox" checked={checklist[2] === '☑'} disabled={!onToggle || disabled} onChange={() => onToggle(index)} />
               <span>{formatInline(content)}</span>
-            </span>
+            </label>
           )
         }
 
@@ -92,10 +117,10 @@ export default function NotesEditor({
     const lines = block.split('\n')
     const updatedLines = lines.map((line, index) => {
       if (format.type === 'numbered') return `${index + 1}. ${line.replace(/^\d+\.\s*/, '')}`
+      // The button adds or removes boxes. Ticking is done by tapping the box itself.
       if (format.type === 'checklist') {
-        if (line.startsWith('☐ ')) return `☑ ${line.slice(2)}`
-        if (line.startsWith('☑ ')) return `☐ ${line.slice(2)}`
-        return `☐ ${line}`
+        if (/^\s*(☐|☑)/.test(line)) return line.replace(/^(\s*)(☐|☑)\s*/, '$1')
+        return `☐ ${line.replace(LIST_PREFIX, '')}`
       }
       return line.startsWith(format.value)
         ? line.slice(format.value.length)
@@ -110,6 +135,28 @@ export default function NotesEditor({
       const cursor = lineStart + updatedBlock.length
       input.setSelectionRange(cursor, cursor)
     })
+  }
+
+  function handleChange(event) {
+    const input = event.target
+    const result = continueList(value, input.value, input.selectionStart)
+    if (!result || (maxLength && result.value.length > maxLength)) {
+      onChange(input.value)
+      return
+    }
+    onChange(result.value)
+    requestAnimationFrame(() => input.setSelectionRange(result.caret, result.caret))
+  }
+
+  function tapBox(event) {
+    const input = event.target
+    const caret = input.selectionStart
+    if (caret !== input.selectionEnd) return
+    const lineStart = value.lastIndexOf('\n', caret - 1) + 1
+    const start = caret === 0 ? 0 : lineStart
+    if (caret - start > 1 || !/^(☐|☑)/.test(value.slice(start))) return
+    onChange(toggleChecklistLine(value, value.slice(0, start).split('\n').length - 1))
+    requestAnimationFrame(() => input.setSelectionRange(start + 2, start + 2))
   }
 
   return (
@@ -129,7 +176,8 @@ export default function NotesEditor({
         maxLength={maxLength}
         placeholder={placeholder}
         aria-label={ariaLabel}
-        onChange={(event) => onChange(event.target.value)}
+        onChange={handleChange}
+        onClick={tapBox}
       />
     </div>
   )
